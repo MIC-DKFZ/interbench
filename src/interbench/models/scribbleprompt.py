@@ -1,0 +1,97 @@
+"""ScribblePrompt-UNet wrapper — 2D, slice-by-slice inference."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from interbench.models.base import InteractiveModel
+from interbench.models.registry import register_model
+from interbench.prompts.types import Prompt
+
+
+@register_model
+class ScribblePromptModel(InteractiveModel):
+    name = "scribbleprompt"
+    dim = 2
+    supported_prompt_types = {"points", "boxes_2d"}
+    _image_size = 128
+
+    def _load_model(self) -> None:
+        from scribbleprompt import ScribblePromptUNet
+
+        self.model = ScribblePromptUNet(device=self.device)
+
+    def set_image(self, image, spacing, *, affine=None, image_path=None):
+        self._img = image
+        self._shape = image.shape
+
+    def _scale_coords(self, jk: np.ndarray, orig_hw: tuple[int, int]) -> np.ndarray:
+        oh, ow = orig_hw
+        ns = self._image_size
+        c = jk.copy().astype(float)
+        c[..., 0] *= ns / oh
+        c[..., 1] *= ns / ow
+        return c
+
+    @torch.no_grad()
+    def predict(self, prompt: Prompt) -> np.ndarray:
+        D, H, W = self._shape
+        ns = self._image_size
+        orig_hw = (H, W)
+        seg = np.zeros((D, H, W), dtype=np.uint8)
+        slices = prompt.slices_with_prompts()
+
+        for s in slices:
+            # ---- preprocess slice ----
+            sl = self._img[s].astype(np.float32)
+            sl_range = sl.max() - sl.min()
+            sl_norm = (sl - sl.min()) / max(sl_range, 1e-10)
+            sl_t = torch.from_numpy(sl_norm).to(self.device)
+            sl_t = F.interpolate(sl_t[None, None], size=(ns, ns), mode="bilinear")[0, 0]
+
+            # ---- prompts ----
+            pt_coords = None
+            pt_labels = None
+            box_arg = None
+
+            if prompt.has_points:
+                mask = prompt.points[:, 0].astype(int) == s
+                if mask.any():
+                    jk = prompt.points[mask][:, 1:3]
+                    jk_scaled = self._scale_coords(jk, orig_hw).astype(np.int16)
+                    # ScribblePrompt expects (x, y) = (k, j)
+                    xy = jk_scaled[:, ::-1].copy()
+                    pt_coords = torch.as_tensor(xy, dtype=torch.int16, device=self.device)[None]
+                    pt_labels = torch.as_tensor(prompt.point_labels[mask], dtype=torch.int, device=self.device)[None]
+
+            if prompt.has_boxes_2d and s in prompt.boxes_2d:
+                b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
+                corners = np.array([[b[0], b[1]], [b[2], b[3]]], dtype=float)
+                corners_scaled = self._scale_coords(corners, orig_hw).round()
+                # (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
+                box_arr = np.array([corners_scaled[0, 1], corners_scaled[0, 0],
+                                    corners_scaled[1, 1], corners_scaled[1, 0]])
+                box_arg = torch.as_tensor(box_arr, dtype=torch.int16, device=self.device)[None, None]
+
+            if pt_coords is None and box_arg is None:
+                continue
+
+            points_tuple = (pt_coords, pt_labels) if pt_coords is not None else (None, None)
+            new_mask = self.model.predict(
+                sl_t[None, None],       # (B, 1, H, W)
+                points_tuple[0],         # (B, N, 2) or None
+                points_tuple[1],         # (B, N) or None
+                None,                    # scribbles
+                box_arg,                 # (B, M, 4) or None
+                None,                    # mask
+            )
+
+            mask_orig = F.interpolate(new_mask, orig_hw, mode="bilinear")
+            seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
+
+        return seg

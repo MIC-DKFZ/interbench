@@ -1,0 +1,65 @@
+"""Evaluation metrics: Dice coefficient and Normalised Surface Distance."""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy.ndimage import distance_transform_edt
+
+
+def dice_score(pred: np.ndarray, gt: np.ndarray) -> float:
+    """Sørensen–Dice coefficient.
+
+    Returns NaN when both pred and gt are empty.
+    """
+    pred_bool = pred.astype(bool)
+    gt_bool = gt.astype(bool)
+    intersection = (pred_bool & gt_bool).sum()
+    total = pred_bool.sum() + gt_bool.sum()
+    if total == 0:
+        return float("nan")
+    return float(2.0 * intersection / total)
+
+
+def normalized_surface_distance(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    spacing: np.ndarray,
+    tolerance_mm: float = 2.0,
+) -> float:
+    """Normalised Surface Distance (NSD).
+
+    Computes the fraction of surface voxels in both pred and gt whose closest
+    counterpart on the other surface is within *tolerance_mm* millimetres.
+
+    Returns NaN when both surfaces are empty.
+    """
+    pred_bool = pred.astype(bool)
+    gt_bool = gt.astype(bool)
+
+    pred_surface = _get_surface(pred_bool)
+    gt_surface = _get_surface(gt_bool)
+
+    n_pred = pred_surface.sum()
+    n_gt = gt_surface.sum()
+
+    if n_pred == 0 and n_gt == 0:
+        return float("nan")
+    if n_pred == 0 or n_gt == 0:
+        return 0.0
+
+    # Distance from every voxel to the nearest surface voxel of the *other* mask
+    dist_pred_to_gt = distance_transform_edt(~gt_surface, sampling=spacing)
+    dist_gt_to_pred = distance_transform_edt(~pred_surface, sampling=spacing)
+
+    pred_within_tol = (dist_pred_to_gt[pred_surface] <= tolerance_mm).sum()
+    gt_within_tol = (dist_gt_to_pred[gt_surface] <= tolerance_mm).sum()
+
+    return float((pred_within_tol + gt_within_tol) / (n_pred + n_gt))
+
+
+def _get_surface(mask: np.ndarray) -> np.ndarray:
+    """Extract the binary surface of a mask via erosion."""
+    from scipy.ndimage import binary_erosion
+
+    eroded = binary_erosion(mask, iterations=1)
+    return mask & ~eroded

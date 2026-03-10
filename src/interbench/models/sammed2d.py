@@ -1,0 +1,122 @@
+"""SAM-Med2D wrapper — 2D, slice-by-slice inference."""
+
+from __future__ import annotations
+
+from argparse import Namespace
+from copy import deepcopy
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from interbench.models.base import InteractiveModel
+from interbench.models.registry import register_model
+from interbench.prompts.types import Prompt
+
+
+@register_model
+class SAMMed2DModel(InteractiveModel):
+    name = "sammed2d"
+    dim = 2
+    supported_prompt_types = {"points", "boxes_2d"}
+    _image_size = 256
+
+    def _load_model(self) -> None:
+        from SAMMed2D_segment_anything import sam_model_registry
+
+        args = Namespace()
+        args.image_size = self._image_size
+        args.encoder_adapter = True
+        args.sam_checkpoint = str(self.checkpoint_path)
+        self.model = sam_model_registry["vit_b"](args).to(self.device).eval()
+        self._pixel_mean = self.model.pixel_mean.squeeze().cpu().numpy()
+        self._pixel_std = self.model.pixel_std.squeeze().cpu().numpy()
+
+    def set_image(self, image, spacing, *, affine=None, image_path=None):
+        self._img = image
+        self._shape = image.shape
+        self._embeddings: dict[int, torch.Tensor] = {}
+
+    def _scale_coords(self, jk: np.ndarray, orig_hw: tuple[int, int]) -> np.ndarray:
+        oh, ow = orig_hw
+        nh, nw = self._image_size, self._image_size
+        c = jk.copy().astype(float)
+        c[..., 0] *= nh / oh
+        c[..., 1] *= nw / ow
+        return c
+
+    @torch.no_grad()
+    def predict(self, prompt: Prompt) -> np.ndarray:
+        D, H, W = self._shape
+        new_size = (self._image_size, self._image_size)
+        orig_hw = (H, W)
+        seg = np.zeros((D, H, W), dtype=np.uint8)
+        slices = prompt.slices_with_prompts()
+
+        for s in slices:
+            # ---- preprocess slice ----
+            if s not in self._embeddings:
+                sl = self._img[s].copy()
+                fg = sl[sl > 0]
+                if len(fg) > 0:
+                    lo, hi = np.percentile(fg, 0.5), np.percentile(fg, 99.5)
+                    sl = np.clip(sl, lo, hi)
+                sl = np.round((sl - sl.min()) / (sl.max() - sl.min() + 1e-6) * 255).astype(np.uint8)
+                sl_rgb = np.repeat(sl[..., None], 3, axis=-1).astype(float)
+                sl_rgb = (sl_rgb - self._pixel_mean) / self._pixel_std
+                # Resize to 256×256
+                sl_t = torch.from_numpy(sl_rgb).permute(2, 0, 1).float()
+                sl_t = F.interpolate(sl_t[None], size=new_size, mode="nearest")[0]
+                sl_t = sl_t[None].to(self.device)
+                emb = self.model.image_encoder(sl_t)
+                self._embeddings[s] = emb.cpu()
+
+            emb = self._embeddings[s].to(self.device)
+
+            # ---- per-slice prompts ----
+            pt_arg = None
+            box_arg = None
+
+            if prompt.has_points:
+                mask = prompt.points[:, 0].astype(int) == s
+                if mask.any():
+                    jk = prompt.points[mask][:, 1:3]  # (N, 2): j, k
+                    jk_scaled = self._scale_coords(jk, orig_hw)
+                    # Model expects (x, y) = (k, j)
+                    xy = jk_scaled[:, ::-1].copy()
+                    coords_t = torch.as_tensor(xy, dtype=torch.float, device=self.device)[None]
+                    labels_t = torch.as_tensor(prompt.point_labels[mask], dtype=torch.int, device=self.device)[None]
+                    pt_arg = (coords_t, labels_t)
+
+            if prompt.has_boxes_2d and s in prompt.boxes_2d:
+                b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
+                corners = np.array([[b[0], b[1]], [b[2], b[3]]], dtype=float)
+                corners_scaled = self._scale_coords(corners, orig_hw)
+                # (x1, y1, x2, y2) = (kmin_s, jmin_s, kmax_s, jmax_s)
+                box_arr = np.array([corners_scaled[0, 1], corners_scaled[0, 0],
+                                    corners_scaled[1, 1], corners_scaled[1, 0]])
+                box_t = torch.as_tensor(box_arr, dtype=torch.float, device=self.device)[None, None]
+                box_arg = box_t
+
+            if pt_arg is None and box_arg is None:
+                continue
+
+            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=None)
+            low_res, iou_pred = self.model.mask_decoder(
+                image_embeddings=emb,
+                image_pe=self.model.prompt_encoder.get_dense_pe(),
+                sparse_prompt_embeddings=sparse,
+                dense_prompt_embeddings=dense,
+                multimask_output=True,
+            )
+            best_idx = iou_pred[0].argmax()
+            best_mask = low_res[:, best_idx:best_idx + 1]
+
+            # Upsample in two steps to match original code
+            mask_256 = F.interpolate(best_mask, new_size, mode="bilinear", align_corners=False)
+            mask_orig = F.interpolate(mask_256, orig_hw, mode="bilinear", align_corners=False)
+            mask_orig = torch.sigmoid(mask_orig)
+            seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
+
+        return seg

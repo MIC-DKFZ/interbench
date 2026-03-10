@@ -1,0 +1,187 @@
+"""SAM2 (Segment Anything 2) wrapper — 2D, slice-by-slice inference."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torchvision.transforms import Normalize, Resize, ToTensor
+
+from interbench.models.base import InteractiveModel
+from interbench.models.registry import register_model
+from interbench.prompts.types import Prompt
+
+
+class _SAM2Transforms(nn.Module):
+    """Minimal reproduction of SAM2's preprocessing transform."""
+
+    def __init__(self, resolution: int):
+        super().__init__()
+        self.resolution = resolution
+        self.to_tensor = ToTensor()
+        self.transforms = torch.jit.script(
+            nn.Sequential(
+                Resize((resolution, resolution)),
+                Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+            )
+        )
+
+    def __call__(self, x: np.ndarray) -> torch.Tensor:
+        return self.transforms(self.to_tensor(x))
+
+    def transform_coords(self, coords: torch.Tensor, orig_hw: tuple[int, int]) -> torch.Tensor:
+        h, w = orig_hw
+        coords = coords.clone().float()
+        coords[..., 0] = coords[..., 0] / w * self.resolution
+        coords[..., 1] = coords[..., 1] / h * self.resolution
+        return coords
+
+    def transform_boxes(self, boxes: torch.Tensor, orig_hw: tuple[int, int]) -> torch.Tensor:
+        return self.transform_coords(boxes.reshape(-1, 2, 2), orig_hw)
+
+    def postprocess_masks(self, masks: torch.Tensor, orig_hw: tuple[int, int]) -> torch.Tensor:
+        return F.interpolate(masks.float(), orig_hw, mode="bilinear", align_corners=False)
+
+
+def _build_sam2(models_root: Path | None, device: str):
+    """Build SAM2 hiera-large via HuggingFace cache or local config."""
+    from hydra import compose
+    from hydra.utils import instantiate
+    from omegaconf import OmegaConf
+    from huggingface_hub import hf_hub_download
+    import logging
+
+    model_id = "facebook/sam2-hiera-large"
+    config_name = "sam2_hiera_l.yaml"
+    ckpt_name = "sam2_hiera_large.pt"
+
+    cache_dir = str(models_root) if models_root else None
+    ckpt_path = hf_hub_download(repo_id=model_id, filename=ckpt_name, cache_dir=cache_dir)
+
+    overrides = [
+        "++model.sam_mask_decoder_extra_args.dynamic_multimask_via_stability=true",
+        "++model.sam_mask_decoder_extra_args.dynamic_multimask_stability_delta=0.05",
+        "++model.sam_mask_decoder_extra_args.dynamic_multimask_stability_thresh=0.98",
+    ]
+    cfg = compose(config_name=config_name, overrides=overrides)
+    OmegaConf.resolve(cfg)
+    model = instantiate(cfg.model, _recursive_=True)
+
+    sd = torch.load(ckpt_path, map_location="cpu")["model"]
+    missing, unexpected = model.load_state_dict(sd)
+    if missing:
+        logging.error(f"SAM2 missing keys: {missing}")
+    model = model.to(device).eval()
+    return model
+
+
+@register_model
+class SAM2Model(InteractiveModel):
+    name = "sam2"
+    dim = 2
+    supported_prompt_types = {"points", "boxes_2d"}
+
+    def _load_model(self) -> None:
+        self.model = _build_sam2(self.checkpoint_path.parent if self.checkpoint_path else None, self.device)
+        self._transforms = _SAM2Transforms(self.model.image_size)
+        self._bb_feat_sizes = [(256, 256), (128, 128), (64, 64)]
+
+    def set_image(self, image, spacing, *, affine=None, image_path=None):
+        self._img = image
+        self._shape = image.shape
+        self._embeddings: dict[int, dict] = {}
+        lo, hi = np.percentile(image, 0.5), np.percentile(image, 99.5)
+        self._img = np.clip(self._img, lo, hi)
+        self._lo, self._hi = lo, hi
+        self._orig_hw = (image.shape[1], image.shape[2])
+
+    @torch.no_grad()
+    def predict(self, prompt: Prompt) -> np.ndarray:
+        D, H, W = self._shape
+        orig_hw = self._orig_hw
+        seg = np.zeros((D, H, W), dtype=np.uint8)
+        slices = prompt.slices_with_prompts()
+
+        for s in slices:
+            # ---- encode ----
+            if s not in self._embeddings:
+                sl = self._img[s]
+                sl_u8 = np.round((sl - self._lo) / (self._hi - self._lo + 1e-10) * 255).astype(np.uint8)
+                sl_rgb = np.repeat(sl_u8[..., None], 3, axis=-1)
+                inp = self._transforms(sl_rgb)[None].to(self.device)
+                backbone = self.model.forward_image(inp)
+                _, vision_feats, _, _ = self.model._prepare_backbone_features(backbone)
+                if self.model.directly_add_no_mem_embed:
+                    vision_feats[-1] = vision_feats[-1] + self.model.no_mem_embed
+                feats = [
+                    f.permute(1, 2, 0).view(1, -1, *fs)
+                    for f, fs in zip(vision_feats[::-1], self._bb_feat_sizes[::-1])
+                ][::-1]
+                features = {"image_embed": feats[-1], "high_res_feats": feats[:-1]}
+                self._embeddings[s] = {k: v.cpu() for k, v in features.items()}
+
+            features = {k: v.to(self.device) for k, v in self._embeddings[s].items()}
+
+            # ---- prompts ----
+            point_coords, point_labels, boxes = None, None, None
+
+            if prompt.has_points:
+                mask = prompt.points[:, 0].astype(int) == s
+                if mask.any():
+                    jk = prompt.points[mask][:, 1:3].astype(float)
+                    # SAM2 expects (x, y) = (k, j)
+                    xy = jk[:, ::-1].copy()
+                    point_coords = xy
+                    point_labels = prompt.point_labels[mask]
+
+            if prompt.has_boxes_2d and s in prompt.boxes_2d:
+                b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
+                boxes = np.array([[b[1], b[0], b[3], b[2]]], dtype=float)  # (kmin, jmin, kmax, jmax)
+
+            if point_coords is None and boxes is None:
+                continue
+
+            # Transform and encode prompts
+            concat_points = None
+
+            if point_coords is not None:
+                pc = torch.as_tensor(point_coords, dtype=torch.float, device=self.device)
+                pc = self._transforms.transform_coords(pc, orig_hw)
+                pl = torch.as_tensor(point_labels, dtype=torch.int, device=self.device)
+                if pc.ndim == 2:
+                    pc, pl = pc[None], pl[None]
+                concat_points = (pc, pl)
+
+            if boxes is not None:
+                bx = torch.as_tensor(boxes, dtype=torch.float, device=self.device)
+                bx = self._transforms.transform_boxes(bx, orig_hw)
+                box_coords = bx.reshape(-1, 2, 2)
+                box_labels = torch.tensor([[2, 3]], dtype=torch.int, device=self.device).repeat(box_coords.size(0), 1)
+                if concat_points is not None:
+                    concat_points = (
+                        torch.cat([box_coords, concat_points[0]], dim=1),
+                        torch.cat([box_labels, concat_points[1]], dim=1),
+                    )
+                else:
+                    concat_points = (box_coords, box_labels)
+
+            sparse, dense = self.model.sam_prompt_encoder(points=concat_points, boxes=None, masks=None)
+
+            high_res = [fl[-1].unsqueeze(0) for fl in features["high_res_feats"]]
+            low_res_masks, iou_pred, _, _ = self.model.sam_mask_decoder(
+                image_embeddings=features["image_embed"][-1].unsqueeze(0),
+                image_pe=self.model.sam_prompt_encoder.get_dense_pe(),
+                sparse_prompt_embeddings=sparse,
+                dense_prompt_embeddings=dense,
+                multimask_output=False,
+                repeat_image=False,
+                high_res_features=high_res,
+            )
+
+            masks = self._transforms.postprocess_masks(low_res_masks, orig_hw)
+            seg[s] = (masks.squeeze().cpu().numpy() > 0).astype(np.uint8)
+
+        return seg

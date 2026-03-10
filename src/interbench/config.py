@@ -1,0 +1,79 @@
+"""YAML configuration loading and validation."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+
+# ---------------------------------------------------------------------------
+# Environment-variable based paths
+# ---------------------------------------------------------------------------
+
+def get_data_root() -> Path:
+    p = os.environ.get("INTERBENCH_DATA")
+    if p is None:
+        raise EnvironmentError("Set INTERBENCH_DATA to the root folder containing nnU-Net–style datasets.")
+    return Path(p)
+
+
+def get_models_root() -> Path:
+    p = os.environ.get("INTERBENCH_MODELS")
+    if p is None:
+        raise EnvironmentError("Set INTERBENCH_MODELS to the folder containing model checkpoints.")
+    return Path(p)
+
+
+def get_results_root() -> Path:
+    p = os.environ.get("INTERBENCH_RESULTS")
+    if p is None:
+        raise EnvironmentError("Set INTERBENCH_RESULTS to the output results folder.")
+    return Path(p)
+
+
+# ---------------------------------------------------------------------------
+# Dataclasses
+# ---------------------------------------------------------------------------
+
+@dataclass
+class DatasetConfig:
+    identifier: int
+    excluded_labels: list[int] = field(default_factory=lambda: [0])
+
+
+@dataclass
+class BenchmarkConfig:
+    seeds: list[int]
+    models: list[str]
+    datasets: list[DatasetConfig]
+    prompt_strategies: list[str]
+    debug: bool = False
+    overwrite: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------------
+
+def load_config(path: str | Path) -> BenchmarkConfig:
+    with open(path) as f:
+        raw = yaml.safe_load(f)
+
+    datasets = []
+    for d in raw["datasets"]:
+        datasets.append(DatasetConfig(
+            identifier=d["identifier"],
+            excluded_labels=d.get("excluded_labels", d.get("excluded_classes", [0])),
+        ))
+
+    return BenchmarkConfig(
+        seeds=raw["seeds"],
+        models=raw["models"],
+        datasets=datasets,
+        prompt_strategies=raw["prompting"]["prompt_strategies"],
+        debug=raw.get("debug", False),
+        overwrite=raw.get("overwrite", False),
+    )
