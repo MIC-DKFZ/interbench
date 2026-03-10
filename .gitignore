@@ -1,0 +1,13 @@
+_old
+*.egg-info
+.pyc
+__pycache__
+__pycache__/
+*.ipynb
+submission_script.py
+.vscode/
+.idea
+.vscode/launch.json
+build
+*.nii.gz
+*.nii

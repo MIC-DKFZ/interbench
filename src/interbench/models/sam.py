@@ -48,7 +48,7 @@ class SAMModel(InteractiveModel):
     supported_prompt_types = {"points", "boxes_2d"}
 
     def _load_model(self) -> None:
-        from SAMMed3D_segment_anything.build_sam import sam_model_registry
+        from interbench.models.utils.SAMMed3D_segment_anything import sam_model_registry  # type: ignore
 
         args = Namespace()
         args.image_size = 1024

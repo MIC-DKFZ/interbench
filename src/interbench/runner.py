@@ -170,7 +170,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="interbench — interactive segmentation benchmark")
-    parser.add_argument("-c", "--config", required=True, help="Path to YAML config file")
+    parser.add_argument("-c", "--config", help="Path to YAML config file", default="configs/sam.yaml")
     args = parser.parse_args()
 
     cfg = load_config(args.config)

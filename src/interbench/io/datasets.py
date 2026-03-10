@@ -12,13 +12,13 @@ Expects the nnU-Net dataset layout::
 
 from __future__ import annotations
 
+import os
 import json
 from pathlib import Path
 
 import numpy as np
 
 from interbench.config import get_data_root
-
 
 def get_dataset_path(identifier: int) -> Path:
     """Find the dataset directory for a given numeric ID."""
@@ -36,11 +36,21 @@ def get_image_gt_pairs(dataset_path: Path) -> list[tuple[Path, Path]]:
     labels_dir = dataset_path / "labelsTr"
 
     pairs = []
-    for label_file in sorted(labels_dir.glob("*.nii.gz")):
-        case_id = label_file.name.replace(".nii.gz", "")
-        image_file = images_dir / f"{case_id}_0000.nii.gz"
-        if image_file.exists():
-            pairs.append((image_file, label_file))
+    if not images_dir.is_dir() or not labels_dir.is_dir():
+        # Use dataset.json to find files if standard dirs are missing
+        ds_json = dataset_path / "dataset.json"
+        with open(ds_json) as f:
+            meta = json.load(f)
+        for case, paths in meta["dataset"].items():
+            image_path = Path(os.path.expandvars(paths["images"][0]).replace("//", "/"))
+            label_path = Path(os.path.expandvars(paths["label"]).replace("//", "/"))
+            pairs.append((image_path, label_path))
+    else:
+        for label_file in sorted(labels_dir.glob("*.nii.gz")):
+            case_id = label_file.name.replace(".nii.gz", "")
+            image_file = images_dir / f"{case_id}_0000.nii.gz"
+            if image_file.exists():
+                pairs.append((image_file, label_file))
     return pairs
 
 

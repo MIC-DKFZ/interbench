@@ -30,7 +30,7 @@ class Vista3DModel(InteractiveModel):
     supported_prompt_types = {"points"}
 
     def _load_model(self) -> None:
-        from radioa.utils.vista3d.scripts.infer import InferClass
+        from interbench.models.utils.vista3d.scripts.infer import InferClass
         import radioa
 
         radioa_root = os.path.dirname(radioa.__file__)
@@ -77,9 +77,9 @@ class Vista3DModel(InteractiveModel):
         if not prompt.has_points:
             return np.zeros(self._orig_shape, dtype=np.uint8)
 
-        from radioa.utils.vista3d.scripts.infer import infer_wrapper
-        from radioa.utils.vista3d.scripts.sliding_window import point_based_window_inferer
-        from radioa.utils.vista3d.scripts.utils.trans_utils import get_largest_connected_component_point
+        from interbench.models.utils.vista3d.scripts.infer import infer_wrapper
+        from interbench.models.utils.vista3d.scripts.sliding_window import point_based_window_inferer
+        from interbench.models.utils.vista3d.scripts.utils.trans_utils import get_largest_connected_component_point
         from monai.data import decollate_batch
         import monai
 
