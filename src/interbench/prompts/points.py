@@ -135,3 +135,51 @@ def mixed_pos_neg_points_per_slice(
         points=np.array(all_coords),
         point_labels=np.array(all_labels, dtype=np.int8),
     )
+
+
+# ---------------------------------------------------------------------------
+# Interactive refinement helpers
+# ---------------------------------------------------------------------------
+
+def sample_misclassified_point(
+    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+) -> Prompt:
+    """Sample ONE random misclassified voxel as a corrective point prompt.
+
+    The point label is the ground-truth value at that voxel:
+    1 for false negatives (model missed it), 0 for false positives (model
+    hallucinated it).
+
+    Returns an empty ``Prompt`` if the prediction is already perfect.
+    """
+    rng = np.random.RandomState(seed)
+    misclassified = np.argwhere(pred != gt)  # (N, 3)
+    if len(misclassified) == 0:
+        return Prompt()
+    idx = rng.randint(len(misclassified))
+    coord = misclassified[idx]  # (3,) — (i, j, k)
+    label = int(gt[tuple(coord)])  # 1 = FN, 0 = FP
+    return Prompt(
+        points=coord[np.newaxis],
+        point_labels=np.array([label], dtype=np.int8),
+    )
+
+
+def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
+    """Concatenate the point prompts of *a* and *b* into a single ``Prompt``.
+
+    Non-point fields are taken from *b* (the newer prompt).
+    """
+    if not a.has_points and not b.has_points:
+        return Prompt()
+    if not a.has_points:
+        return b
+    if not b.has_points:
+        return a
+    return Prompt(
+        points=np.concatenate([a.points, b.points], axis=0),
+        point_labels=np.concatenate([a.point_labels, b.point_labels], axis=0),
+        boxes_3d=b.boxes_3d,
+        boxes_2d=b.boxes_2d,
+        mask=b.mask,
+    )

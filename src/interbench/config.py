@@ -52,6 +52,7 @@ class BenchmarkConfig:
     prompt_strategies: list[str]
     debug: bool = False
     overwrite: bool = False
+    n_workers: int = 4
 
 
 # ---------------------------------------------------------------------------
@@ -76,4 +77,5 @@ def load_config(path: str | Path) -> BenchmarkConfig:
         prompt_strategies=raw["prompting"]["prompt_strategies"],
         debug=raw.get("debug", False),
         overwrite=raw.get("overwrite", False),
+        n_workers=raw.get("n_workers", 4),
     )

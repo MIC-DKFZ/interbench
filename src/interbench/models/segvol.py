@@ -176,18 +176,25 @@ class SegVolModel(InteractiveModel):
         return np.round(c * scale).astype(int)
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        from SegVol_segment_anything.monai_inferers_utils import (
+            sliding_window_inference,
+        )
+
         spatial = self._spatial_size
         cropped = self._cropped_shape
+
+        # Determine prompt type
+        use_point = prompt.has_points
+        use_box = prompt.has_boxes_3d
 
         # Build prompt arguments
         point_arg = None
         box_arg = None
         binary_prompt_full = None
 
-        if prompt.has_points:
+        if use_point:
             coords_zo = self._transform_coords_to_zoomed(prompt.points)
-            coords_full = self._transform_coords_to_model(prompt.points)
             labels = prompt.point_labels
             coords_t = torch.from_numpy(coords_zo).float()
             labels_t = torch.from_numpy(labels).float()
@@ -197,9 +204,8 @@ class SegVolModel(InteractiveModel):
                 bp_resize[None, None].float(), size=cropped, mode="nearest"
             )[0, 0]
 
-        if prompt.has_boxes_3d:
+        if use_box:
             bb_min, bb_max = prompt.boxes_3d
-            full_coords = self._transform_coords_to_model(np.array([bb_min, bb_max]))
             zo_coords = self._transform_coords_to_zoomed(np.array([bb_min, bb_max]))
             box_flat = np.concatenate([zo_coords[0], zo_coords[1]])
             box_arg = torch.from_numpy(box_flat).float().unsqueeze(0).cuda()
@@ -216,7 +222,7 @@ class SegVolModel(InteractiveModel):
         roi = _logits2roi(spatial, logits_full)
         if roi is None:
             # No foreground detected — return zeros
-            return np.zeros(self._orig_shape, dtype=np.uint8)
+            return np.zeros(self._orig_shape, dtype=np.uint8), None
 
         d1, h1, w1, d2, h2, w2 = roi
         img_crop_roi = self._img_cropped[:, :, d1:d2 + 1, h1:h2 + 1, w1:w2 + 1]
@@ -227,12 +233,20 @@ class SegVolModel(InteractiveModel):
             bp_crop = binary_prompt_full[d1:d2 + 1, h1:h2 + 1, w1:w2 + 1]
             prompt_ref = (bp_crop[None, None], global_pred[None, None])
 
-        # Simple zoom-in: run model on the cropped ROI resized to spatial_size
-        img_roi_resized = F.interpolate(img_crop_roi, size=spatial, mode="trilinear", align_corners=False)
-        logits_roi = self.model(img_roi_resized.cuda(), text=None, boxes=None, points=None)
-        logits_roi = F.interpolate(logits_roi.cpu(), size=img_crop_roi.shape[2:], mode="trilinear", align_corners=False)
+        # Zoom-in with sliding window inference and prompt reflection
+        logits_roi = sliding_window_inference(
+            img_crop_roi.cuda(),
+            prompt_ref,
+            spatial,
+            1,
+            self.model,
+            0.5,
+            text=None,
+            use_box=use_box,
+            use_point=use_point,
+        )
 
-        seg_roi = (torch.sigmoid(logits_roi[0, 0]) > 0.5).numpy().astype(np.uint8)
+        seg_roi = (torch.sigmoid(logits_roi.cpu().squeeze()) > 0.5).numpy().astype(np.uint8)
 
         # ---- Inverse transforms → original shape ----
         seg_cropped = np.zeros(cropped, dtype=np.uint8)
@@ -263,7 +277,7 @@ class SegVolModel(InteractiveModel):
         if seg_orig.shape != self._orig_shape:
             seg_orig = _resize_seg(seg_orig, self._orig_shape)
 
-        return seg_orig.astype(np.uint8)
+        return seg_orig.astype(np.uint8), None
 
 
 def _resize_seg(seg: np.ndarray, target_shape: tuple) -> np.ndarray:

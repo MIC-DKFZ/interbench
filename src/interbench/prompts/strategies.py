@@ -17,6 +17,7 @@ class PromptStrategy(ABC):
 
     name: ClassVar[str]
     required_prompt_types: ClassVar[set[str]]  # e.g. {"points"}, {"boxes_2d"}
+    is_interactive: ClassVar[bool] = False
 
     @abstractmethod
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -131,6 +132,52 @@ class BoxFrom3DPerSlice(PromptStrategy):
 
 
 # ---------------------------------------------------------------------------
+# Interactive point strategies
+# ---------------------------------------------------------------------------
+
+class InteractivePointStrategy(PromptStrategy):
+    """Base for interactive refinement strategies (point prompts only).
+
+    Subclasses set ``_initial_cls`` (a static PromptStrategy class) and
+    ``n_steps``.  The runner calls ``generate()`` for step 0 and
+    ``generate_correction()`` for steps 1..n_steps.
+    """
+
+    required_prompt_types = {"points"}
+    is_interactive = True
+    n_steps: ClassVar[int] = 5
+    _initial_cls: ClassVar[type[PromptStrategy]]
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        """Initial prompt (step 0)."""
+        return self._initial_cls().generate(gt, seed)
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        """Corrective prompt: one random misclassified voxel."""
+        return pt.sample_misclassified_point(pred, gt, seed)
+
+
+class OnePoint3DInteractive5(InteractivePointStrategy):
+    name = "1_point_3d_interactive_5steps"
+    _initial_cls = OnePoint3D
+    n_steps = 5
+
+
+class Centroid3DInteractive5(InteractivePointStrategy):
+    name = "centroid_3d_interactive_5steps"
+    _initial_cls = Centroid3D
+    n_steps = 5
+
+
+class OnePointPerSliceInteractive5(InteractivePointStrategy):
+    name = "1_point_per_slice_interactive_5steps"
+    _initial_cls = OnePointPerSlice
+    n_steps = 5
+
+
+# ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
 
@@ -148,6 +195,9 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Box3DJitter,
     BoxPerSlice,
     BoxFrom3DPerSlice,
+    OnePoint3DInteractive5,
+    Centroid3DInteractive5,
+    OnePointPerSliceInteractive5,
 ]
 
 STRATEGY_REGISTRY: dict[str, type[PromptStrategy]] = {s.name: s for s in _ALL_STRATEGIES}

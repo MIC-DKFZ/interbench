@@ -2,7 +2,10 @@
 
 Usage::
 
-    python -m interbench.runner -c config.yaml
+    python -m interbench run -c config.yaml
+    python -m interbench evaluate -c config.yaml --workers 8
+    python -m interbench pool --results-dir /path/to/results
+    python -m interbench all -c config.yaml --workers 8
 """
 
 from __future__ import annotations
@@ -15,7 +18,6 @@ import numpy as np
 from loguru import logger
 
 from interbench.config import BenchmarkConfig, load_config, get_results_root
-from interbench.evaluation.metrics import dice_score, normalized_surface_distance
 from interbench.io.datasets import (
     binarize_gt,
     get_dataset_path,
@@ -23,9 +25,11 @@ from interbench.io.datasets import (
     get_label_dict,
 )
 from interbench.io.loading import load_nifti_canonical
-from interbench.io.saving import save_metrics, save_prediction, save_prompt
+from interbench.io.saving import save_case_meta, save_prediction, save_prompt
 from interbench.models.registry import get_model
-from interbench.prompts.strategies import get_strategy
+from interbench.prompts.strategies import get_strategy, InteractivePointStrategy
+from interbench.prompts.points import merge_prompts
+from interbench.evaluation.metrics import dice_score
 
 
 # ---------------------------------------------------------------------- #
@@ -47,11 +51,15 @@ def _case_stem(image_path: Path) -> str:
 
 
 # ---------------------------------------------------------------------- #
-# Single-case evaluation
+# Static single-case inference (no metrics)
 # ---------------------------------------------------------------------- #
 
 def run_case(
     model,
+    image_data: np.ndarray,
+    gt_data: np.ndarray,
+    spacing: np.ndarray,
+    affine: np.ndarray,
     image_path: Path,
     gt_path: Path,
     label_id: int,
@@ -60,65 +68,130 @@ def run_case(
     seed: int,
     out_dir: Path,
     overwrite: bool,
-    spacing_can: np.ndarray,
-) -> dict | None:
-    """Run a single (image, label, strategy, seed) evaluation.
+) -> None:
+    """Run a single static (image, label, strategy, seed) prediction.
 
-    Returns the metrics dict, or ``None`` if skipped / already exists.
+    Saves prediction, prompt, and metadata — no metrics are computed here.
     """
     case = _case_stem(image_path)
     prefix = f"{case}_label{label_id}"
-    metrics_path = out_dir / f"{prefix}_metrics.json"
+    pred_path = out_dir / f"{prefix}_pred.nii.gz"
 
-    if metrics_path.exists() and not overwrite:
+    if pred_path.exists() and not overwrite:
         logger.debug(f"  Skip {prefix} (exists)")
-        return None
-
-    # Load canonical data
-    image_data, spacing, inv_transform, affine = load_nifti_canonical(image_path)
-    gt_data, _, _, _ = load_nifti_canonical(gt_path)
+        return
 
     gt_binary = binarize_gt(gt_data, label_id)
     if gt_binary.sum() == 0:
         logger.info(f"  Skip {prefix} (empty GT)")
-        return None
+        return
 
-    # Generate prompt
     prompt = strategy.generate(gt_binary, seed=seed)
     if not model.supports(prompt):
         logger.warning(f"  Model {model.name} does not support prompt types {prompt.prompt_types}")
-        return None
+        return
 
-    # Set image and predict
     model.set_image(image_data, spacing, affine=affine, image_path=image_path)
-    pred = model.predict(prompt)
+    pred, _ = model.predict(prompt)
 
-    # Compute metrics
-    dsc = dice_score(pred, gt_binary)
-    nsd = normalized_surface_distance(pred, gt_binary, spacing, tolerance_mm=2.0)
-    metrics = {
-        "case": case,
-        "label_id": label_id,
-        "label_name": label_name,
-        "dice": dsc,
-        "nsd": nsd,
-        "strategy": strategy.name,
-        "seed": seed,
-        "model": model.name,
-    }
-
-    # Save
     out_dir.mkdir(parents=True, exist_ok=True)
-    save_metrics(metrics, metrics_path)
+    save_prediction(pred, affine, pred_path)
     save_prompt(prompt, out_dir / f"{prefix}_prompt.json")
-    save_prediction(pred, affine, out_dir / f"{prefix}_pred.nii.gz")
-
-    logger.info(f"  {prefix}  dice={dsc:.4f}  nsd={nsd:.4f}")
-    return metrics
+    save_case_meta(
+        {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)},
+        out_dir / f"{prefix}_meta.json",
+    )
+    logger.info(f"  {prefix}  saved")
 
 
 # ---------------------------------------------------------------------- #
-# Main loop
+# Interactive single-case inference
+# ---------------------------------------------------------------------- #
+
+def _save_iter(pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, iter_dir, prefix):
+    """Save one iteration's prediction, prompt, and metadata."""
+    iter_dir.mkdir(parents=True, exist_ok=True)
+    save_prediction(pred, affine, iter_dir / f"{prefix}_pred.nii.gz")
+    save_prompt(accumulated_prompt, iter_dir / f"{prefix}_prompt.json")
+    save_case_meta(
+        {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)},
+        iter_dir / f"{prefix}_meta.json",
+    )
+
+
+def run_case_interactive(
+    model,
+    image_data: np.ndarray,
+    gt_data: np.ndarray,
+    spacing: np.ndarray,
+    affine: np.ndarray,
+    image_path: Path,
+    gt_path: Path,
+    label_id: int,
+    label_name: str,
+    strategy: InteractivePointStrategy,
+    seed: int,
+    out_dir: Path,
+    overwrite: bool,
+) -> None:
+    """Run interactive refinement: initial prompt + *n_steps* corrective clicks.
+
+    Saves per-iteration predictions into ``iter_0/``, ``iter_1/``, …, ``iter_N/``.
+    """
+    case = _case_stem(image_path)
+    prefix = f"{case}_label{label_id}"
+    n_steps = strategy.n_steps
+
+    # Skip if the final iteration already exists
+    if (out_dir / f"iter_{n_steps}" / f"{prefix}_pred.nii.gz").exists() and not overwrite:
+        logger.debug(f"  Skip {prefix} interactive (exists)")
+        return
+
+    gt_binary = binarize_gt(gt_data, label_id)
+    if gt_binary.sum() == 0:
+        logger.info(f"  Skip {prefix} (empty GT)")
+        return
+
+    # Step 0: initial prompt
+    initial_prompt = strategy.generate(gt_binary, seed=seed)
+    if not model.supports(initial_prompt):
+        logger.warning(f"  Model {model.name} does not support prompt types {initial_prompt.prompt_types}")
+        return
+
+    model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+    prev_pred, prev_logits = model.predict(initial_prompt)
+    accumulated_prompt = initial_prompt
+    _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / "iter_0", prefix)
+
+    dsc = dice_score(prev_pred, gt_binary)
+    logger.info(f"  {prefix} iter_0 dice={dsc:.4f}")
+
+    # Steps 1..n_steps: corrective clicks
+    for step in range(1, n_steps + 1):
+        if dsc >= 1.0:
+            # Perfect — pad remaining iterations
+            for s in range(step, n_steps + 1):
+                _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / f"iter_{s}", prefix)
+            break
+
+        step_seed = seed * 1000 + step if seed is not None else None
+        correction = strategy.generate_correction(prev_pred, gt_binary, seed=step_seed)
+        if not correction.has_points:
+            for s in range(step, n_steps + 1):
+                _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / f"iter_{s}", prefix)
+            break
+
+        accumulated_prompt = merge_prompts(accumulated_prompt, correction)
+        accumulated_prompt.mask = prev_logits
+        prev_pred, prev_logits = model.predict(accumulated_prompt)
+        _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / f"iter_{step}", prefix)
+
+        dsc = dice_score(prev_pred, gt_binary)
+        logger.info(f"  {prefix} iter_{step} dice={dsc:.4f}")
+
+
+# ---------------------------------------------------------------------- #
+# Main benchmark loop
 # ---------------------------------------------------------------------- #
 
 def run_benchmark(cfg: BenchmarkConfig) -> None:
@@ -140,7 +213,6 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
             for strategy_name in cfg.prompt_strategies:
                 strategy = get_strategy(strategy_name)
 
-                # Check compatibility
                 if not strategy.required_prompt_types & model.supported_prompt_types:
                     logger.info(f"  Skip strategy '{strategy_name}' (incompatible with {model_name})")
                     continue
@@ -149,32 +221,107 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                     out_dir = _result_dir(results_root, model_name, ds_cfg.identifier, strategy_name, seed)
 
                     for img_path, gt_path in pairs:
+                        # Load image and GT once per case
+                        image_data, spacing, _, affine = load_nifti_canonical(img_path)
+                        gt_data, _, _, _ = load_nifti_canonical(gt_path)
+
                         for label_name, label_id in label_dict.items():
-                            run_case(
-                                model=model,
-                                image_path=img_path,
-                                gt_path=gt_path,
-                                label_id=label_id,
-                                label_name=label_name,
-                                strategy=strategy,
-                                seed=seed,
-                                out_dir=out_dir,
-                                overwrite=cfg.overwrite,
-                                spacing_can=None,  # computed inside run_case
-                            )
+                            if strategy.is_interactive:
+                                run_case_interactive(
+                                    model=model,
+                                    image_data=image_data,
+                                    gt_data=gt_data,
+                                    spacing=spacing,
+                                    affine=affine,
+                                    image_path=img_path,
+                                    gt_path=gt_path,
+                                    label_id=label_id,
+                                    label_name=label_name,
+                                    strategy=strategy,
+                                    seed=seed,
+                                    out_dir=out_dir,
+                                    overwrite=cfg.overwrite,
+                                )
+                            else:
+                                run_case(
+                                    model=model,
+                                    image_data=image_data,
+                                    gt_data=gt_data,
+                                    spacing=spacing,
+                                    affine=affine,
+                                    image_path=img_path,
+                                    gt_path=gt_path,
+                                    label_id=label_id,
+                                    label_name=label_name,
+                                    strategy=strategy,
+                                    seed=seed,
+                                    out_dir=out_dir,
+                                    overwrite=cfg.overwrite,
+                                )
 
 
 # ---------------------------------------------------------------------- #
 # CLI
 # ---------------------------------------------------------------------- #
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="interbench — interactive segmentation benchmark")
-    parser.add_argument("-c", "--config", help="Path to YAML config file", default="configs/sam.yaml")
-    args = parser.parse_args()
-
+def _cmd_run(args) -> None:
     cfg = load_config(args.config)
     run_benchmark(cfg)
+
+
+def _cmd_evaluate(args) -> None:
+    from interbench.evaluation.evaluate import evaluate_all
+    results_root = get_results_root()
+    evaluate_all(results_root, n_workers=args.workers)
+
+
+def _cmd_pool(args) -> None:
+    from interbench.evaluation.pool_results import pool_and_save
+    results_root = Path(args.results_dir) if args.results_dir else get_results_root()
+    pool_and_save(results_root)
+
+
+def _cmd_all(args) -> None:
+    from interbench.evaluation.evaluate import evaluate_all
+    from interbench.evaluation.pool_results import pool_and_save
+
+    cfg = load_config(args.config)
+    results_root = get_results_root()
+    logger.info("=== Phase 1: Inference ===")
+    run_benchmark(cfg)
+    logger.info("=== Phase 2: Evaluation ===")
+    evaluate_all(results_root, n_workers=args.workers)
+    logger.info("=== Phase 3: Pooling ===")
+    pool_and_save(results_root)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="interbench — interactive segmentation benchmark")
+    sub = parser.add_subparsers(dest="command")
+
+    p_run = sub.add_parser("run", help="Run inference (save predictions only)")
+    p_run.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_run.set_defaults(func=_cmd_run)
+
+    p_eval = sub.add_parser("evaluate", help="Compute metrics from saved predictions")
+    p_eval.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_eval.add_argument("--workers", type=int, default=4)
+    p_eval.set_defaults(func=_cmd_evaluate)
+
+    p_pool = sub.add_parser("pool", help="Aggregate results into summary JSONs")
+    p_pool.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
+    p_pool.set_defaults(func=_cmd_pool)
+
+    p_all = sub.add_parser("all", help="Run inference + evaluate + pool")
+    p_all.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_all.add_argument("--workers", type=int, default=4)
+    p_all.set_defaults(func=_cmd_all)
+
+    args = parser.parse_args()
+    if not hasattr(args, "func"):
+        parser.print_help()
+        sys.exit(1)
+    args.func(args)
 
 
 if __name__ == "__main__":

@@ -73,9 +73,9 @@ class Vista3DModel(InteractiveModel):
         self._batch_data = list_data_collate([batch_data])
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, object | None]:
         if not prompt.has_points:
-            return np.zeros(self._orig_shape, dtype=np.uint8)
+            return np.zeros(self._orig_shape, dtype=np.uint8), None
 
         from interbench.models.utils.vista3d.scripts.infer import infer_wrapper
         from interbench.models.utils.vista3d.scripts.sliding_window import point_based_window_inferer
@@ -104,6 +104,9 @@ class Vista3DModel(InteractiveModel):
             ("cpu", "cpu"),
         ]
 
+        # Build prev_mask from prompt.mask (logits from previous iteration)
+        _prev_mask = prompt.mask if prompt.has_mask else None
+
         finished = False
         for dev_in, dev_out in device_pairs:
             try:
@@ -124,7 +127,11 @@ class Vista3DModel(InteractiveModel):
                             point_labels=torch.tensor(point_label).to(dev_in) if point_label is not None else None,
                             class_vector=None,
                             prompt_class=None,
-                            prev_mask=None,
+                            prev_mask=(
+                                torch.tensor(_prev_mask).to(dev_in)
+                                if _prev_mask is not None
+                                else None
+                            ),
                         )
                         if not hasattr(batch_data["pred"], "meta"):
                             batch_data["pred"] = monai.data.MetaTensor(
@@ -133,6 +140,7 @@ class Vista3DModel(InteractiveModel):
                                 meta=batch_data["image"].meta,
                             )
 
+                    self._prev_mask = batch_data["pred"]
                     batch_data["pred"] = get_largest_connected_component_point(
                         batch_data["pred"], point_coords=point, point_labels=point_label
                     )
@@ -153,4 +161,6 @@ class Vista3DModel(InteractiveModel):
 
         output = np.copy(batch_data[0]["pred"])[0]
         output[np.isnan(output)] = 0
-        return (output > 0.5).astype(np.uint8)
+        # Store the raw prediction tensor for use as prev_mask in next iteration
+        prev_mask_out = self._prev_mask
+        return (output > 0.5).astype(np.uint8), prev_mask_out

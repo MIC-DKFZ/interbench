@@ -38,6 +38,8 @@ class nnInteractiveModel(InteractiveModel):
         self.model.reset_interactions()
         self._orig_shape = image.shape
         self._affine = affine if affine is not None else np.eye(4)
+        self._n_points_added = 0
+        self._box_added = False
 
         img_data = image
         if img_data.ndim == 3:
@@ -47,9 +49,9 @@ class nnInteractiveModel(InteractiveModel):
         self.model.set_target_buffer(np.zeros(image.shape, dtype=np.uint8))
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
         # Determine interaction type
-        if prompt.has_boxes_3d:
+        if prompt.has_boxes_3d and not self._box_added:
             bb_min, bb_max = prompt.boxes_3d
             box_prompt = [
                 [int(bb_min[0]), int(bb_max[0]) + 1],
@@ -57,32 +59,36 @@ class nnInteractiveModel(InteractiveModel):
                 [int(bb_min[2]), int(bb_max[2]) + 1],
             ]
             self.model.add_bbox_interaction(box_prompt, include_interaction=True)
+            self._box_added = True
 
         elif prompt.has_points:
             n_points = len(prompt.points)
-            # If many points → likely a scribble
-            if n_points >= 3:
-                # Treat as scribble
+            new_points = prompt.points[self._n_points_added:]
+            new_labels = prompt.point_labels[self._n_points_added:]
+
+            if n_points >= 3 and self._n_points_added == 0:
+                # Treat as scribble (only on first call)
+                assert (prompt.point_labels == 1).all(), "Scribble prompt must have label 1"
                 scribble = np.zeros(self._orig_shape, dtype=np.uint8)
                 for pt in prompt.points:
                     idx = tuple(pt.astype(int))
                     if all(0 <= idx[d] < self._orig_shape[d] for d in range(3)):
                         scribble[idx] = 1
-                # Light dilation on each affected slice (axis 2 = last axis)
                 z_min = prompt.points[:, 2].min().astype(int)
                 z_max = prompt.points[:, 2].max().astype(int)
                 selem = np.ones((2, 2))
                 for z in range(z_min, z_max + 1):
                     scribble[:, :, z] = binary_dilation(scribble[:, :, z], selem)
                 self.model.add_scribble_interaction(scribble, include_interaction=True)
-                # Clear outside scribble slices for fair comparison
                 self.model.target_buffer[:, :, :z_min] = 0
                 self.model.target_buffer[:, :, z_max + 1:] = 0
+                self._n_points_added = n_points
             else:
-                # Regular point interaction
-                for pt, lbl in zip(prompt.points, prompt.point_labels):
+                # Regular point interactions — only add new ones
+                for pt, lbl in zip(new_points, new_labels):
                     self.model.add_point_interaction(
                         pt.astype(int), include_interaction=(lbl == 1)
                     )
+                self._n_points_added = n_points
 
-        return np.copy(self.model.target_buffer).astype(np.uint8)
+        return np.copy(self.model.target_buffer).astype(np.uint8), None

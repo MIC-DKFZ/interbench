@@ -99,11 +99,13 @@ class SAM2Model(InteractiveModel):
         self._orig_hw = (image.shape[1], image.shape[2])
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
         D, H, W = self._shape
         orig_hw = self._orig_hw
         seg = np.zeros((D, H, W), dtype=np.uint8)
         slices = prompt.slices_with_prompts()
+        mask_dict = prompt.mask if isinstance(prompt.mask, dict) else {}
+        slice_low_res: dict[int, torch.Tensor] = {}
 
         for s in slices:
             # ---- encode ----
@@ -168,7 +170,13 @@ class SAM2Model(InteractiveModel):
                 else:
                     concat_points = (box_coords, box_labels)
 
-            sparse, dense = self.model.sam_prompt_encoder(points=concat_points, boxes=None, masks=None)
+            mask_input = None
+            if s in mask_dict:
+                mask_input = torch.from_numpy(mask_dict[s]).to(self.device).float()
+                if mask_input.ndim == 2:
+                    mask_input = mask_input[None, None]
+                mask_input = mask_input.clamp(-32.0, 32.0)
+            sparse, dense = self.model.sam_prompt_encoder(points=concat_points, boxes=None, masks=mask_input)
 
             high_res = [fl[-1].unsqueeze(0) for fl in features["high_res_feats"]]
             low_res_masks, iou_pred, _, _ = self.model.sam_mask_decoder(
@@ -181,7 +189,9 @@ class SAM2Model(InteractiveModel):
                 high_res_features=high_res,
             )
 
+            slice_low_res[s] = low_res_masks.detach()
             masks = self._transforms.postprocess_masks(low_res_masks, orig_hw)
             seg[s] = (masks.squeeze().cpu().numpy() > 0).astype(np.uint8)
 
-        return seg
+        logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        return seg, logits

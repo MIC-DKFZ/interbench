@@ -64,19 +64,25 @@ class InteractiveModel(ABC):
         ...
 
     @abstractmethod
-    def predict(self, prompt: Prompt) -> np.ndarray:
-        """Run inference and return a binary mask in canonical space.
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict | np.ndarray | None]:
+        """Run inference and return a binary mask plus intermediate logits.
 
         Parameters
         ----------
         prompt : Prompt
-            Prompt in canonical voxel coordinates.
+            Prompt in canonical voxel coordinates.  For interactive
+            refinement the ``mask`` field carries the previous iteration's
+            intermediate logits (set by the runner).
 
         Returns
         -------
         pred : np.ndarray, dtype uint8
-            Binary segmentation mask with the same shape as the image passed
-            to :meth:`set_image`.
+            Binary segmentation mask with the same shape as the image
+            passed to :meth:`set_image`.
+        logits : dict[int, np.ndarray] | np.ndarray | None
+            Intermediate representation for the next interactive step.
+            ``dict`` keyed by slice index for 2-D models, a single array
+            for 3-D models, or ``None`` when not applicable.
         """
         ...
 

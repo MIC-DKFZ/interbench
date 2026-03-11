@@ -32,7 +32,7 @@ class MedSAMModel(InteractiveModel):
         self._embeddings: dict[int, torch.Tensor] = {}
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
         D, H, W = self._shape
         seg = np.zeros((D, H, W), dtype=np.uint8)
         if not prompt.has_boxes_2d:
@@ -75,4 +75,4 @@ class MedSAMModel(InteractiveModel):
             mask = F.interpolate(mask, (H, W), mode="bilinear", align_corners=False)
             seg[s] = (mask.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
-        return seg
+        return seg, None

@@ -71,14 +71,106 @@ class SAMModel(InteractiveModel):
         self._img = np.clip(self._img, lo, hi)
         self._lo, self._hi = lo, hi
 
+    def _debug_napari(self, prompt: Prompt, seg: np.ndarray, logits: dict[int, np.ndarray]) -> None:
+        """Open a quick napari viewer with image, prompts, and prediction."""
+        try:
+            import napari  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+            ) from exc
+
+        D, H, W = self._shape
+        viewer = napari.Viewer(title="interbench.sam debug")
+        viewer.add_image(
+            self._img.astype(np.float32),
+            name="image",
+            colormap="gray",
+            contrast_limits=(float(self._lo), float(self._hi)),
+        )
+        viewer.add_labels(seg.astype(np.uint8), name="seg")
+
+        if prompt.has_points and prompt.point_labels is not None:
+            pts = prompt.points.astype(float)
+            labels = prompt.point_labels.astype(int)
+            fg = pts[labels == 1]
+            bg = pts[labels == 0]
+            if len(fg) > 0:
+                viewer.add_points(
+                    fg,
+                    name="points_fg",
+                    ndim=3,
+                    size=8,
+                    face_color="lime"
+                )
+            if len(bg) > 0:
+                viewer.add_points(
+                    bg,
+                    name="points_bg",
+                    ndim=3,
+                    size=8,
+                    face_color="red"
+                )
+
+        if prompt.has_boxes_2d:
+            polys = []
+            for s, box in sorted(prompt.boxes_2d.items()):
+                jmin, kmin, jmax, kmax = np.asarray(box, dtype=float)
+                polys.append(
+                    np.array(
+                        [
+                            [s, jmin, kmin],
+                            [s, jmin, kmax],
+                            [s, jmax, kmax],
+                            [s, jmax, kmin],
+                        ],
+                        dtype=float,
+                    )
+                )
+            if polys:
+                viewer.add_shapes(
+                    polys,
+                    shape_type="polygon",
+                    name="boxes_2d",
+                    edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
+                )
+
+        if logits:
+            prob = np.zeros((D, H, W), dtype=np.float32)
+            for s, low_res_prob in logits.items():
+                lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
+                prob[s] = F.interpolate(
+                    lr_t,
+                    size=(H, W),
+                    mode="bilinear",
+                    align_corners=False,
+                ).squeeze().cpu().numpy()
+            viewer.add_image(
+                prob,
+                name="pred_prob",
+                colormap="magma",
+                opacity=0.45,
+                contrast_limits=(0.0, 1.0),
+            )
+
+        slices = prompt.slices_with_prompts()
+        if len(slices) > 0:
+            viewer.dims.set_point(0, int(slices[0]))
+
+        napari.run()
+
     # ------------------------------------------------------------------ #
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
         D, H, W = self._shape
         orig_hw = (H, W)
         seg = np.zeros((D, H, W), dtype=np.uint8)
         slices = prompt.slices_with_prompts()
+        mask_dict = prompt.mask if isinstance(prompt.mask, dict) else {}
+        slice_low_res: dict[int, torch.Tensor] = {}
 
         for s in slices:
             # ---- encode slice ----
@@ -131,7 +223,12 @@ class SAMModel(InteractiveModel):
 
             # ---- segment ----
             emb = self._embeddings[s].to(self.device) if s in self._embeddings else embedding
-            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=None)
+            mask_input = None
+            if s in mask_dict:
+                mask_input = torch.from_numpy(mask_dict[s]).to(self.device).float()
+                if mask_input.ndim == 2:
+                    mask_input = mask_input[None, None]
+            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=mask_input)
             low_res, iou_pred = self.model.mask_decoder(
                 image_embeddings=emb,
                 image_pe=self.model.prompt_encoder.get_dense_pe(),
@@ -141,6 +238,7 @@ class SAMModel(InteractiveModel):
             )
             best_idx = iou_pred[0].argmax()
             best_mask = low_res[0, best_idx]
+            slice_low_res[s] = best_mask.detach()
 
             # ---- upsample ----
             mask_full = F.interpolate(
@@ -151,4 +249,7 @@ class SAMModel(InteractiveModel):
             mask_orig = F.interpolate(mask_full, orig_hw, mode="bilinear", align_corners=False)
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0).astype(np.uint8)
 
-        return seg
+        logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        # Quick local debug viewer: uncomment when needed.
+        self._debug_napari(prompt=prompt, seg=seg, logits=logits)
+        return seg, logits

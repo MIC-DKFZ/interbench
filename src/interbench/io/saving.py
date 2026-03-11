@@ -1,4 +1,4 @@
-"""Saving predictions, prompts, and metrics."""
+"""Saving predictions, prompts, and metadata."""
 
 from __future__ import annotations
 
@@ -23,13 +23,17 @@ def save_prompt(prompt: Prompt, path: Path) -> None:
     prompt.save(path)
 
 
-def save_metrics(metrics: dict, path: Path) -> None:
+def save_case_meta(
+    meta: dict,
+    path: Path,
+) -> None:
+    """Save per-case metadata (gt_path, label_id, etc.) for later evaluation."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w") as f:
-        json.dump(metrics, f, indent=2)
+        json.dump(meta, f, indent=2)
 
 
-def load_metrics(path: Path) -> dict:
+def load_json(path: Path) -> dict:
     with open(path) as f:
         return json.load(f)

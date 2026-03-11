@@ -39,12 +39,14 @@ class ScribblePromptModel(InteractiveModel):
         return c
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
         D, H, W = self._shape
         ns = self._image_size
         orig_hw = (H, W)
         seg = np.zeros((D, H, W), dtype=np.uint8)
         slices = prompt.slices_with_prompts()
+        mask_dict = prompt.mask if isinstance(prompt.mask, dict) else {}
+        slice_low_res: dict[int, torch.Tensor] = {}
 
         for s in slices:
             # ---- preprocess slice ----
@@ -81,6 +83,11 @@ class ScribblePromptModel(InteractiveModel):
             if pt_coords is None and box_arg is None:
                 continue
 
+            mask_input = None
+            if s in mask_dict:
+                mask_input = torch.from_numpy(mask_dict[s]).to(self.device).float()
+                if mask_input.ndim == 2:
+                    mask_input = mask_input[None, None]
             points_tuple = (pt_coords, pt_labels) if pt_coords is not None else (None, None)
             new_mask = self.model.predict(
                 sl_t[None, None],       # (B, 1, H, W)
@@ -88,10 +95,12 @@ class ScribblePromptModel(InteractiveModel):
                 points_tuple[1],         # (B, N) or None
                 None,                    # scribbles
                 box_arg,                 # (B, M, 4) or None
-                None,                    # mask
+                mask_input,              # (B, 1, H, W) or None
             )
+            slice_low_res[s] = new_mask.detach()
 
             mask_orig = F.interpolate(new_mask, orig_hw, mode="bilinear")
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
-        return seg
+        logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        return seg, logits

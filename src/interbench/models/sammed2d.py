@@ -47,12 +47,14 @@ class SAMMed2DModel(InteractiveModel):
         return c
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
         D, H, W = self._shape
         new_size = (self._image_size, self._image_size)
         orig_hw = (H, W)
         seg = np.zeros((D, H, W), dtype=np.uint8)
         slices = prompt.slices_with_prompts()
+        mask_dict = prompt.mask if isinstance(prompt.mask, dict) else {}
+        slice_low_res: dict[int, torch.Tensor] = {}
 
         for s in slices:
             # ---- preprocess slice ----
@@ -102,7 +104,12 @@ class SAMMed2DModel(InteractiveModel):
             if pt_arg is None and box_arg is None:
                 continue
 
-            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=None)
+            mask_input = None
+            if s in mask_dict:
+                mask_input = torch.from_numpy(mask_dict[s]).to(self.device).float()
+                if mask_input.ndim == 2:
+                    mask_input = mask_input[None, None]
+            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=mask_input)
             low_res, iou_pred = self.model.mask_decoder(
                 image_embeddings=emb,
                 image_pe=self.model.prompt_encoder.get_dense_pe(),
@@ -112,6 +119,7 @@ class SAMMed2DModel(InteractiveModel):
             )
             best_idx = iou_pred[0].argmax()
             best_mask = low_res[:, best_idx:best_idx + 1]
+            slice_low_res[s] = best_mask.detach()
 
             # Upsample in two steps to match original code
             mask_256 = F.interpolate(best_mask, new_size, mode="bilinear", align_corners=False)
@@ -119,4 +127,5 @@ class SAMMed2DModel(InteractiveModel):
             mask_orig = torch.sigmoid(mask_orig)
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
-        return seg
+        logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        return seg, logits

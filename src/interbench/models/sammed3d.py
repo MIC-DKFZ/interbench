@@ -67,9 +67,9 @@ class SAMMed3DModel(InteractiveModel):
         return np.round(coords * scale).astype(int)
 
     @torch.no_grad()
-    def predict(self, prompt: Prompt) -> np.ndarray:
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, np.ndarray | None]:
         if not prompt.has_points:
-            return np.zeros(self._orig_shape, dtype=np.uint8)
+            return np.zeros(self._orig_shape, dtype=np.uint8), None
 
         coords = self._resample_coords(prompt.points.copy())
         labels = prompt.point_labels.copy()
@@ -110,7 +110,7 @@ class SAMMed3DModel(InteractiveModel):
         img_emb = self.model.image_encoder(patch_t)
 
         # ---- Transform points into patch coordinates ----
-        point_offset = pad_before - crop_start
+        point_offset = pad_before - crop_start_clamped
         local_coords = coords + point_offset
 
         # Select first valid point within patch bounds
@@ -127,9 +127,12 @@ class SAMMed3DModel(InteractiveModel):
         batch_pts = torch.from_numpy(sel_coords).float().unsqueeze(0).to(self.device)
         batch_lbl = torch.from_numpy(sel_labels).long().unsqueeze(0).to(self.device)
 
-        # Low-res logits (zeros since no previous mask)
+        # Low-res logits from previous iteration or zeros
         lr_shape = [ps // 4] * 3
-        low_res = torch.zeros(1, 1, *lr_shape, device=self.device)
+        if prompt.mask is not None and isinstance(prompt.mask, np.ndarray):
+            low_res = torch.from_numpy(prompt.mask).float().unsqueeze(0).unsqueeze(0).to(self.device)
+        else:
+            low_res = torch.zeros(1, 1, *lr_shape, device=self.device)
 
         sparse, dense = self.model.prompt_encoder(
             points=[batch_pts, batch_lbl], boxes=None, masks=low_res
@@ -162,4 +165,4 @@ class SAMMed3DModel(InteractiveModel):
         ] = seg_patch
 
         # Resample back to original shape
-        return _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8)
+        return _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8), lr_logits.detach().cpu().squeeze().numpy()
