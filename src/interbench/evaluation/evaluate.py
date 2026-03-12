@@ -10,6 +10,7 @@ import numpy as np
 from loguru import logger
 
 from interbench.evaluation.metrics import dice_score, normalized_surface_distance
+from interbench.io.datasets import binarize_gt
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import load_json
 
@@ -67,14 +68,15 @@ def _evaluate_dir(directory: Path) -> Path | None:
 
         meta = load_json(meta_path)
         gt_path_str = meta["gt_path"]
-        label_id = int(meta["label_id"])
+        raw_id = meta["label_id"]
+        label_id = [int(v) for v in raw_id] if isinstance(raw_id, list) else int(raw_id)
 
         # Load GT (cached)
         if gt_path_str not in gt_cache:
             gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
             gt_cache[gt_path_str] = (gt_data, spacing)
         gt_data, spacing = gt_cache[gt_path_str]
-        gt_binary = (gt_data == label_id).astype(np.uint8)
+        gt_binary = binarize_gt(gt_data, label_id)
 
         # Load prediction
         pred_data, _, _, _ = load_nifti_canonical(pred_path)

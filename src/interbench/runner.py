@@ -50,6 +50,13 @@ def _case_stem(image_path: Path) -> str:
     return image_path.name.replace("_0000.nii.gz", "")
 
 
+def _label_prefix(label_id: int | list[int]) -> str:
+    """Filename-safe prefix for a label ID (single int or grouped list)."""
+    if isinstance(label_id, list):
+        return f"label{label_id[0]}"
+    return f"label{label_id}"
+
+
 # ---------------------------------------------------------------------- #
 # Static single-case inference (no metrics)
 # ---------------------------------------------------------------------- #
@@ -62,7 +69,7 @@ def run_case(
     affine: np.ndarray,
     image_path: Path,
     gt_path: Path,
-    label_id: int,
+    label_id: int | list[int],
     label_name: str,
     strategy,
     seed: int,
@@ -74,7 +81,7 @@ def run_case(
     Saves prediction, prompt, and metadata — no metrics are computed here.
     """
     case = _case_stem(image_path)
-    prefix = f"{case}_label{label_id}"
+    prefix = f"{case}_{_label_prefix(label_id)}"
     pred_path = out_dir / f"{prefix}_pred.nii.gz"
 
     if pred_path.exists() and not overwrite:
@@ -127,7 +134,7 @@ def run_case_interactive(
     affine: np.ndarray,
     image_path: Path,
     gt_path: Path,
-    label_id: int,
+    label_id: int | list[int],
     label_name: str,
     strategy: InteractivePointStrategy,
     seed: int,
@@ -139,7 +146,7 @@ def run_case_interactive(
     Saves per-iteration predictions into ``iter_0/``, ``iter_1/``, …, ``iter_N/``.
     """
     case = _case_stem(image_path)
-    prefix = f"{case}_label{label_id}"
+    prefix = f"{case}_{_label_prefix(label_id)}"
     n_steps = strategy.n_steps
 
     # Skip if the final iteration already exists

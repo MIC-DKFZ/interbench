@@ -54,21 +54,36 @@ def get_image_gt_pairs(dataset_path: Path) -> list[tuple[Path, Path]]:
     return pairs
 
 
-def get_label_dict(dataset_path: Path, excluded_labels: list[int] | None = None) -> dict[str, int]:
-    """Read label names and IDs from dataset.json, excluding specified IDs."""
-    excluded_labels = excluded_labels or [0]
+def get_label_dict(dataset_path: Path, excluded_labels: list[int] | None = None) -> dict[str, int | list[int]]:
+    """Read label names and IDs, preferring ``dataset_interbench.json``.
+
+    In the interbench JSON, a label value can be a single ``int`` (semantic
+    label) or a ``list[int]`` (grouped instance labels belonging to one class).
+    Falls back to ``dataset.json`` when the interbench variant does not exist.
+    """
+    excluded = set(excluded_labels or [0])
+    interbench_json = dataset_path / "dataset_interbench.json"
     ds_json = dataset_path / "dataset.json"
-    with open(ds_json) as f:
+    meta_path = interbench_json if interbench_json.exists() else ds_json
+
+    with open(meta_path) as f:
         meta = json.load(f)
 
-    labels: dict[str, int] = {}
-    for name, label_id in meta.get("labels", {}).items():
-        lid = int(label_id)
-        if lid not in excluded_labels:
-            labels[name] = lid
+    labels: dict[str, int | list[int]] = {}
+    for name, value in meta.get("labels", {}).items():
+        if isinstance(value, list):
+            ids = [int(v) for v in value]
+            if not all(v in excluded for v in ids):
+                labels[name] = ids
+        else:
+            lid = int(value)
+            if lid not in excluded:
+                labels[name] = lid
     return labels
 
 
-def binarize_gt(gt_data: np.ndarray, label_id: int) -> np.ndarray:
-    """Create a binary mask for a single label."""
+def binarize_gt(gt_data: np.ndarray, label_id: int | list[int]) -> np.ndarray:
+    """Create a binary mask for a single label or a group of instance labels."""
+    if isinstance(label_id, (list, tuple)):
+        return np.isin(gt_data, label_id).astype(np.uint8)
     return (gt_data == label_id).astype(np.uint8)
