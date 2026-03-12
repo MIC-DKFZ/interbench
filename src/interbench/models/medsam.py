@@ -21,7 +21,7 @@ class MedSAMModel(InteractiveModel):
     supported_prompt_types = {"boxes_2d"}
 
     def _load_model(self) -> None:
-        from MedSAM_segment_anything import sam_model_registry
+        from interbench.models.utils.MedSAM_segment_anything import sam_model_registry
 
         self.model = sam_model_registry["vit_b"](checkpoint=str(self.checkpoint_path))
         self.model = self.model.to(self.device).eval()
@@ -35,8 +35,9 @@ class MedSAMModel(InteractiveModel):
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
         D, H, W = self._shape
         seg = np.zeros((D, H, W), dtype=np.uint8)
+        slice_probs: dict[int, np.ndarray] = {}
         if not prompt.has_boxes_2d:
-            return seg
+            return seg, None
 
         for s, box in prompt.boxes_2d.items():
             # ---- preprocess slice ----
@@ -73,6 +74,62 @@ class MedSAMModel(InteractiveModel):
             )
             mask = torch.sigmoid(low_res)
             mask = F.interpolate(mask, (H, W), mode="bilinear", align_corners=False)
-            seg[s] = (mask.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
+            mask_np = mask.squeeze().cpu().numpy().astype(np.float32)
+            slice_probs[s] = mask_np
+            seg[s] = (mask_np > 0.5).astype(np.uint8)
 
+        # Quick local debug viewer: uncomment when needed.
+        self._debug_napari(prompt=prompt, seg=seg, probs=slice_probs)
         return seg, None
+    
+    def _debug_napari(
+        self,
+        prompt: Prompt,
+        seg: np.ndarray,
+        probs: dict[int, np.ndarray] | None = None,
+    ) -> None:
+        """Open a quick napari viewer with image, box prompts, and prediction."""
+        try:
+            import napari  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+            ) from exc
+
+        D, H, W = self._shape
+        viewer = napari.Viewer(title="interbench.medsam debug")
+        viewer.add_image(self._img.astype(np.float32), name="image", colormap="gray")
+        viewer.add_labels(seg.astype(np.uint8), name="seg")
+
+        if prompt.has_boxes_2d:
+            polys = [
+                np.array([[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]], dtype=float)
+                for s, box in sorted(prompt.boxes_2d.items())
+                for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
+            ]
+            if polys:
+                viewer.add_shapes(
+                    polys,
+                    shape_type="polygon",
+                    name="boxes_2d",
+                    edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
+                )
+
+        if probs:
+            prob = np.zeros((D, H, W), dtype=np.float32)
+            for s, p in probs.items():
+                prob[s] = p
+            viewer.add_image(
+                prob,
+                name="pred_prob",
+                colormap="magma",
+                opacity=0.45,
+                contrast_limits=(0.0, 1.0),
+            )
+
+        slices = prompt.slices_with_prompts()
+        if len(slices) > 0:
+            viewer.dims.set_point(0, int(slices[0]))
+        napari.run()

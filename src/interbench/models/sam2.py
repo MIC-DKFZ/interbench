@@ -47,35 +47,26 @@ class _SAM2Transforms(nn.Module):
 
 
 def _build_sam2(models_root: Path | None, device: str):
-    """Build SAM2 hiera-large via HuggingFace cache or local config."""
-    from hydra import compose
-    from hydra.utils import instantiate
-    from omegaconf import OmegaConf
+    """Build SAM2 hiera-large using SAM2's own build helper."""
+    from sam2.build_sam import build_sam2  # type: ignore
     from huggingface_hub import hf_hub_download
-    import logging
 
-    model_id = "facebook/sam2-hiera-large"
-    config_name = "sam2_hiera_l.yaml"
-    ckpt_name = "sam2_hiera_large.pt"
-
-    cache_dir = str(models_root) if models_root else None
-    ckpt_path = hf_hub_download(repo_id=model_id, filename=ckpt_name, cache_dir=cache_dir)
-
-    overrides = [
-        "++model.sam_mask_decoder_extra_args.dynamic_multimask_via_stability=true",
-        "++model.sam_mask_decoder_extra_args.dynamic_multimask_stability_delta=0.05",
-        "++model.sam_mask_decoder_extra_args.dynamic_multimask_stability_thresh=0.98",
-    ]
-    cfg = compose(config_name=config_name, overrides=overrides)
-    OmegaConf.resolve(cfg)
-    model = instantiate(cfg.model, _recursive_=True)
-
-    sd = torch.load(ckpt_path, map_location="cpu")["model"]
-    missing, unexpected = model.load_state_dict(sd)
-    if missing:
-        logging.error(f"SAM2 missing keys: {missing}")
-    model = model.to(device).eval()
-    return model
+    ckpt_path = hf_hub_download(
+        repo_id="facebook/sam2-hiera-large",
+        filename="sam2_hiera_large.pt",
+        cache_dir=str(models_root) if models_root else None,
+    )
+    return build_sam2(
+        config_file="sam2_hiera_l.yaml",
+        ckpt_path=ckpt_path,
+        device=device,
+        mode="eval",
+        hydra_overrides_extra=[
+            "++model.sam_mask_decoder_extra_args.dynamic_multimask_via_stability=true",
+            "++model.sam_mask_decoder_extra_args.dynamic_multimask_stability_delta=0.05",
+            "++model.sam_mask_decoder_extra_args.dynamic_multimask_stability_thresh=0.98",
+        ],
+    )
 
 
 @register_model
@@ -123,9 +114,15 @@ class SAM2Model(InteractiveModel):
                     for f, fs in zip(vision_feats[::-1], self._bb_feat_sizes[::-1])
                 ][::-1]
                 features = {"image_embed": feats[-1], "high_res_feats": feats[:-1]}
-                self._embeddings[s] = {k: v.cpu() for k, v in features.items()}
-
-            features = {k: v.to(self.device) for k, v in self._embeddings[s].items()}
+                self._embeddings[s] = {
+                    "image_embed": features["image_embed"].cpu(),
+                    "high_res_feats": [f.cpu() for f in features["high_res_feats"]],
+                }
+                
+            features = {
+                    "image_embed": self._embeddings[s]["image_embed"].to(self.device),
+                    "high_res_feats": [f.to(self.device) for f in self._embeddings[s]["high_res_feats"]],
+                }
 
             # ---- prompts ----
             point_coords, point_labels, boxes = None, None, None
@@ -194,4 +191,60 @@ class SAM2Model(InteractiveModel):
             seg[s] = (masks.squeeze().cpu().numpy() > 0).astype(np.uint8)
 
         logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        # Quick local debug viewer: uncomment when needed.
+        self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits
+
+    def _debug_napari(self, prompt: Prompt, seg: np.ndarray, logits: dict[int, np.ndarray]) -> None:
+        """Open a quick napari viewer with image, prompts, and prediction."""
+        try:
+            import napari  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+            ) from exc
+
+        D, H, W = self._shape
+        viewer = napari.Viewer(title="interbench.sam2 debug")
+        viewer.add_image(
+            self._img.astype(np.float32),
+            name="image",
+            colormap="gray",
+            contrast_limits=(float(self._lo), float(self._hi)),
+        )
+        viewer.add_labels(seg.astype(np.uint8), name="seg")
+
+        if prompt.has_points and prompt.point_labels is not None:
+            pts = prompt.points.astype(float)
+            lbs = prompt.point_labels.astype(int)
+            fg, bg = pts[lbs == 1], pts[lbs == 0]
+            if len(fg) > 0:
+                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
+            if len(bg) > 0:
+                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
+
+        if prompt.has_boxes_2d:
+            polys = [
+                np.array([[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]], dtype=float)
+                for s, box in sorted(prompt.boxes_2d.items())
+                for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
+            ]
+            if polys:
+                viewer.add_shapes(
+                    polys, shape_type="polygon", name="boxes_2d",
+                    edge_color="yellow", face_color="transparent", edge_width=2,
+                )
+
+        if logits:
+            prob = np.zeros((D, H, W), dtype=np.float32)
+            for s, lr in logits.items():
+                lr_t = torch.as_tensor(lr, dtype=torch.float32)
+                if lr_t.ndim < 4:
+                    lr_t = lr_t.reshape(1, 1, *lr_t.shape[-2:])
+                prob[s] = self._transforms.postprocess_masks(lr_t, (H, W)).squeeze().cpu().numpy()
+            viewer.add_image(prob, name="pred_prob", colormap="magma", opacity=0.45, contrast_limits=(0.0, 1.0))
+
+        slices = prompt.slices_with_prompts()
+        if len(slices) > 0:
+            viewer.dims.set_point(0, int(slices[0]))
+        napari.run()
