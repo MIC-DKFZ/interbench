@@ -26,7 +26,7 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "sammed3d": "sam_med3d.pth",
     "sammed3d_turbo": "sam_med3d_turbo.pth",
     "segvol": "SegVol_v1.pth",
-    "scribbleprompt": "",  # built-in weights
+    "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
     "vista3d": "model.pt",
     "nninteractive": (
         "nnInteractiveTrainerV2_educatedGuess_pseudolabels__"

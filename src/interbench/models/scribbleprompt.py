@@ -22,9 +22,8 @@ class ScribblePromptModel(InteractiveModel):
     _image_size = 128
 
     def _load_model(self) -> None:
-        import scribbleprompt
         from scribbleprompt import ScribblePromptUNet
-        scribbleprompt.models.unet.checkpoint_dir = Path(__file__).parent / "utils" / "scribbleprompt" / "checkpoints"
+        ScribblePromptUNet.weights = {"v1": self.checkpoint_path}
 
         self.model = ScribblePromptUNet(device=self.device)
 
