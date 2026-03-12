@@ -213,6 +213,12 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
             for strategy_name in cfg.prompt_strategies:
                 strategy = get_strategy(strategy_name)
 
+                if strategy.prompt_dim != model.dim:
+                    logger.info(
+                        f"  Skip strategy '{strategy_name}' (dim {strategy.prompt_dim}D incompatible with {model_name} {model.dim}D)"
+                    )
+                    continue
+
                 if not strategy.required_prompt_types & model.supported_prompt_types:
                     logger.info(f"  Skip strategy '{strategy_name}' (incompatible with {model_name})")
                     continue

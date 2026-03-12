@@ -43,7 +43,7 @@ class SAMMed3DModel(InteractiveModel):
     _patch_size = 128
 
     def _load_model(self) -> None:
-        from SAMMed3D_segment_anything.build_sam3D import build_sam3D_vit_b_ori
+        from interbench.models.utils.SAMMed3D_segment_anything.build_sam3D import build_sam3D_vit_b_ori
 
         model = build_sam3D_vit_b_ori(checkpoint=None)
         if self.checkpoint_path is not None:
@@ -60,6 +60,7 @@ class SAMMed3DModel(InteractiveModel):
         # Global clip
         lo, hi = np.percentile(self._img, 0.5), np.percentile(self._img, 99.5)
         self._img = np.clip(self._img, lo, hi)
+        self._lo, self._hi = float(lo), float(hi)
 
     def _resample_coords(self, coords: np.ndarray) -> np.ndarray:
         """Transform voxel coords from original spacing to resampled spacing."""
@@ -164,5 +165,96 @@ class SAMMed3DModel(InteractiveModel):
             crop_start_clamped[2]:crop_end_clamped[2],
         ] = seg_patch
 
+        # Quick local debug viewer: uncomment when needed.
+        self._debug_napari(
+            coords=coords,
+            labels=labels,
+            seg_resampled=seg_full,
+            lr_logits=lr_logits.detach().cpu().numpy(),
+            crop_start=crop_start_clamped,
+            crop_end=crop_end_clamped,
+            pad_before=pad_before,
+            pad_after=pad_after,
+        )
+
         # Resample back to original shape
         return _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8), lr_logits.detach().cpu().squeeze().numpy()
+
+
+    def _debug_napari(
+        self,
+        *,
+        coords: np.ndarray,
+        labels: np.ndarray,
+        seg_resampled: np.ndarray,
+        lr_logits: np.ndarray | torch.Tensor | None,
+        crop_start: np.ndarray,
+        crop_end: np.ndarray,
+        pad_before: np.ndarray,
+        pad_after: np.ndarray,
+    ) -> None:
+        """Open a quick napari viewer with resampled image, prompts, and prediction."""
+        try:
+            import napari  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+            ) from exc
+
+        viewer = napari.Viewer(title="interbench.sammed3d debug")
+        viewer.add_image(
+            self._img.astype(np.float32),
+            name="image_resampled",
+            colormap="gray",
+            contrast_limits=(self._lo, self._hi),
+        )
+        viewer.add_labels(seg_resampled.astype(np.uint8), name="seg_resampled")
+
+        pts = np.asarray(coords, dtype=float)
+        lbs = np.asarray(labels, dtype=int)
+        if pts.size > 0:
+            fg = pts[lbs == 1]
+            bg = pts[lbs == 0]
+            if len(fg) > 0:
+                viewer.add_points(fg, name="points_fg", size=8, face_color="lime")
+            if len(bg) > 0:
+                viewer.add_points(bg, name="points_bg", size=8, face_color="red")
+
+        if lr_logits is not None:
+            logits_t = torch.as_tensor(lr_logits, dtype=torch.float32)
+            if logits_t.ndim == 3:
+                logits_t = logits_t[None, None]
+            elif logits_t.ndim != 5:
+                raise ValueError("Expected lr_logits with 3 or 5 dims for debug visualization.")
+
+            patch_prob = torch.sigmoid(
+                F.interpolate(
+                    logits_t,
+                    size=(self._patch_size, self._patch_size, self._patch_size),
+                    mode="trilinear",
+                    align_corners=False,
+                )
+            ).squeeze().cpu().numpy()
+
+            if np.any((pad_before > 0) | (pad_after > 0)):
+                slices = tuple(
+                    slice(int(pb), self._patch_size - int(pa) if int(pa) > 0 else self._patch_size)
+                    for pb, pa in zip(pad_before, pad_after)
+                )
+                patch_prob = patch_prob[slices]
+
+            prob_full = np.zeros(self._resampled_shape, dtype=np.float32)
+            z0, y0, x0 = (int(v) for v in crop_start)
+            z1, y1, x1 = (int(v) for v in crop_end)
+            prob_full[z0:z1, y0:y1, x0:x1] = patch_prob.astype(np.float32)
+            viewer.add_image(
+                prob_full,
+                name="pred_prob",
+                colormap="magma",
+                opacity=0.45,
+                contrast_limits=(0.0, 1.0),
+            )
+
+        if pts.size > 0:
+            viewer.dims.set_point(0, int(np.clip(pts[0, 0], 0, self._resampled_shape[0] - 1)))
+        napari.run()

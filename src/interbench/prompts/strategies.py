@@ -16,6 +16,7 @@ class PromptStrategy(ABC):
     """Base class for prompt generation strategies."""
 
     name: ClassVar[str]
+    prompt_dim: ClassVar[int]  # 2 or 3
     required_prompt_types: ClassVar[set[str]]  # e.g. {"points"}, {"boxes_2d"}
     is_interactive: ClassVar[bool] = False
 
@@ -31,6 +32,7 @@ class PromptStrategy(ABC):
 
 class FGPointsPerSlice(PromptStrategy):
     n: ClassVar[int]
+    prompt_dim = 2
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -52,6 +54,7 @@ class TenPointsPerSlice(FGPointsPerSlice):
 
 class CenterPointPerSlice(PromptStrategy):
     name = "center_point_per_slice"
+    prompt_dim = 2
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -60,6 +63,7 @@ class CenterPointPerSlice(PromptStrategy):
 
 class PosNegFivePerSlice(PromptStrategy):
     name = "pos_neg_5_per_slice"
+    prompt_dim = 2
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -68,6 +72,7 @@ class PosNegFivePerSlice(PromptStrategy):
 
 class FGPoints3D(PromptStrategy):
     n: ClassVar[int]
+    prompt_dim = 3
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -89,6 +94,7 @@ class TenPoints3D(FGPoints3D):
 
 class Centroid3D(PromptStrategy):
     name = "centroid_3d"
+    prompt_dim = 3
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -101,6 +107,7 @@ class Centroid3D(PromptStrategy):
 
 class Box3D(PromptStrategy):
     name = "box_3d"
+    prompt_dim = 3
     required_prompt_types = {"boxes_3d"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -109,6 +116,7 @@ class Box3D(PromptStrategy):
 
 class Box3DJitter(PromptStrategy):
     name = "box_3d_jitter"
+    prompt_dim = 3
     required_prompt_types = {"boxes_3d"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -117,6 +125,7 @@ class Box3DJitter(PromptStrategy):
 
 class BoxPerSlice(PromptStrategy):
     name = "box_per_slice"
+    prompt_dim = 2
     required_prompt_types = {"boxes_2d"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -125,6 +134,7 @@ class BoxPerSlice(PromptStrategy):
 
 class BoxFrom3DPerSlice(PromptStrategy):
     name = "box_from_3d_per_slice"
+    prompt_dim = 2
     required_prompt_types = {"boxes_2d"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
@@ -161,18 +171,21 @@ class InteractivePointStrategy(PromptStrategy):
 
 class OnePoint3DInteractive5(InteractivePointStrategy):
     name = "1_point_3d_interactive_5steps"
+    prompt_dim = 3
     _initial_cls = OnePoint3D
     n_steps = 5
 
 
 class Centroid3DInteractive5(InteractivePointStrategy):
     name = "centroid_3d_interactive_5steps"
+    prompt_dim = 3
     _initial_cls = Centroid3D
     n_steps = 5
 
 
 class OnePointPerSliceInteractive5(InteractivePointStrategy):
     name = "1_point_per_slice_interactive_5steps"
+    prompt_dim = 2
     _initial_cls = OnePointPerSlice
     n_steps = 5
 

@@ -23,7 +23,7 @@ class SAMMed2DModel(InteractiveModel):
     _image_size = 256
 
     def _load_model(self) -> None:
-        from SAMMed2D_segment_anything import sam_model_registry
+        from interbench.models.utils.SAMMed2D_segment_anything import sam_model_registry  # type: ignore
 
         args = Namespace()
         args.image_size = self._image_size
@@ -128,4 +128,95 @@ class SAMMed2DModel(InteractiveModel):
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
         logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        # Quick local debug viewer: uncomment when needed.
+        # self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits
+
+    def _debug_napari(self, prompt: Prompt, seg: np.ndarray, logits: dict[int, np.ndarray]) -> None:
+        """Open a quick napari viewer with image, prompts, and prediction."""
+        try:
+            import napari  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+            ) from exc
+
+        D, H, W = self._shape
+        viewer = napari.Viewer(title="interbench.sam debug")
+        viewer.add_image(
+            self._img.astype(np.float32),
+            name="image",
+            colormap="gray"
+        )
+        viewer.add_labels(seg.astype(np.uint8), name="seg")
+
+        if prompt.has_points and prompt.point_labels is not None:
+            pts = prompt.points.astype(float)
+            labels = prompt.point_labels.astype(int)
+            fg = pts[labels == 1]
+            bg = pts[labels == 0]
+            if len(fg) > 0:
+                viewer.add_points(
+                    fg,
+                    name="points_fg",
+                    ndim=3,
+                    size=8,
+                    face_color="lime"
+                )
+            if len(bg) > 0:
+                viewer.add_points(
+                    bg,
+                    name="points_bg",
+                    ndim=3,
+                    size=8,
+                    face_color="red"
+                )
+
+        if prompt.has_boxes_2d:
+            polys = []
+            for s, box in sorted(prompt.boxes_2d.items()):
+                jmin, kmin, jmax, kmax = np.asarray(box, dtype=float)
+                polys.append(
+                    np.array(
+                        [
+                            [s, jmin, kmin],
+                            [s, jmin, kmax],
+                            [s, jmax, kmax],
+                            [s, jmax, kmin],
+                        ],
+                        dtype=float,
+                    )
+                )
+            if polys:
+                viewer.add_shapes(
+                    polys,
+                    shape_type="polygon",
+                    name="boxes_2d",
+                    edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
+                )
+
+        if logits:
+            prob = np.zeros((D, H, W), dtype=np.float32)
+            for s, low_res_prob in logits.items():
+                lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
+                prob[s] = F.interpolate(
+                    lr_t,
+                    size=(H, W),
+                    mode="bilinear",
+                    align_corners=False,
+                ).squeeze().cpu().numpy()
+            viewer.add_image(
+                prob,
+                name="pred_prob",
+                colormap="magma",
+                opacity=0.45,
+                contrast_limits=(0.0, 1.0),
+            )
+
+        slices = prompt.slices_with_prompts()
+        if len(slices) > 0:
+            viewer.dims.set_point(0, int(slices[0]))
+
+        napari.run()
