@@ -162,7 +162,7 @@ class Vista3DModel(InteractiveModel):
         prev_mask_out = self._prev_mask
         seg = (output > 0.5).astype(np.uint8)
         # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg, prev_mask=prev_mask_out)
+        self._debug_napari(prompt=prompt, seg=seg, prev_mask=prev_mask_out)
         return seg, prev_mask_out
 
     def _debug_napari(self, prompt: Prompt, seg: np.ndarray, prev_mask: object | None = None) -> None:

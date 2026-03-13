@@ -11,3 +11,5 @@ submission_script.py
 build
 *.nii.gz
 *.nii
+*.log
+models/*

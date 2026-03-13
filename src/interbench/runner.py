@@ -183,11 +183,6 @@ def run_case_interactive(
 
         step_seed = seed * 1000 + step if seed is not None else None
         correction = strategy.generate_correction(prev_pred, gt_binary, seed=step_seed)
-        if not correction.has_points:
-            for s in range(step, n_steps + 1):
-                _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / f"iter_{s}", prefix)
-            break
-
         accumulated_prompt = merge_prompts(accumulated_prompt, correction)
         accumulated_prompt.mask = prev_logits
         prev_pred, prev_logits = model.predict(accumulated_prompt)
