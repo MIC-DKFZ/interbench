@@ -42,7 +42,8 @@ def load_nifti_canonical(
         inv_transform: callable that maps a canonical-space 3-D array back
                        to a :class:`nib.Nifti1Image` in the *original*
                        orientation.
-        affine:        the *original* NIfTI affine (useful for metadata).
+        affine:        diagonal affine in canonical ``(D, H, W) = (Z, Y, X)``
+                   convention.
     """
     img = nib.load(str(path))
     orig_affine = img.affine
@@ -59,13 +60,43 @@ def load_nifti_canonical(
     data_ras = ras_img.get_fdata(dtype=np.float32)  # (X_ras, Y_ras, Z_ras)
     data_can = data_ras.transpose(2, 1, 0)  # (Z, Y, X) — through-plane first
 
-    spacing_ras = np.abs(np.diag(ras_affine)[:3])  # (sx, sy, sz)
+    # Canonical spacing follows the transposed array order (Z, Y, X).
+    spacing_ras = np.linalg.norm(ras_affine[:3, :3], axis=0)  # (sx, sy, sz)
     spacing_can = spacing_ras[::-1].copy()  # (sz, sy, sx)
+
+    # Build a diagonal affine in canonical (Z, Y, X) convention.
+    # Translation is reordered to stay consistent with the axis reorder.
+    can_affine = np.eye(4, dtype=np.float64)
+    can_affine[:3, :3] = np.diag(spacing_can)
+    can_affine[:3, 3] = ras_affine[:3, 3][::-1]
 
     def inv_transform(arr: np.ndarray) -> nib.Nifti1Image:
         """Map a canonical (Z, Y, X) array back to the original orientation."""
         arr_ras = arr.transpose(2, 1, 0)  # back to (X, Y, Z)
         nii = nib.Nifti1Image(arr_ras, ras_affine)
         return nii.as_reoriented(orient_back)
+    
+    # debug_nifti_canonical_napari(data_can=data_can, can_affine=can_affine)
+    return data_can, spacing_can, inv_transform, can_affine
 
-    return data_can, spacing_can, inv_transform, orig_affine
+
+def debug_nifti_canonical_napari(
+    data_can: np.ndarray,
+    can_affine: np.ndarray,
+    *,
+    title: str = "interbench.load_nifti_canonical debug",
+) -> None:
+    """Quick napari debug viewer for canonical data and affine.
+
+    Displays ``data_can`` and overlays the affine matrix as text.
+    """
+    try:
+        import napari  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+        ) from exc
+
+    viewer = napari.Viewer(title=title)
+    viewer.add_image(data_can.astype(np.float32), name="data_can", colormap="gray", affine=can_affine)
+    napari.run()
