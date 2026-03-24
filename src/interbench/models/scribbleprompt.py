@@ -103,7 +103,7 @@ class ScribblePromptModel(InteractiveModel):
             mask_orig = F.interpolate(new_mask, orig_hw, mode="bilinear")
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
-        logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
         # Quick local debug viewer: uncomment when needed.
         self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits

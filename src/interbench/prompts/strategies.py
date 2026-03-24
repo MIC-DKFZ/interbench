@@ -183,11 +183,33 @@ class Centroid3DInteractive5(InteractivePointStrategy):
     n_steps = 5
 
 
-class OnePointPerSliceInteractive5(InteractivePointStrategy):
+class InteractivePerSlicePointStrategy(InteractivePointStrategy):
+    """Interactive strategy that issues one corrective point per active slice.
+
+    Active slices are those where either ``gt`` or ``pred`` contains foreground.
+    """
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        """Corrective prompt: one random misclassified voxel per active slice."""
+        return pt.sample_misclassified_point_per_slice(pred, gt, seed)
+
+
+class OnePointPerSliceInteractive5(InteractivePerSlicePointStrategy):
     name = "1_point_per_slice_interactive_5steps"
     prompt_dim = 2
     _initial_cls = OnePointPerSlice
     n_steps = 5
+
+
+class CenterPointPerSliceInteractive5(InteractivePerSlicePointStrategy):
+    name = "center_point_per_slice_interactive_5steps"
+    prompt_dim = 2
+    _initial_cls = CenterPointPerSlice
+    n_steps = 5
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +233,7 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     OnePoint3DInteractive5,
     Centroid3DInteractive5,
     OnePointPerSliceInteractive5,
+    CenterPointPerSliceInteractive5,
 ]
 
 STRATEGY_REGISTRY: dict[str, type[PromptStrategy]] = {s.name: s for s in _ALL_STRATEGIES}

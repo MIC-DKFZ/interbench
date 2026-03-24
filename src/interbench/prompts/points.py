@@ -165,6 +165,40 @@ def sample_misclassified_point(
     )
 
 
+def sample_misclassified_point_per_slice(
+    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+) -> Prompt:
+    """Sample ONE random misclassified voxel per active slice as corrective points.
+
+    Active slices are those where either ``gt`` or ``pred`` contains foreground.
+    The point label is the ground-truth value at the sampled voxel:
+    1 for false negatives, 0 for false positives.
+
+    Returns an empty ``Prompt`` if all active slices are already predicted
+    correctly.
+    """
+    rng = np.random.RandomState(seed)
+    coords_list: list[np.ndarray] = []
+    labels_list: list[int] = []
+
+    for s in range(gt.shape[0]):
+        if gt[s].sum() == 0 and pred[s].sum() == 0:
+            continue
+        misclassified = np.argwhere(pred[s] != gt[s])
+        if len(misclassified) == 0:
+            continue
+        jk = misclassified[rng.randint(len(misclassified))]
+        coords_list.append(np.array([s, jk[0], jk[1]]))
+        labels_list.append(int(gt[s, jk[0], jk[1]]))
+
+    if not coords_list:
+        return Prompt()
+    return Prompt(
+        points=np.array(coords_list),
+        point_labels=np.array(labels_list, dtype=np.int8),
+    )
+
+
 def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
     """Concatenate the point prompts of *a* and *b* into a single ``Prompt``.
 
