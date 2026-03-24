@@ -28,10 +28,7 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "segvol": "SegVol_v1.pth",
     "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
     "vista3d": "model.pt",
-    "nninteractive": (
-        "nnInteractiveTrainerV2_educatedGuess_pseudolabels__"
-        "nnUNetResEncUNetLPlans_noResampling__3d_fullres_ps192_bs24"
-    ),
+    "nninteractive": "nnInteractive_v1.0"
 }
 
 

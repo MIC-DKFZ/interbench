@@ -32,6 +32,7 @@ vista3d = ["monai"]
 nninteractive = [
     "nnunetv2",
     "batchgeneratorsv2 @ git+https://github.com/MIC-DKFZ/batchgeneratorsv2.git",
+    "nninteractive @ git+https://github.com/MIC-DKFZ/nnInteractive.git"
 ]
 all = ["interbench[sam,sam2,medsam,sammed2d,sammed3d,segvol,scribbleprompt,vista3d,nninteractive]"]
 

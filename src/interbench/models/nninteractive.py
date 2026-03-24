@@ -14,6 +14,8 @@ from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
 from interbench.prompts.types import Prompt
 
+from nnInteractive.inference.inference_session import nnInteractiveInferenceSession
+
 
 @register_model
 class nnInteractiveModel(InteractiveModel):
@@ -22,21 +24,21 @@ class nnInteractiveModel(InteractiveModel):
     supported_prompt_types = {"points", "boxes_3d", "mask"}
 
     def _load_model(self) -> None:
-        from nnunetv2.inference.nnInteractive.interactive_inference import nnInteractiveInferenceSession
-
         session = nnInteractiveInferenceSession(
             device=torch.device(self.device),
             use_torch_compile=False,
+            verbose=False,
             torch_n_threads=16,
+            do_autozoom=True,  # Enables AutoZoom for better patching
+            use_pinned_memory=True,  # Optimizes GPU memory transfers
         )
-        session.initialize_from_trained_model_folder(
-            str(self.checkpoint_path), 0, "checkpoint_final.pth"
-        )
+        session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
         self.model.reset_interactions()
         self._orig_shape = image.shape
+        self._image = image
         self._affine = affine if affine is not None else np.eye(4)
         self._n_points_added = 0
         self._box_added = False
@@ -61,34 +63,70 @@ class nnInteractiveModel(InteractiveModel):
             self.model.add_bbox_interaction(box_prompt, include_interaction=True)
             self._box_added = True
 
-        elif prompt.has_points:
+        if prompt.has_points:
             n_points = len(prompt.points)
             new_points = prompt.points[self._n_points_added:]
             new_labels = prompt.point_labels[self._n_points_added:]
 
-            if n_points >= 3 and self._n_points_added == 0:
-                # Treat as scribble (only on first call)
-                assert (prompt.point_labels == 1).all(), "Scribble prompt must have label 1"
-                scribble = np.zeros(self._orig_shape, dtype=np.uint8)
-                for pt in prompt.points:
-                    idx = tuple(pt.astype(int))
-                    if all(0 <= idx[d] < self._orig_shape[d] for d in range(3)):
-                        scribble[idx] = 1
-                z_min = prompt.points[:, 2].min().astype(int)
-                z_max = prompt.points[:, 2].max().astype(int)
-                selem = np.ones((2, 2))
-                for z in range(z_min, z_max + 1):
-                    scribble[:, :, z] = binary_dilation(scribble[:, :, z], selem)
-                self.model.add_scribble_interaction(scribble, include_interaction=True)
-                self.model.target_buffer[:, :, :z_min] = 0
-                self.model.target_buffer[:, :, z_max + 1:] = 0
-                self._n_points_added = n_points
-            else:
-                # Regular point interactions — only add new ones
-                for pt, lbl in zip(new_points, new_labels):
-                    self.model.add_point_interaction(
-                        pt.astype(int), include_interaction=(lbl == 1)
-                    )
-                self._n_points_added = n_points
+            # Regular point interactions — only add new ones
+            for pt, lbl in zip(new_points, new_labels):
+                self.model.add_point_interaction(
+                    pt.astype(int), include_interaction=(lbl == 1)
+                )
+            self._n_points_added = n_points
 
-        return np.copy(self.model.target_buffer).astype(np.uint8), None
+        seg = np.copy(self.model.target_buffer).astype(np.uint8)
+        # Quick local debug viewer: uncomment when needed.
+        self._debug_napari(prompt=prompt, seg=seg)
+        return seg, None
+
+    def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
+        """Open a quick napari viewer with image, prompts, and prediction."""
+        try:
+            import napari  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
+            ) from exc
+
+        viewer = napari.Viewer(title="interbench.nninteractive debug")
+        viewer.add_image(self._image.astype(np.float32), name="image", colormap="gray")
+        viewer.add_labels(seg.astype(np.uint8), name="seg")
+
+        if prompt.has_points and prompt.point_labels is not None:
+            pts = np.asarray(prompt.points, dtype=float)
+            lbs = np.asarray(prompt.point_labels, dtype=int)
+            fg = pts[lbs == 1]
+            bg = pts[lbs == 0]
+            if len(fg) > 0:
+                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
+            if len(bg) > 0:
+                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
+
+        box_center_slice = None
+        if prompt.has_boxes_3d:
+            bb_min, bb_max = prompt.boxes_3d
+            lo = np.minimum(bb_min, bb_max).astype(int)
+            hi = np.maximum(bb_min, bb_max).astype(int)
+            lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
+            hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
+            box_mask = np.zeros(self._orig_shape, dtype=np.uint8)
+            box_mask[lo[0]:hi[0] + 1, lo[1]:hi[1] + 1, lo[2]:hi[2] + 1] = 1
+            viewer.add_labels(box_mask, name="box_3d")
+            box_center_slice = int((lo[0] + hi[0]) // 2)
+
+        if prompt.has_mask and isinstance(prompt.mask, np.ndarray) and prompt.mask.shape == self._orig_shape:
+            viewer.add_image(
+                prompt.mask.astype(np.float32),
+                name="prompt_mask",
+                colormap="magma",
+                opacity=0.35,
+            )
+
+        slices = prompt.slices_with_prompts()
+        if len(slices) > 0:
+            viewer.dims.set_point(0, int(slices[0]))
+        elif box_center_slice is not None:
+            viewer.dims.set_point(0, box_center_slice)
+
+        napari.run()
