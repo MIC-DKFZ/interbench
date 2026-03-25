@@ -5,13 +5,17 @@ from __future__ import annotations
 import json
 from multiprocessing import Pool
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from loguru import logger
 
+if TYPE_CHECKING:
+    from interbench.config import BenchmarkConfig
+
 from interbench.evaluation.metrics import dice_score, normalized_surface_distance
 from interbench.io.datasets import binarize_gt
-from interbench.io.loading import load_nifti_canonical
+from interbench.io.loading import load_nifti, load_nifti_canonical
 from interbench.io.saving import load_json
 
 
@@ -78,21 +82,27 @@ def _evaluate_dir(directory: Path) -> Path | None:
         gt_data, spacing = gt_cache[gt_path_str]
         gt_binary = binarize_gt(gt_data, label_id)
 
-        # Load prediction
-        pred_data, _, _, _ = load_nifti_canonical(pred_path)
+        # Load prediction (already saved in canonical orientation)
+        pred_data, _, _ = load_nifti(pred_path)
         pred_binary = pred_data.astype(np.uint8)
 
         # Metrics
         dsc = dice_score(pred_binary, gt_binary)
         nsd = normalized_surface_distance(pred_binary, gt_binary, spacing, tolerance_mm=2.0)
 
-        results.append({
+        entry = {
             "case": meta.get("case", stem),
             "label_id": label_id,
             "label_name": meta.get("label_name", ""),
             "dice": dsc,
             "nsd": nsd,
-        })
+        }
+        # Pass through timing fields if present in meta
+        for tkey in ("set_image_time_s", "predict_time_s"):
+            if tkey in meta:
+                entry[tkey] = meta[tkey]
+
+        results.append(entry)
 
     if not results:
         return None
@@ -119,18 +129,45 @@ def _eval_worker(setting_dir_str: str) -> str | None:
 # Evaluate all settings
 # ---------------------------------------------------------------------- #
 
-def discover_setting_dirs(results_root: Path) -> list[Path]:
-    """Find all setting directories (``model/DatasetNNN/strategy/seedN``)."""
-    dirs = []
-    for seed_dir in sorted(results_root.glob("*/Dataset*/*/seed*")):
-        if seed_dir.is_dir():
-            dirs.append(seed_dir)
-    return dirs
+def discover_setting_dirs(
+    results_root: Path,
+    cfg: "BenchmarkConfig | None" = None,
+) -> list[Path]:
+    """Find setting directories (``model/DatasetNNN/strategy/seedN``).
+
+    When *cfg* is provided, only directories matching the configured models,
+    datasets, strategies, and seeds are returned.  Otherwise every setting
+    directory found under *results_root* is returned.
+    """
+    if cfg is None:
+        dirs = []
+        for seed_dir in sorted(results_root.glob("*/Dataset*/*/seed*")):
+            if seed_dir.is_dir():
+                dirs.append(seed_dir)
+        return dirs
+
+    dirs: list[Path] = []
+    for model_name in cfg.models:
+        for ds_cfg in cfg.datasets:
+            ds_dir = f"Dataset{ds_cfg.identifier:03d}"
+            for strategy_name in cfg.prompt_strategies:
+                for seed in cfg.seeds:
+                    d = results_root / model_name / ds_dir / strategy_name / f"seed{seed}"
+                    if d.is_dir():
+                        dirs.append(d)
+    return sorted(dirs)
 
 
-def evaluate_all(results_root: Path, n_workers: int = 4) -> None:
-    """Evaluate all settings under *results_root* using multiprocessing."""
-    setting_dirs = discover_setting_dirs(results_root)
+def evaluate_all(
+    results_root: Path,
+    n_workers: int = 4,
+    cfg: "BenchmarkConfig | None" = None,
+) -> None:
+    """Evaluate settings under *results_root*.
+
+    When *cfg* is given only the settings matching the config are evaluated.
+    """
+    setting_dirs = discover_setting_dirs(results_root, cfg)
     logger.info(f"Found {len(setting_dirs)} settings to evaluate")
 
     if n_workers <= 1:

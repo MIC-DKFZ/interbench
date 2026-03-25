@@ -28,7 +28,8 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "segvol": "SegVol_v1.pth",
     "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
     "vista3d": "model.pt",
-    "nninteractive": "nnInteractive_v1.0"
+    "nninteractive": "nnInteractive_v1.0",
+    "medsam2": "MedSAM2_latest.pt"
 }
 
 
@@ -41,6 +42,7 @@ def _register_all() -> None:
         sam,
         sam2,
         medsam,
+        medsam2,
         sammed2d,
         sammed3d,
         segvol,

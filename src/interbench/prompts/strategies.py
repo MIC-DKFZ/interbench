@@ -141,6 +141,15 @@ class BoxFrom3DPerSlice(PromptStrategy):
         return bx.box_from_3d_per_slice(gt)
 
 
+class Box2DMiddleSlice(PromptStrategy):
+    name = "box_2d_middle_slice"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.box_2d_middle_slice(gt)
+
+
 # ---------------------------------------------------------------------------
 # Interactive point strategies
 # ---------------------------------------------------------------------------
@@ -230,6 +239,7 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Box3DJitter,
     BoxPerSlice,
     BoxFrom3DPerSlice,
+    Box2DMiddleSlice,
     OnePoint3DInteractive5,
     Centroid3DInteractive5,
     OnePointPerSliceInteractive5,

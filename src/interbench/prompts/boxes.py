@@ -51,6 +51,23 @@ def box_from_3d_per_slice(gt: np.ndarray) -> Prompt:
     return Prompt(boxes_2d=boxes_2d)
 
 
+def box_2d_middle_slice(gt: np.ndarray) -> Prompt:
+    """Tight 2D box on the middle foreground slice (by 3D bbox centre)."""
+    bb_min, bb_max = _get_bb3d(gt)
+    if bb_min is None:
+        return Prompt()
+    mid = (bb_min[0] + bb_max[0]) // 2
+    sl = gt[mid]
+    if sl.sum() == 0:
+        # Fallback: use (j, k) extent from 3D box
+        return Prompt(boxes_2d={int(mid): np.array([bb_min[1], bb_min[2], bb_max[1], bb_max[2]])})
+    j_any = np.any(sl, axis=1)
+    k_any = np.any(sl, axis=0)
+    jmin, jmax = np.where(j_any)[0][[0, -1]]
+    kmin, kmax = np.where(k_any)[0][[0, -1]]
+    return Prompt(boxes_2d={int(mid): np.array([jmin, kmin, jmax, kmax])})
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

@@ -21,7 +21,7 @@ from nnInteractive.inference.inference_session import nnInteractiveInferenceSess
 class nnInteractiveModel(InteractiveModel):
     name = "nninteractive"
     dim = 3
-    supported_prompt_types = {"points", "boxes_3d", "mask"}
+    supported_prompt_types = {"points", "boxes_3d", "boxes_2d", "mask"}
 
     def _load_model(self) -> None:
         session = nnInteractiveInferenceSession(
@@ -52,13 +52,25 @@ class nnInteractiveModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
-        # Determine interaction type
+        # 3D box
         if prompt.has_boxes_3d and not self._box_added:
             bb_min, bb_max = prompt.boxes_3d
             box_prompt = [
                 [int(bb_min[0]), int(bb_max[0]) + 1],
                 [int(bb_min[1]), int(bb_max[1]) + 1],
                 [int(bb_min[2]), int(bb_max[2]) + 1],
+            ]
+            self.model.add_bbox_interaction(box_prompt, include_interaction=True)
+            self._box_added = True
+
+        # 2D box → 1-slice-thick 3D box
+        if prompt.has_boxes_2d and not self._box_added:
+            s, b = next(iter(prompt.boxes_2d.items()))
+            jmin, kmin, jmax, kmax = (int(v) for v in b)
+            box_prompt = [
+                [s, s + 1],
+                [jmin, jmax + 1],
+                [kmin, kmax + 1],
             ]
             self.model.add_bbox_interaction(box_prompt, include_interaction=True)
             self._box_added = True
@@ -114,6 +126,23 @@ class nnInteractiveModel(InteractiveModel):
             box_mask[lo[0]:hi[0] + 1, lo[1]:hi[1] + 1, lo[2]:hi[2] + 1] = 1
             viewer.add_labels(box_mask, name="box_3d")
             box_center_slice = int((lo[0] + hi[0]) // 2)
+
+        if prompt.has_boxes_2d:
+            polys = [
+                np.array(
+                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
+                    dtype=float,
+                )
+                for s, box in sorted(prompt.boxes_2d.items())
+                for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
+            ]
+            if polys:
+                viewer.add_shapes(
+                    polys, shape_type="polygon", name="boxes_2d",
+                    edge_color="yellow", face_color="transparent", edge_width=2,
+                )
+                if box_center_slice is None:
+                    box_center_slice = int(next(iter(prompt.boxes_2d)))
 
         if prompt.has_mask and isinstance(prompt.mask, np.ndarray) and prompt.mask.shape == self._orig_shape:
             viewer.add_image(

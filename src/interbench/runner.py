@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
+import torch
 from loguru import logger
 
 from interbench.config import BenchmarkConfig, load_config, get_results_root
@@ -55,6 +57,13 @@ def _label_prefix(label_id: int | list[int]) -> str:
     if isinstance(label_id, list):
         return f"label{label_id[0]}"
     return f"label{label_id}"
+
+
+def _sync_time(device: str) -> float:
+    """Return ``perf_counter`` after synchronising CUDA (if applicable)."""
+    if device == "cuda" or (isinstance(device, str) and device.startswith("cuda:")):
+        torch.cuda.synchronize()
+    return time.perf_counter()
 
 
 # ---------------------------------------------------------------------- #
@@ -98,32 +107,45 @@ def run_case(
         logger.warning(f"  Model {model.name} does not support prompt types {prompt.prompt_types}")
         return
 
+    t0 = _sync_time(model.device)
     model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+    t1 = _sync_time(model.device)
     pred, _ = model.predict(prompt)
+    t2 = _sync_time(model.device)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     save_prediction(pred, affine, pred_path)
     save_prompt(prompt, out_dir / f"{prefix}_prompt.json")
     save_case_meta(
-        {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)},
+        {
+            "case": case, "label_id": label_id, "label_name": label_name,
+            "gt_path": str(gt_path),
+            "set_image_time_s": round(t1 - t0, 6),
+            "predict_time_s": round(t2 - t1, 6),
+        },
         out_dir / f"{prefix}_meta.json",
     )
-    logger.info(f"  {prefix}  saved")
+    logger.info(f"  {prefix}  saved  set_image={t1-t0:.2f}s  predict={t2-t1:.2f}s")
 
 
 # ---------------------------------------------------------------------- #
 # Interactive single-case inference
 # ---------------------------------------------------------------------- #
 
-def _save_iter(pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, iter_dir, prefix):
+def _save_iter(
+    pred, affine, accumulated_prompt, case, label_id, label_name, gt_path,
+    iter_dir, prefix, *, set_image_time_s=None, predict_time_s=None,
+):
     """Save one iteration's prediction, prompt, and metadata."""
     iter_dir.mkdir(parents=True, exist_ok=True)
     save_prediction(pred, affine, iter_dir / f"{prefix}_pred.nii.gz")
     save_prompt(accumulated_prompt, iter_dir / f"{prefix}_prompt.json")
-    save_case_meta(
-        {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)},
-        iter_dir / f"{prefix}_meta.json",
-    )
+    meta = {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)}
+    if set_image_time_s is not None:
+        meta["set_image_time_s"] = set_image_time_s
+    if predict_time_s is not None:
+        meta["predict_time_s"] = predict_time_s
+    save_case_meta(meta, iter_dir / f"{prefix}_meta.json")
 
 
 def run_case_interactive(
@@ -165,31 +187,56 @@ def run_case_interactive(
         logger.warning(f"  Model {model.name} does not support prompt types {initial_prompt.prompt_types}")
         return
 
+    t0 = _sync_time(model.device)
     model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+    t1 = _sync_time(model.device)
+    set_image_t = round(t1 - t0, 6)
+
+    t_pred_start = _sync_time(model.device)
     prev_pred, prev_logits = model.predict(initial_prompt)
+    t_pred_end = _sync_time(model.device)
+    predict_t = round(t_pred_end - t_pred_start, 6)
+
     accumulated_prompt = initial_prompt
-    _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / "iter_0", prefix)
+    _save_iter(
+        prev_pred, affine, accumulated_prompt, case, label_id, label_name,
+        gt_path, out_dir / "iter_0", prefix,
+        set_image_time_s=set_image_t, predict_time_s=predict_t,
+    )
 
     dsc = dice_score(prev_pred, gt_binary)
-    logger.info(f"  {prefix} iter_0 dice={dsc:.4f}")
+    logger.info(f"  {prefix} iter_0 dice={dsc:.4f}  set_image={set_image_t:.2f}s  predict={predict_t:.2f}s")
 
     # Steps 1..n_steps: corrective clicks
     for step in range(1, n_steps + 1):
         if dsc >= 1.0:
             # Perfect — pad remaining iterations
             for s in range(step, n_steps + 1):
-                _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / f"iter_{s}", prefix)
+                _save_iter(
+                    prev_pred, affine, accumulated_prompt, case, label_id, label_name,
+                    gt_path, out_dir / f"iter_{s}", prefix,
+                    set_image_time_s=set_image_t, predict_time_s=0.0,
+                )
             break
 
         step_seed = seed * 1000 + step if seed is not None else None
         correction = strategy.generate_correction(prev_pred, gt_binary, seed=step_seed)
         accumulated_prompt = merge_prompts(accumulated_prompt, correction)
         accumulated_prompt.mask = prev_logits
+
+        t_pred_start = _sync_time(model.device)
         prev_pred, prev_logits = model.predict(accumulated_prompt)
-        _save_iter(prev_pred, affine, accumulated_prompt, case, label_id, label_name, gt_path, out_dir / f"iter_{step}", prefix)
+        t_pred_end = _sync_time(model.device)
+        predict_t = round(t_pred_end - t_pred_start, 6)
+
+        _save_iter(
+            prev_pred, affine, accumulated_prompt, case, label_id, label_name,
+            gt_path, out_dir / f"iter_{step}", prefix,
+            set_image_time_s=set_image_t, predict_time_s=predict_t,
+        )
 
         dsc = dice_score(prev_pred, gt_binary)
-        logger.info(f"  {prefix} iter_{step} dice={dsc:.4f}")
+        logger.info(f"  {prefix} iter_{step} dice={dsc:.4f}  predict={predict_t:.2f}s")
 
 
 # ---------------------------------------------------------------------- #
@@ -279,14 +326,16 @@ def _cmd_run(args) -> None:
 
 def _cmd_evaluate(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
+    cfg = load_config(args.config)
     results_root = get_results_root()
-    evaluate_all(results_root, n_workers=args.workers)
+    evaluate_all(results_root, n_workers=args.workers, cfg=cfg)
 
 
 def _cmd_pool(args) -> None:
     from interbench.evaluation.pool_results import pool_and_save
+    cfg = load_config(args.config) if args.config else None
     results_root = Path(args.results_dir) if args.results_dir else get_results_root()
-    pool_and_save(results_root)
+    pool_and_save(results_root, cfg=cfg)
 
 
 def _cmd_all(args) -> None:
@@ -298,9 +347,9 @@ def _cmd_all(args) -> None:
     logger.info("=== Phase 1: Inference ===")
     run_benchmark(cfg)
     logger.info("=== Phase 2: Evaluation ===")
-    evaluate_all(results_root, n_workers=args.workers)
+    evaluate_all(results_root, n_workers=args.workers, cfg=cfg)
     logger.info("=== Phase 3: Pooling ===")
-    pool_and_save(results_root)
+    pool_and_save(results_root, cfg=cfg)
 
 
 def main() -> None:
@@ -317,6 +366,7 @@ def main() -> None:
     p_eval.set_defaults(func=_cmd_evaluate)
 
     p_pool = sub.add_parser("pool", help="Aggregate results into summary JSONs")
+    p_pool.add_argument("-c", "--config", default=None, help="Config to scope pooling (optional)")
     p_pool.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_pool.set_defaults(func=_cmd_pool)
 
