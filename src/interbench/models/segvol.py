@@ -123,11 +123,11 @@ class SegVolModel(InteractiveModel):
     def set_image(self, image, spacing, *, affine=None, image_path=None):
         self._img = image
         self._orig_shape = image.shape
-        # SegVol test pipeline: ForegroundNorm → DimTranspose → MinMax → CropForeground
-        # (No SpatialPad — that is only used during training.)
+        # SegVol test pipeline: ForegroundNorm → MinMax → CropForeground
+        # DimTranspose is NOT needed: load_nifti_canonical already returns
+        # (Z, Y, X), matching the order SegVol expects after its DimTranspose
+        # of MONAI's (X, Y, Z) LoadImage output.
         img = _foreground_normalize(image)
-        img = np.swapaxes(img, -1, -3)  # DimTranspose
-        self._shape_after_dimtranspose = img.shape
         img = _minmax_normalize(img)
 
         img_c = img[np.newaxis]  # (1, D, H, W) after dimtranspose
@@ -156,7 +156,6 @@ class SegVolModel(InteractiveModel):
     def _transform_coords_to_model(self, coords: np.ndarray) -> np.ndarray:
         """Transform canonical-space coords through SegVol's pipeline."""
         c = coords.copy()
-        c = c[:, [2, 1, 0]]  # DimTranspose: swap first and last
         c = c - self._fg_start  # CropForeground offset
         c = np.clip(c, 0, np.array(self._cropped_shape) - 1)
         return c
@@ -169,6 +168,15 @@ class SegVolModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        '''
+        SegVol has an inherent limitation in interactive mode. If performance
+        is poor, we might consider not using zoom-out for refinements
+        '''
+
+        # Seed torch RNG so that select_points inside the zoom-in sliding
+        # window is deterministic for a given prompt configuration.
+        torch.manual_seed(42)
+
         spatial = self._spatial_size
         cropped = self._cropped_shape
 
@@ -234,19 +242,17 @@ class SegVolModel(InteractiveModel):
             use_point=use_point,
         )
 
-        seg_roi = (torch.sigmoid(logits_roi.cpu().squeeze()) > 0.5).numpy().astype(np.uint8)
-
-        # ---- Inverse transforms → original shape ----
-        seg_cropped = np.zeros(cropped, dtype=np.uint8)
-        seg_cropped[d1:d2 + 1, h1:h2 + 1, w1:w2 + 1] = seg_roi
+        # Merge zoom-in logits into zoom-out logits, matching the reference:
+        # zoom-out predictions are kept outside the ROI, zoom-in replaces inside.
+        logits_full[d1:d2 + 1, h1:h2 + 1, w1:w2 + 1] = logits_roi.cpu().squeeze()
+        seg_cropped = (torch.sigmoid(logits_full) > 0.5).numpy().astype(np.uint8)
 
         # Un-CropForeground
-        seg_full = np.zeros(self._shape_after_dimtranspose, dtype=np.uint8)
+        seg_full = np.zeros(self._orig_shape, dtype=np.uint8)
         s, e = self._fg_start, self._fg_start + np.array(cropped)
         seg_full[s[0]:e[0], s[1]:e[1], s[2]:e[2]] = seg_cropped
 
-        # Un-DimTranspose
-        seg_orig = np.swapaxes(seg_full, -1, -3)
+        seg_orig = seg_full
 
         # Ensure shape matches
         if seg_orig.shape != self._orig_shape:

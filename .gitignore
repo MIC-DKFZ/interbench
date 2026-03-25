@@ -12,5 +12,5 @@ build
 *.nii.gz
 *.nii
 *.log
-models/
 src/interbench.egg-info/
+models
