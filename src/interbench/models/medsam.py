@@ -79,7 +79,7 @@ class MedSAMModel(InteractiveModel):
             seg[s] = (mask_np > 0.5).astype(np.uint8)
 
         # Quick local debug viewer: uncomment when needed.
-        self._debug_napari(prompt=prompt, seg=seg, probs=slice_probs)
+        # self._debug_napari(prompt=prompt, seg=seg, probs=slice_probs)
         return seg, None
     
     def _debug_napari(

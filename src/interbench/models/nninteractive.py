@@ -89,7 +89,7 @@ class nnInteractiveModel(InteractiveModel):
 
         seg = np.copy(self.model.target_buffer).astype(np.uint8)
         # Quick local debug viewer: uncomment when needed.
-        self._debug_napari(prompt=prompt, seg=seg)
+        # self._debug_napari(prompt=prompt, seg=seg)
         return seg, None
 
     def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:

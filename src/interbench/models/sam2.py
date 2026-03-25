@@ -192,7 +192,7 @@ class SAM2Model(InteractiveModel):
 
         logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
         # Quick local debug viewer: uncomment when needed.
-        self._debug_napari(prompt=prompt, seg=seg, logits=logits)
+        # self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits
 
     def _debug_napari(self, prompt: Prompt, seg: np.ndarray, logits: dict[int, np.ndarray]) -> None:

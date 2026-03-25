@@ -166,16 +166,16 @@ class SAMMed3DModel(InteractiveModel):
         ] = seg_patch
 
         # Quick local debug viewer: uncomment when needed.
-        self._debug_napari(
-            coords=coords,
-            labels=labels,
-            seg_resampled=seg_full,
-            lr_logits=lr_logits.detach().cpu().numpy(),
-            crop_start=crop_start_clamped,
-            crop_end=crop_end_clamped,
-            pad_before=pad_before,
-            pad_after=pad_after,
-        )
+        # self._debug_napari(
+        #     coords=coords,
+        #     labels=labels,
+        #     seg_resampled=seg_full,
+        #     lr_logits=lr_logits.detach().cpu().numpy(),
+        #     crop_start=crop_start_clamped,
+        #     crop_end=crop_end_clamped,
+        #     pad_before=pad_before,
+        #     pad_after=pad_after,
+        # )
 
         # Resample back to original shape
         return _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8), lr_logits.detach().cpu().squeeze().numpy()

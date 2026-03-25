@@ -257,7 +257,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
             logger.info(f"  Dataset {ds_cfg.identifier}: {len(pairs)} images, {len(label_dict)} labels")
 
             if cfg.debug:
-                pairs = pairs[:2]
+                pairs = pairs[:1]
 
             for strategy_name in cfg.prompt_strategies:
                 strategy = get_strategy(strategy_name)

@@ -259,7 +259,7 @@ class SegVolModel(InteractiveModel):
             seg_orig = _resize_seg(seg_orig, self._orig_shape)
 
         # Quick local debug viewer: uncomment when needed.
-        self._debug_napari(prompt=prompt, seg=seg_orig)
+        # self._debug_napari(prompt=prompt, seg=seg_orig)
         return seg_orig.astype(np.uint8), None
     
     def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
