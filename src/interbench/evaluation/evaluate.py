@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from multiprocessing import Pool
+import multiprocessing as mp
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,7 +13,7 @@ from loguru import logger
 if TYPE_CHECKING:
     from interbench.config import BenchmarkConfig
 
-from interbench.evaluation.metrics import dice_score, normalized_surface_distance
+from interbench.evaluation.metrics import dice_score
 from interbench.io.datasets import binarize_gt
 from interbench.io.loading import load_nifti, load_nifti_canonical
 from interbench.io.saving import load_json
@@ -37,14 +37,46 @@ def evaluate_setting(setting_dir: Path) -> Path | None:
     # Detect interactive iterations
     iter_dirs = sorted(setting_dir.glob("iter_*"))
     if iter_dirs:
-        paths = []
-        for d in iter_dirs:
-            p = _evaluate_dir(d)
-            if p:
-                paths.append(p)
-        return paths[-1] if paths else None
+        return _evaluate_interactive_setting(setting_dir, iter_dirs)
 
     return _evaluate_dir(setting_dir)
+
+
+def _parse_label_id(raw_id: int | list[int]) -> int | list[int]:
+    return [int(v) for v in raw_id] if isinstance(raw_id, list) else int(raw_id)
+
+
+def _infer_model_dataset(directory: Path) -> tuple[str, str]:
+    """Infer (model, dataset) from setting directory layout."""
+    parts = directory.parts
+    for i, part in enumerate(parts):
+        if part.startswith("Dataset"):
+            dataset = part
+            model = parts[i - 1] if i > 0 else "unknown_model"
+            return model, dataset
+    return "unknown_model", "unknown_dataset"
+
+
+def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
+    if not results:
+        return None
+
+    results_path = directory / "results.json"
+    mean_dice = float(np.nanmean([r["dice"] for r in results]))
+    payload = {
+        "mean_dice": mean_dice,
+        "cases": results,
+    }
+
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(results_path, "w") as f:
+        json.dump(payload, f, indent=2)
+
+    model_name, dataset_name = _infer_model_dataset(directory)
+    logger.info(
+        f"  Evaluated {model_name} on {dataset_name} ({len(results)}) cases:  DICE: {mean_dice*100:.4f}%"
+    )
+    return results_path
 
 
 def _evaluate_dir(directory: Path) -> Path | None:
@@ -60,9 +92,6 @@ def _evaluate_dir(directory: Path) -> Path | None:
 
     results: list[dict] = []
 
-    # Cache loaded GTs: gt_path -> (gt_data, spacing)
-    gt_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-
     for pred_path in pred_files:
         stem = pred_path.name.replace("_pred.nii.gz", "")
         meta_path = directory / f"{stem}_meta.json"
@@ -73,13 +102,10 @@ def _evaluate_dir(directory: Path) -> Path | None:
         meta = load_json(meta_path)
         gt_path_str = meta["gt_path"]
         raw_id = meta["label_id"]
-        label_id = [int(v) for v in raw_id] if isinstance(raw_id, list) else int(raw_id)
+        label_id = _parse_label_id(raw_id)
 
-        # Load GT (cached)
-        if gt_path_str not in gt_cache:
-            gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
-            gt_cache[gt_path_str] = (gt_data, spacing)
-        gt_data, spacing = gt_cache[gt_path_str]
+        # Static evaluation: avoid long-lived GT caches to keep worker memory bounded.
+        gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
         gt_binary = binarize_gt(gt_data, label_id)
 
         # Load prediction (already saved in canonical orientation)
@@ -88,14 +114,14 @@ def _evaluate_dir(directory: Path) -> Path | None:
 
         # Metrics
         dsc = dice_score(pred_binary, gt_binary)
-        nsd = normalized_surface_distance(pred_binary, gt_binary, spacing, tolerance_mm=2.0)
+        # nsd = normalized_surface_distance(pred_binary, gt_binary, spacing, tolerance_mm=2.0)
 
         entry = {
             "case": meta.get("case", stem),
             "label_id": label_id,
             "label_name": meta.get("label_name", ""),
             "dice": dsc,
-            "nsd": nsd,
+            # "nsd": nsd,
         }
         # Pass through timing fields if present in meta
         for tkey in ("set_image_time_s", "predict_time_s"):
@@ -107,13 +133,96 @@ def _evaluate_dir(directory: Path) -> Path | None:
     if not results:
         return None
 
-    results_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(results_path, "w") as f:
-        json.dump(results, f, indent=2)
+    return _write_results_json(directory, results)
 
-    mean_dice = np.nanmean([r["dice"] for r in results])
-    logger.info(f"  Evaluated {directory.name}: {len(results)} cases, mean dice={mean_dice:.4f}")
-    return results_path
+
+def _evaluate_interactive_setting(setting_dir: Path, iter_dirs: list[Path]) -> Path | None:
+    """Evaluate interactive runs while reusing each case GT across iterations only.
+
+    This keeps memory bounded: one case GT is loaded, used for all ``iter_N``
+    predictions of that case, and then naturally released when moving on.
+    """
+    # Skip iterations that were already evaluated.
+    iter_to_eval: list[Path] = []
+    for d in iter_dirs:
+        results_path = d / "results.json"
+        if results_path.exists():
+            logger.debug(f"  Skip eval {d} (results.json exists)")
+        else:
+            iter_to_eval.append(d)
+
+    if not iter_to_eval:
+        return (iter_dirs[-1] / "results.json") if iter_dirs else None
+
+    iter_pred_maps: dict[Path, dict[str, Path]] = {}
+    all_stems: set[str] = set()
+    for d in iter_to_eval:
+        stem_map: dict[str, Path] = {}
+        for p in sorted(d.glob("*_pred.nii.gz")):
+            stem = p.name.replace("_pred.nii.gz", "")
+            stem_map[stem] = p
+            all_stems.add(stem)
+        iter_pred_maps[d] = stem_map
+
+    iter_results: dict[Path, list[dict]] = {d: [] for d in iter_to_eval}
+
+    for stem in sorted(all_stems):
+        source_meta: dict | None = None
+        for d in iter_to_eval:
+            if stem not in iter_pred_maps[d]:
+                continue
+            meta_path = d / f"{stem}_meta.json"
+            if not meta_path.exists():
+                logger.warning(f"  Missing meta for {stem}_pred.nii.gz in {d.name}, skipping")
+                continue
+            source_meta = load_json(meta_path)
+            break
+
+        if source_meta is None:
+            continue
+
+        gt_path_str = source_meta["gt_path"]
+        gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
+
+        for d in iter_to_eval:
+            pred_path = iter_pred_maps[d].get(stem)
+            if pred_path is None:
+                continue
+
+            meta_path = d / f"{stem}_meta.json"
+            if not meta_path.exists():
+                logger.warning(f"  Missing meta for {pred_path.name}, skipping")
+                continue
+
+            meta = load_json(meta_path)
+            raw_id = meta["label_id"]
+            label_id = _parse_label_id(raw_id)
+            gt_binary = binarize_gt(gt_data, label_id)
+
+            # Load prediction (already saved in canonical orientation)
+            pred_data, _, _ = load_nifti(pred_path)
+            pred_binary = pred_data.astype(np.uint8)
+
+            dsc = dice_score(pred_binary, gt_binary)
+            entry = {
+                "case": meta.get("case", stem),
+                "label_id": label_id,
+                "label_name": meta.get("label_name", ""),
+                "dice": dsc,
+            }
+            for tkey in ("set_image_time_s", "predict_time_s"):
+                if tkey in meta:
+                    entry[tkey] = meta[tkey]
+
+            iter_results[d].append(entry)
+
+    paths: list[Path] = []
+    for d in iter_to_eval:
+        p = _write_results_json(d, iter_results[d])
+        if p is not None:
+            paths.append(p)
+
+    return paths[-1] if paths else None
 
 
 # ---------------------------------------------------------------------- #
@@ -174,7 +283,12 @@ def evaluate_all(
         for sd in setting_dirs:
             evaluate_setting(sd)
     else:
-        with Pool(n_workers) as pool:
-            pool.map(_eval_worker, [str(d) for d in setting_dirs])
+        # Use 'spawn' so workers start as clean processes — avoids inheriting the
+        # parent's numpy/BLAS thread pools (which would give n_workers × N_threads
+        # OS threads and duplicate copy-on-write memory pages via fork).
+        ctx = mp.get_context("spawn")
+        with ctx.Pool(n_workers, maxtasksperchild=16) as pool:
+            for _ in pool.imap_unordered(_eval_worker, [str(d) for d in setting_dirs]):
+                pass
 
     logger.info("Evaluation complete")

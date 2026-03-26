@@ -66,6 +66,14 @@ def _sync_time(device: str) -> float:
     return time.perf_counter()
 
 
+def _pred_exists(out_dir: Path, case: str, label_id: int | list[int], strategy) -> bool:
+    """Return True if the prediction for this case/label/strategy already exists."""
+    prefix = f"{case}_{_label_prefix(label_id)}"
+    if strategy.is_interactive:
+        return (out_dir / f"iter_{strategy.n_steps}" / f"{prefix}_pred.nii.gz").exists()
+    return (out_dir / f"{prefix}_pred.nii.gz").exists()
+
+
 # ---------------------------------------------------------------------- #
 # Static single-case inference (no metrics)
 # ---------------------------------------------------------------------- #
@@ -92,10 +100,6 @@ def run_case(
     case = _case_stem(image_path)
     prefix = f"{case}_{_label_prefix(label_id)}"
     pred_path = out_dir / f"{prefix}_pred.nii.gz"
-
-    if pred_path.exists() and not overwrite:
-        logger.debug(f"  Skip {prefix} (exists)")
-        return
 
     gt_binary = binarize_gt(gt_data, label_id)
     if gt_binary.sum() == 0:
@@ -170,11 +174,6 @@ def run_case_interactive(
     case = _case_stem(image_path)
     prefix = f"{case}_{_label_prefix(label_id)}"
     n_steps = strategy.n_steps
-
-    # Skip if the final iteration already exists
-    if (out_dir / f"iter_{n_steps}" / f"{prefix}_pred.nii.gz").exists() and not overwrite:
-        logger.debug(f"  Skip {prefix} interactive (exists)")
-        return
 
     gt_binary = binarize_gt(gt_data, label_id)
     if gt_binary.sum() == 0:
@@ -276,11 +275,23 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                     out_dir = _result_dir(results_root, model_name, ds_cfg.identifier, strategy_name, seed)
 
                     for img_path, gt_path in pairs:
+                        case = _case_stem(img_path)
+
+                        # Skip loading entirely if all labels are already predicted
+                        pending = [
+                            (label_name, label_id)
+                            for label_name, label_id in label_dict.items()
+                            if cfg.overwrite or not _pred_exists(out_dir, case, label_id, strategy)
+                        ]
+                        if not pending:
+                            logger.debug(f"  Skip {case} (all labels exist)")
+                            continue
+
                         # Load image and GT once per case
                         image_data, spacing, _, affine = load_nifti_canonical(img_path)
                         gt_data, _, _, _ = load_nifti_canonical(gt_path)
 
-                        for label_name, label_id in label_dict.items():
+                        for label_name, label_id in pending:
                             if strategy.is_interactive:
                                 run_case_interactive(
                                     model=model,
