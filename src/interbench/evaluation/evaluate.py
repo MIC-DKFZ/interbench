@@ -23,7 +23,7 @@ from interbench.io.saving import load_json
 # Single setting
 # ---------------------------------------------------------------------- #
 
-def evaluate_setting(setting_dir: Path) -> Path | None:
+def evaluate_setting(setting_dir: Path, overwrite: bool = False) -> Path | None:
     """Compute metrics for every prediction in *setting_dir*.
 
     Handles both static results (``*_pred.nii.gz`` directly in the dir)
@@ -37,9 +37,9 @@ def evaluate_setting(setting_dir: Path) -> Path | None:
     # Detect interactive iterations
     iter_dirs = sorted(setting_dir.glob("iter_*"))
     if iter_dirs:
-        return _evaluate_interactive_setting(setting_dir, iter_dirs)
+        return _evaluate_interactive_setting(setting_dir, iter_dirs, overwrite=overwrite)
 
-    return _evaluate_dir(setting_dir)
+    return _evaluate_dir(setting_dir, overwrite=overwrite)
 
 
 def _parse_label_id(raw_id: int | list[int]) -> int | list[int]:
@@ -79,14 +79,14 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
     return results_path
 
 
-def _evaluate_dir(directory: Path) -> Path | None:
+def _evaluate_dir(directory: Path, overwrite: bool = False) -> Path | None:
     """Evaluate all ``*_pred.nii.gz`` in a single directory."""
     pred_files = sorted(directory.glob("*_pred.nii.gz"))
     if not pred_files:
         return None
 
     results_path = directory / "results.json"
-    if results_path.exists():
+    if results_path.exists() and not overwrite:
         logger.debug(f"  Skip eval {directory} (results.json exists)")
         return results_path
 
@@ -136,17 +136,21 @@ def _evaluate_dir(directory: Path) -> Path | None:
     return _write_results_json(directory, results)
 
 
-def _evaluate_interactive_setting(setting_dir: Path, iter_dirs: list[Path]) -> Path | None:
+def _evaluate_interactive_setting(
+    setting_dir: Path,
+    iter_dirs: list[Path],
+    overwrite: bool = False,
+) -> Path | None:
     """Evaluate interactive runs while reusing each case GT across iterations only.
 
     This keeps memory bounded: one case GT is loaded, used for all ``iter_N``
     predictions of that case, and then naturally released when moving on.
     """
-    # Skip iterations that were already evaluated.
+    # Skip iterations that were already evaluated unless overwrite is enabled.
     iter_to_eval: list[Path] = []
     for d in iter_dirs:
         results_path = d / "results.json"
-        if results_path.exists():
+        if results_path.exists() and not overwrite:
             logger.debug(f"  Skip eval {d} (results.json exists)")
         else:
             iter_to_eval.append(d)
@@ -229,8 +233,9 @@ def _evaluate_interactive_setting(setting_dir: Path, iter_dirs: list[Path]) -> P
 # Worker wrapper (picklable)
 # ---------------------------------------------------------------------- #
 
-def _eval_worker(setting_dir_str: str) -> str | None:
-    path = evaluate_setting(Path(setting_dir_str))
+def _eval_worker(args: tuple[str, bool]) -> str | None:
+    setting_dir_str, overwrite = args
+    path = evaluate_setting(Path(setting_dir_str), overwrite=overwrite)
     return str(path) if path else None
 
 
@@ -277,18 +282,20 @@ def evaluate_all(
     When *cfg* is given only the settings matching the config are evaluated.
     """
     setting_dirs = discover_setting_dirs(results_root, cfg)
+    overwrite = cfg.overwrite if cfg is not None else False
     logger.info(f"Found {len(setting_dirs)} settings to evaluate")
 
     if n_workers <= 1:
         for sd in setting_dirs:
-            evaluate_setting(sd)
+            evaluate_setting(sd, overwrite=overwrite)
     else:
         # Use 'spawn' so workers start as clean processes — avoids inheriting the
         # parent's numpy/BLAS thread pools (which would give n_workers × N_threads
         # OS threads and duplicate copy-on-write memory pages via fork).
         ctx = mp.get_context("spawn")
         with ctx.Pool(n_workers, maxtasksperchild=16) as pool:
-            for _ in pool.imap_unordered(_eval_worker, [str(d) for d in setting_dirs]):
+            tasks = [(str(d), overwrite) for d in setting_dirs]
+            for _ in pool.imap_unordered(_eval_worker, tasks):
                 pass
 
     logger.info("Evaluation complete")
