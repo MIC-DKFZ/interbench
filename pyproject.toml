@@ -17,6 +17,7 @@ dependencies = [
     "scikit-image",
     "tqdm",
     "SimpleITK",
+    "matplotlib",
 ]
 
 [project.optional-dependencies]
