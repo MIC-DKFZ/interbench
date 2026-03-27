@@ -23,6 +23,7 @@ from interbench.config import get_data_root
 def get_dataset_path(identifier: int) -> Path:
     """Find the dataset directory for a given numeric ID."""
     root = get_data_root()
+    print(f"Looking for dataset with ID {identifier:03d} in {root}...")
     prefix = f"Dataset{identifier:03d}"
     matches = sorted(root.glob(f"{prefix}*"))
     if not matches:

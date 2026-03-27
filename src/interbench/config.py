@@ -14,21 +14,21 @@ import yaml
 # ---------------------------------------------------------------------------
 
 def get_data_root() -> Path:
-    p = os.environ.get("INTERBENCH_DATA")
+    p = os.environ.get("INTERBENCH_DATA", None)
     if p is None:
         raise EnvironmentError("Set INTERBENCH_DATA to the root folder containing nnU-Net–style datasets.")
     return Path(p)
 
 
 def get_models_root() -> Path:
-    p = os.environ.get("INTERBENCH_MODELS")
+    p = os.environ.get("INTERBENCH_MODELS", None)
     if p is None:
         raise EnvironmentError("Set INTERBENCH_MODELS to the folder containing model checkpoints.")
     return Path(p)
 
 
 def get_results_root() -> Path:
-    p = os.environ.get("INTERBENCH_RESULTS")
+    p = os.environ.get("INTERBENCH_RESULTS", None)
     if p is None:
         raise EnvironmentError("Set INTERBENCH_RESULTS to the output results folder.")
     return Path(p)
