@@ -27,7 +27,7 @@ from interbench.io.datasets import (
     get_label_dict,
 )
 from interbench.io.loading import load_nifti_canonical
-from interbench.io.saving import save_case_meta, save_prediction, save_prompt
+from interbench.io.saving import save_case_meta, save_prediction_nifti, save_prompt
 from interbench.models.registry import get_model
 from interbench.prompts.strategies import get_strategy, InteractivePointStrategy
 from interbench.prompts.points import merge_prompts
@@ -84,6 +84,7 @@ def run_case(
     gt_data: np.ndarray,
     spacing: np.ndarray,
     affine: np.ndarray,
+    inv_transform,
     image_path: Path,
     gt_path: Path,
     label_id: int | list[int],
@@ -96,6 +97,8 @@ def run_case(
     """Run a single static (image, label, strategy, seed) prediction.
 
     Saves prediction, prompt, and metadata — no metrics are computed here.
+    The prediction is saved in the *original* image orientation via
+    *inv_transform* so it aligns with the source image in any viewer.
     """
     case = _case_stem(image_path)
     prefix = f"{case}_{_label_prefix(label_id)}"
@@ -118,7 +121,7 @@ def run_case(
     t2 = _sync_time(model.device)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    save_prediction(pred, affine, pred_path)
+    save_prediction_nifti(inv_transform(pred.astype(np.uint8)), pred_path)
     save_prompt(prompt, out_dir / f"{prefix}_prompt.json")
     save_case_meta(
         {
@@ -137,12 +140,12 @@ def run_case(
 # ---------------------------------------------------------------------- #
 
 def _save_iter(
-    pred, affine, accumulated_prompt, case, label_id, label_name, gt_path,
+    pred, inv_transform, accumulated_prompt, case, label_id, label_name, gt_path,
     iter_dir, prefix, *, set_image_time_s=None, predict_time_s=None,
 ):
     """Save one iteration's prediction, prompt, and metadata."""
     iter_dir.mkdir(parents=True, exist_ok=True)
-    save_prediction(pred, affine, iter_dir / f"{prefix}_pred.nii.gz")
+    save_prediction_nifti(inv_transform(pred.astype(np.uint8)), iter_dir / f"{prefix}_pred.nii.gz")
     save_prompt(accumulated_prompt, iter_dir / f"{prefix}_prompt.json")
     meta = {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)}
     if set_image_time_s is not None:
@@ -158,6 +161,7 @@ def run_case_interactive(
     gt_data: np.ndarray,
     spacing: np.ndarray,
     affine: np.ndarray,
+    inv_transform,
     image_path: Path,
     gt_path: Path,
     label_id: int | list[int],
@@ -198,7 +202,7 @@ def run_case_interactive(
 
     accumulated_prompt = initial_prompt
     _save_iter(
-        prev_pred, affine, accumulated_prompt, case, label_id, label_name,
+        prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
         gt_path, out_dir / "iter_0", prefix,
         set_image_time_s=set_image_t, predict_time_s=predict_t,
     )
@@ -212,7 +216,7 @@ def run_case_interactive(
             # Perfect — pad remaining iterations
             for s in range(step, n_steps + 1):
                 _save_iter(
-                    prev_pred, affine, accumulated_prompt, case, label_id, label_name,
+                    prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
                     gt_path, out_dir / f"iter_{s}", prefix,
                     set_image_time_s=set_image_t, predict_time_s=0.0,
                 )
@@ -229,7 +233,7 @@ def run_case_interactive(
         predict_t = round(t_pred_end - t_pred_start, 6)
 
         _save_iter(
-            prev_pred, affine, accumulated_prompt, case, label_id, label_name,
+            prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
             gt_path, out_dir / f"iter_{step}", prefix,
             set_image_time_s=set_image_t, predict_time_s=predict_t,
         )
@@ -288,7 +292,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                             continue
 
                         # Load image and GT once per case
-                        image_data, spacing, _, affine = load_nifti_canonical(img_path)
+                        image_data, spacing, inv_transform, affine = load_nifti_canonical(img_path)
                         gt_data, _, _, _ = load_nifti_canonical(gt_path)
 
                         for label_name, label_id in pending:
@@ -299,6 +303,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                                     gt_data=gt_data,
                                     spacing=spacing,
                                     affine=affine,
+                                    inv_transform=inv_transform,
                                     image_path=img_path,
                                     gt_path=gt_path,
                                     label_id=label_id,
@@ -315,6 +320,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                                     gt_data=gt_data,
                                     spacing=spacing,
                                     affine=affine,
+                                    inv_transform=inv_transform,
                                     image_path=img_path,
                                     gt_path=gt_path,
                                     label_id=label_id,

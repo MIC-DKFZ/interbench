@@ -19,6 +19,13 @@ def save_prediction(pred: np.ndarray, affine: np.ndarray, path: Path) -> None:
     nib.save(img, str(path))
 
 
+def save_prediction_nifti(img: nib.Nifti1Image, path: Path) -> None:
+    """Save a pre-built NIfTI image (e.g. from inv_transform)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    nib.save(img, str(path))
+
+
 def save_prompt(prompt: Prompt, path: Path) -> None:
     prompt.save(path)
 

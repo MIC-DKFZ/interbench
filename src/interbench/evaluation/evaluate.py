@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 from interbench.evaluation.metrics import dice_score
 from interbench.io.datasets import binarize_gt
-from interbench.io.loading import load_nifti, load_nifti_canonical
+from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import load_json
 
 
@@ -108,8 +108,8 @@ def _evaluate_dir(directory: Path, overwrite: bool = False) -> Path | None:
         gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
         gt_binary = binarize_gt(gt_data, label_id)
 
-        # Load prediction (already saved in canonical orientation)
-        pred_data, _, _ = load_nifti(pred_path)
+        # Load prediction (saved in original orientation, reorient to canonical)
+        pred_data, _, _, _ = load_nifti_canonical(pred_path)
         pred_binary = pred_data.astype(np.uint8)
 
         # Metrics
@@ -203,8 +203,8 @@ def _evaluate_interactive_setting(
             label_id = _parse_label_id(raw_id)
             gt_binary = binarize_gt(gt_data, label_id)
 
-            # Load prediction (already saved in canonical orientation)
-            pred_data, _, _ = load_nifti(pred_path)
+            # Load prediction (saved in original orientation, reorient to canonical)
+            pred_data, _, _, _ = load_nifti_canonical(pred_path)
             pred_binary = pred_data.astype(np.uint8)
 
             dsc = dice_score(pred_binary, gt_binary)
