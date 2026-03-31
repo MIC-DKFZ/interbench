@@ -199,6 +199,55 @@ def sample_misclassified_point_per_slice(
     )
 
 
+# ---------------------------------------------------------------------------
+# Positive-only interactive refinement helpers
+# ---------------------------------------------------------------------------
+
+def sample_false_negative_point(
+    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+) -> Prompt:
+    """Sample ONE random false-negative voxel (GT=1, pred=0) as a positive corrective point.
+
+    Returns an empty ``Prompt`` when no false negatives remain.
+    """
+    rng = np.random.RandomState(seed)
+    fn = np.argwhere((gt == 1) & (pred == 0))
+    if len(fn) == 0:
+        return Prompt()
+    coord = fn[rng.randint(len(fn))]
+    return Prompt(
+        points=coord[np.newaxis],
+        point_labels=np.array([1], dtype=np.int8),
+    )
+
+
+def sample_false_negative_point_per_slice(
+    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+) -> Prompt:
+    """Sample ONE random false-negative voxel per active slice as positive corrective points.
+
+    Returns an empty ``Prompt`` when no false negatives remain on any active slice.
+    """
+    rng = np.random.RandomState(seed)
+    coords_list: list[np.ndarray] = []
+
+    for s in range(gt.shape[0]):
+        if gt[s].sum() == 0:
+            continue
+        fn = np.argwhere((gt[s] == 1) & (pred[s] == 0))
+        if len(fn) == 0:
+            continue
+        jk = fn[rng.randint(len(fn))]
+        coords_list.append(np.array([s, jk[0], jk[1]]))
+
+    if not coords_list:
+        return Prompt()
+    return Prompt(
+        points=np.array(coords_list),
+        point_labels=np.ones(len(coords_list), dtype=np.int8),
+    )
+
+
 def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
     """Concatenate the point prompts of *a* and *b* into a single ``Prompt``.
 

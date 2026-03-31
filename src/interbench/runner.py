@@ -225,6 +225,15 @@ def run_case_interactive(
 
         step_seed = seed * 1000 + step if seed is not None else None
         correction = strategy.generate_correction(prev_pred, gt_binary, seed=step_seed)
+        if not correction.has_points:
+            # No corrective points available (e.g. positive-only with no FN left)
+            for s in range(step, n_steps + 1):
+                _save_iter(
+                    prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
+                    gt_path, out_dir / f"iter_{s}", prefix,
+                    set_image_time_s=set_image_t, predict_time_s=0.0,
+                )
+            break
         accumulated_prompt = merge_prompts(accumulated_prompt, correction)
         accumulated_prompt.mask = prev_logits
 

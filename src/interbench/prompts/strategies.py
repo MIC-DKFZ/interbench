@@ -191,6 +191,12 @@ class Centroid3DInteractive5(InteractivePointStrategy):
     _initial_cls = Centroid3D
     n_steps = 5
 
+class Centroid3DInteractive2(InteractivePointStrategy):
+    name = "centroid_3d_interactive_2steps"
+    prompt_dim = 3
+    _initial_cls = Centroid3D
+    n_steps = 2
+
 
 class InteractivePerSlicePointStrategy(InteractivePointStrategy):
     """Interactive strategy that issues one corrective point per active slice.
@@ -218,6 +224,66 @@ class CenterPointPerSliceInteractive5(InteractivePerSlicePointStrategy):
     _initial_cls = CenterPointPerSlice
     n_steps = 5
 
+class CenterPointPerSliceInteractive2(InteractivePerSlicePointStrategy):
+    name = "center_point_per_slice_interactive_2steps"
+    prompt_dim = 2
+    _initial_cls = CenterPointPerSlice
+    n_steps = 2
+
+
+# ---------------------------------------------------------------------------
+# Positive-only interactive strategies (no negative corrective points)
+# ---------------------------------------------------------------------------
+
+class PositiveOnlyInteractiveStrategy(InteractivePointStrategy):
+    """Interactive strategy that only adds positive (false-negative) corrective points.
+
+    When no false negatives remain, ``generate_correction`` returns an empty
+    Prompt — the runner pads remaining iterations with the current prediction.
+    """
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        return pt.sample_false_negative_point(pred, gt, seed)
+
+
+class PositiveOnlyPerSliceInteractiveStrategy(InteractivePerSlicePointStrategy):
+    """Per-slice variant: one positive-only corrective point per active slice."""
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        return pt.sample_false_negative_point_per_slice(pred, gt, seed)
+
+
+class Centroid3DPosOnly5(PositiveOnlyInteractiveStrategy):
+    name = "centroid_3d_pos_only_5steps"
+    prompt_dim = 3
+    _initial_cls = Centroid3D
+    n_steps = 5
+
+
+class Centroid3DPosOnly2(PositiveOnlyInteractiveStrategy):
+    name = "centroid_3d_pos_only_2steps"
+    prompt_dim = 3
+    _initial_cls = Centroid3D
+    n_steps = 2
+
+
+class CenterPointPerSlicePosOnly5(PositiveOnlyPerSliceInteractiveStrategy):
+    name = "center_point_per_slice_pos_only_5steps"
+    prompt_dim = 2
+    _initial_cls = CenterPointPerSlice
+    n_steps = 5
+
+
+class CenterPointPerSlicePosOnly2(PositiveOnlyPerSliceInteractiveStrategy):
+    name = "center_point_per_slice_pos_only_2steps"
+    prompt_dim = 2
+    _initial_cls = CenterPointPerSlice
+    n_steps = 2
+
 
 
 
@@ -242,8 +308,14 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Box2DMiddleSlice,
     OnePoint3DInteractive5,
     Centroid3DInteractive5,
+    Centroid3DInteractive2,
     OnePointPerSliceInteractive5,
     CenterPointPerSliceInteractive5,
+    CenterPointPerSliceInteractive2,
+    Centroid3DPosOnly5,
+    Centroid3DPosOnly2,
+    CenterPointPerSlicePosOnly5,
+    CenterPointPerSlicePosOnly2,
 ]
 
 STRATEGY_REGISTRY: dict[str, type[PromptStrategy]] = {s.name: s for s in _ALL_STRATEGIES}
