@@ -82,6 +82,30 @@ def get_label_dict(dataset_path: Path, excluded_labels: list[int] | None = None)
     return labels
 
 
+def expand_label_dict(
+    label_dict: dict[str, int | list[int]],
+    gt_data: np.ndarray,
+) -> list[tuple[str, int]]:
+    """Expand grouped instance labels into per-instance entries.
+
+    For a label dict entry ``{"bone": [1, 2, 3]}``, this yields one
+    ``(label_name, instance_id)`` tuple for each instance that is actually
+    present in *gt_data*.  Single-int labels are passed through as-is
+    (still filtered for presence).
+    """
+    present_ids = set(np.unique(gt_data).astype(int))
+    result: list[tuple[str, int]] = []
+    for label_name, label_id in label_dict.items():
+        if isinstance(label_id, (list, tuple)):
+            for iid in label_id:
+                if iid in present_ids:
+                    result.append((label_name, int(iid)))
+        else:
+            if int(label_id) in present_ids:
+                result.append((label_name, int(label_id)))
+    return result
+
+
 def binarize_gt(gt_data: np.ndarray, label_id: int | list[int]) -> np.ndarray:
     """Create a binary mask for a single label or a group of instance labels."""
     if isinstance(label_id, (list, tuple)):

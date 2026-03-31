@@ -22,6 +22,7 @@ from loguru import logger
 from interbench.config import BenchmarkConfig, load_config, get_results_root
 from interbench.io.datasets import (
     binarize_gt,
+    expand_label_dict,
     get_dataset_path,
     get_image_gt_pairs,
     get_label_dict,
@@ -281,19 +282,23 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                     for img_path, gt_path in pairs:
                         case = _case_stem(img_path)
 
-                        # Skip loading entirely if all labels are already predicted
+                        # Load image and GT once per case
+                        image_data, spacing, inv_transform, affine = load_nifti_canonical(img_path)
+                        gt_data, _, _, _ = load_nifti_canonical(gt_path)
+
+                        # Expand grouped instance labels into individual
+                        # instances that are actually present in this GT.
+                        instances = expand_label_dict(label_dict, gt_data)
+
+                        # Skip if all instances are already predicted
                         pending = [
                             (label_name, label_id)
-                            for label_name, label_id in label_dict.items()
+                            for label_name, label_id in instances
                             if cfg.overwrite or not _pred_exists(out_dir, case, label_id, strategy)
                         ]
                         if not pending:
                             logger.debug(f"  Skip {case} (all labels exist)")
                             continue
-
-                        # Load image and GT once per case
-                        image_data, spacing, inv_transform, affine = load_nifti_canonical(img_path)
-                        gt_data, _, _, _ = load_nifti_canonical(gt_path)
 
                         for label_name, label_id in pending:
                             if strategy.is_interactive:
