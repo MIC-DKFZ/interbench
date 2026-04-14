@@ -22,7 +22,16 @@ def jittered_box_3d(
     scale_range: tuple[float, float] = (0.8, 1.2),
 ) -> Prompt:
     """3D bounding box with random jitter, shift, and scale."""
-    return _box_3d(gt, jitter=True, seed=seed, jitter_frac=jitter_frac, scale_range=scale_range)
+    bb_min, bb_max = _box_bounds_3d(
+        gt,
+        jitter=True,
+        seed=seed,
+        jitter_frac=jitter_frac,
+        scale_range=scale_range,
+    )
+    if bb_min is None:
+        return Prompt()
+    return Prompt(boxes_3d=(bb_min, bb_max))
 
 
 def tight_box_per_slice(gt: np.ndarray) -> Prompt:
@@ -42,7 +51,33 @@ def tight_box_per_slice(gt: np.ndarray) -> Prompt:
 
 def box_from_3d_per_slice(gt: np.ndarray) -> Prompt:
     """Project the 3D tight box into per-slice 2D boxes."""
-    bb_min, bb_max = _get_bb3d(gt)
+    bb_min, bb_max = _box_bounds_3d(gt, jitter=False)
+    if bb_min is None:
+        return Prompt()
+    boxes_2d: dict[int, np.ndarray] = {}
+    for s in range(bb_min[0], bb_max[0] + 1):
+        boxes_2d[s] = np.array([bb_min[1], bb_min[2], bb_max[1], bb_max[2]])
+    return Prompt(boxes_2d=boxes_2d)
+
+
+def jittered_box_from_3d_per_slice(
+    gt: np.ndarray,
+    seed: int | None = None,
+    jitter_frac: float = 0.05,
+    scale_range: tuple[float, float] = (0.8, 1.2),
+) -> Prompt:
+    """Project the jittered 3D box into per-slice 2D boxes.
+
+    Using the same ``seed``, ``jitter_frac`` and ``scale_range`` yields the
+    exact same jittered 3D box as ``jittered_box_3d`` and then slices it.
+    """
+    bb_min, bb_max = _box_bounds_3d(
+        gt,
+        jitter=True,
+        seed=seed,
+        jitter_frac=jitter_frac,
+        scale_range=scale_range,
+    )
     if bb_min is None:
         return Prompt()
     boxes_2d: dict[int, np.ndarray] = {}
@@ -91,25 +126,46 @@ def _box_3d(
     jitter_frac: float = 0.05,
     scale_range: tuple[float, float] = (0.8, 1.2),
 ) -> Prompt:
-    bb_min, bb_max = _get_bb3d(gt)
+    bb_min, bb_max = _box_bounds_3d(
+        gt,
+        jitter=jitter,
+        seed=seed,
+        jitter_frac=jitter_frac,
+        scale_range=scale_range,
+    )
     if bb_min is None:
         return Prompt()
-
-    if jitter:
-        rng = np.random.RandomState(seed)
-        size = (bb_max - bb_min).astype(float)
-        # Random scale
-        scale = rng.uniform(scale_range[0], scale_range[1])
-        center = (bb_min + bb_max) / 2.0
-        half = size * scale / 2.0
-        bb_min_f = center - half
-        bb_max_f = center + half
-        # Random shift
-        shift = rng.uniform(-jitter_frac, jitter_frac, size=3) * size
-        bb_min_f += shift
-        bb_max_f += shift
-        # Clamp
-        bb_min = np.maximum(np.floor(bb_min_f).astype(int), 0)
-        bb_max = np.minimum(np.ceil(bb_max_f).astype(int), np.array(gt.shape) - 1)
-
     return Prompt(boxes_3d=(bb_min, bb_max))
+
+
+def _box_bounds_3d(
+    gt: np.ndarray,
+    jitter: bool = False,
+    seed: int | None = None,
+    jitter_frac: float = 0.05,
+    scale_range: tuple[float, float] = (0.8, 1.2),
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Return 3D box bounds, optionally with deterministic jitter."""
+    bb_min, bb_max = _get_bb3d(gt)
+    if bb_min is None:
+        return None, None
+
+    if not jitter:
+        return bb_min, bb_max
+
+    rng = np.random.RandomState(seed)
+    size = (bb_max - bb_min).astype(float)
+    # Random scale
+    scale = rng.uniform(scale_range[0], scale_range[1])
+    center = (bb_min + bb_max) / 2.0
+    half = size * scale / 2.0
+    bb_min_f = center - half
+    bb_max_f = center + half
+    # Random shift
+    shift = rng.uniform(-jitter_frac, jitter_frac, size=3) * size
+    bb_min_f += shift
+    bb_max_f += shift
+    # Clamp
+    bb_min = np.maximum(np.floor(bb_min_f).astype(int), 0)
+    bb_max = np.minimum(np.ceil(bb_max_f).astype(int), np.array(gt.shape) - 1)
+    return bb_min, bb_max

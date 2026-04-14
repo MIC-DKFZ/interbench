@@ -123,6 +123,46 @@ class Box3DJitter(PromptStrategy):
         return bx.jittered_box_3d(gt, seed)
 
 
+class Box3DJitterMild(PromptStrategy):
+    name = "box_3d_jitter_mild"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_3d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_3d(gt, seed, jitter_frac=0.025, scale_range=(0.9, 1.1))
+
+
+class Box3DJitterHeavy(PromptStrategy):
+    name = "box_3d_jitter_heavy"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_3d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_3d(gt, seed, jitter_frac=0.1, scale_range=(0.7, 1.3))
+
+
+class BoxFrom3DJitterMild(PromptStrategy):
+    name = "box_from_3d_jitter_mild"
+    prompt_dim = 2
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_from_3d_per_slice(
+            gt, seed, jitter_frac=0.025, scale_range=(0.9, 1.1),
+        )
+
+
+class BoxFrom3DJitterHeavy(PromptStrategy):
+    name = "box_from_3d_jitter_heavy"
+    prompt_dim = 2
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_from_3d_per_slice(
+            gt, seed, jitter_frac=0.1, scale_range=(0.7, 1.3),
+        )
+
+
 class BoxPerSlice(PromptStrategy):
     name = "box_per_slice"
     prompt_dim = 2
@@ -285,6 +325,95 @@ class CenterPointPerSlicePosOnly2(PositiveOnlyPerSliceInteractiveStrategy):
     n_steps = 2
 
 
+# ---------------------------------------------------------------------------
+# EDT-based center point strategies
+# ---------------------------------------------------------------------------
+
+class EDTCenter3D(PromptStrategy):
+    name = "edt_center_3d"
+    prompt_dim = 3
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return pt.edt_center_point_3d(gt, seed, noise_sigma=0.0)
+
+
+class EDTCenter3DNoise(PromptStrategy):
+    """EDT center point with Gaussian-weighted sampling noise."""
+    noise_sigma: float = 0.5
+    prompt_dim = 3
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return pt.edt_center_point_3d(gt, seed, noise_sigma=self.noise_sigma)
+
+
+class EDTCenter3DNoise05(EDTCenter3DNoise):
+    name = "edt_center_3d_noise_05"
+    noise_sigma = 0.5
+
+
+class EDTCenter3DNoise10(EDTCenter3DNoise):
+    name = "edt_center_3d_noise_10"
+    noise_sigma = 1.0
+
+
+class EDTCenterPerSlice(PromptStrategy):
+    name = "edt_center_per_slice"
+    noise_sigma: float = 0.0
+    prompt_dim = 2
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return pt.edt_center_point_per_slice(gt, seed, noise_sigma=self.noise_sigma)
+
+
+class EDTCenterPerSliceNoise05(EDTCenterPerSlice):
+    name = "edt_center_per_slice_noise_05"
+    noise_sigma = 0.5
+
+
+class EDTCenterPerSliceNoise10(EDTCenterPerSlice):
+    name = "edt_center_per_slice_noise_10"
+    noise_sigma = 1.0
+
+
+# ---------------------------------------------------------------------------
+# CC-based interactive correction strategies (target largest error region)
+# ---------------------------------------------------------------------------
+
+class CCBasedInteractiveStrategy(InteractivePointStrategy):
+    """Interactive strategy using largest-error-CC correction."""
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        return pt.sample_largest_error_cc_point(pred, gt, seed)
+
+
+class CCBasedPerSliceInteractiveStrategy(InteractivePerSlicePointStrategy):
+    """Per-slice variant: largest-error-CC correction per active slice."""
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        return pt.sample_largest_error_cc_point_per_slice(pred, gt, seed)
+
+
+class Centroid3DCCInteractive5(CCBasedInteractiveStrategy):
+    name = "centroid_3d_cc_interactive_5steps"
+    prompt_dim = 3
+    _initial_cls = Centroid3D
+    n_steps = 5
+
+
+class CenterPointPerSliceCCInteractive5(CCBasedPerSliceInteractiveStrategy):
+    name = "center_point_per_slice_cc_interactive_5steps"
+    prompt_dim = 2
+    _initial_cls = CenterPointPerSlice
+    n_steps = 5
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -303,9 +432,19 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Centroid3D,
     Box3D,
     Box3DJitter,
+    Box3DJitterMild,
+    Box3DJitterHeavy,
+    BoxFrom3DJitterMild,
+    BoxFrom3DJitterHeavy,
     BoxPerSlice,
     BoxFrom3DPerSlice,
     Box2DMiddleSlice,
+    EDTCenter3D,
+    EDTCenter3DNoise05,
+    EDTCenter3DNoise10,
+    EDTCenterPerSlice,
+    EDTCenterPerSliceNoise05,
+    EDTCenterPerSliceNoise10,
     OnePoint3DInteractive5,
     Centroid3DInteractive5,
     Centroid3DInteractive2,
@@ -316,6 +455,8 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Centroid3DPosOnly2,
     CenterPointPerSlicePosOnly5,
     CenterPointPerSlicePosOnly2,
+    Centroid3DCCInteractive5,
+    CenterPointPerSliceCCInteractive5,
 ]
 
 STRATEGY_REGISTRY: dict[str, type[PromptStrategy]] = {s.name: s for s in _ALL_STRATEGIES}

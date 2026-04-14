@@ -18,6 +18,7 @@ dependencies = [
     "tqdm",
     "SimpleITK",
     "matplotlib",
+    "edt",
 ]
 
 [project.optional-dependencies]

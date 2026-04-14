@@ -6,8 +6,9 @@ space (i, j, k) where axis 0 is the through-plane (slice) dimension.
 
 from __future__ import annotations
 
+import cc3d
+import edt
 import numpy as np
-from skimage.measure import label as cc_label
 from skimage.morphology import dilation, disk
 
 from interbench.prompts.types import Prompt
@@ -45,7 +46,7 @@ def center_of_largest_cc_per_slice(gt: np.ndarray) -> Prompt:
         sl = gt[s]
         if sl.sum() == 0:
             continue
-        labeled = cc_label(sl)
+        labeled = cc3d.connected_components(sl.astype(np.uint8))
         largest_label = np.argmax(np.bincount(labeled.flat)[1:]) + 1
         fg = np.argwhere(labeled == largest_label)
         centroid = fg.mean(axis=0).round().astype(int)
@@ -245,6 +246,134 @@ def sample_false_negative_point_per_slice(
     return Prompt(
         points=np.array(coords_list),
         point_labels=np.ones(len(coords_list), dtype=np.int8),
+    )
+
+
+# ---------------------------------------------------------------------------
+# EDT-based center point prompts
+# ---------------------------------------------------------------------------
+
+def edt_center_point_3d(
+    gt: np.ndarray, seed: int | None = None, noise_sigma: float = 0.0
+) -> Prompt:
+    """Single point at the EDT-maximum of the foreground (furthest from boundary).
+
+    With ``noise_sigma > 0`` the point is sampled from FG voxels weighted by
+    ``exp(-noise_sigma * (max_edt - edt_value))`` — higher sigma spreads the
+    distribution away from the exact center.
+    """
+    fg = np.argwhere(gt == 1)
+    if len(fg) == 0:
+        return Prompt()
+
+    dt = edt.edt(gt.astype(np.uint32))
+
+    if noise_sigma <= 0:
+        idx = np.argmax(dt[gt == 1])
+        coord = fg[idx]
+    else:
+        rng = np.random.RandomState(seed)
+        edt_vals = dt[gt == 1]
+        weights = np.exp(-noise_sigma * (edt_vals.max() - edt_vals))
+        weights /= weights.sum()
+        idx = rng.choice(len(fg), p=weights)
+        coord = fg[idx]
+
+    return Prompt(
+        points=coord[np.newaxis],
+        point_labels=np.array([1], dtype=np.int8),
+    )
+
+
+def edt_center_point_per_slice(
+    gt: np.ndarray, seed: int | None = None, noise_sigma: float = 0.0
+) -> Prompt:
+    """One EDT-center point per foreground slice."""
+    rng = np.random.RandomState(seed)
+    coords_list: list[np.ndarray] = []
+
+    for s in range(gt.shape[0]):
+        sl = gt[s]
+        if sl.sum() == 0:
+            continue
+        dt = edt.edt(sl.astype(np.uint32))
+        fg = np.argwhere(sl == 1)
+
+        if noise_sigma <= 0:
+            idx = np.argmax(dt[sl == 1])
+        else:
+            edt_vals = dt[sl == 1]
+            weights = np.exp(-noise_sigma * (edt_vals.max() - edt_vals))
+            weights /= weights.sum()
+            idx = rng.choice(len(fg), p=weights)
+
+        coords_list.append(np.array([s, fg[idx][0], fg[idx][1]]))
+
+    if not coords_list:
+        return Prompt()
+    coords = np.array(coords_list)
+    return Prompt(points=coords, point_labels=np.ones(len(coords), dtype=np.int8))
+
+
+# ---------------------------------------------------------------------------
+# CC-based correction prompts (target largest error region)
+# ---------------------------------------------------------------------------
+
+def sample_largest_error_cc_point(
+    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+) -> Prompt:
+    """Sample a point from the *largest* connected component of the error mask.
+
+    A smarter corrective strategy than random sampling: always targets the
+    worst-predicted region first.
+    """
+    rng = np.random.RandomState(seed)
+    error = (pred != gt).astype(np.uint8)
+    if error.sum() == 0:
+        return Prompt()
+
+    labeled = cc3d.connected_components(error)
+    # Label 0 = background → skip in bincount
+    counts = np.bincount(labeled.flat)
+    counts[0] = 0
+    largest = np.argmax(counts)
+    fg = np.argwhere(labeled == largest)
+    coord = fg[rng.randint(len(fg))]
+    label = int(gt[tuple(coord)])
+    return Prompt(
+        points=coord[np.newaxis],
+        point_labels=np.array([label], dtype=np.int8),
+    )
+
+
+def sample_largest_error_cc_point_per_slice(
+    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+) -> Prompt:
+    """Per-slice variant: one point from the largest error CC per active slice."""
+    rng = np.random.RandomState(seed)
+    coords_list: list[np.ndarray] = []
+    labels_list: list[int] = []
+
+    for s in range(gt.shape[0]):
+        if gt[s].sum() == 0 and pred[s].sum() == 0:
+            continue
+        error = (pred[s] != gt[s]).astype(np.uint8)
+        if error.sum() == 0:
+            continue
+        labeled = cc3d.connected_components(error)
+        counts = np.bincount(labeled.flat)
+        counts[0] = 0
+        largest = np.argmax(counts)
+        fg = np.argwhere(labeled == largest)
+        jk = fg[rng.randint(len(fg))]
+        coords_list.append(np.array([s, jk[0], jk[1]]))
+        labels_list.append(int(gt[s, jk[0], jk[1]]))
+
+    if not coords_list:
+        return Prompt()
+    return Prompt(
+        points=np.array(coords_list),
+        point_labels=np.array(labels_list, dtype=np.int8),
     )
 
 
