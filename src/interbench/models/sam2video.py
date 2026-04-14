@@ -10,6 +10,8 @@ Checkpoint: downloaded from HuggingFace ``facebook/sam2.1-hiera-large`` at runti
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import torch
 from PIL import Image
@@ -64,21 +66,33 @@ def _build_sam2_video(models_root, device: str):
     """
     from sam2.build_sam import build_sam2_video_predictor
     from huggingface_hub import hf_hub_download
+    from hydra import initialize_config_dir
+    from hydra.core.global_hydra import GlobalHydra
+    import sam2
 
     ckpt_path = hf_hub_download(
         repo_id="facebook/sam2.1-hiera-large",
         filename="sam2.1_hiera_large.pt",
         cache_dir=str(models_root) if models_root else None,
     )
-    return build_sam2_video_predictor(
-        config_file="configs/sam2.1/sam2.1_hiera_l.yaml",
-        ckpt_path=ckpt_path,
-        device=device,
-        mode="eval",
-        hydra_overrides_extra=[
-            "++model._target_=interbench.models.utils.MedSAM2.predictor_npz.SAM2VideoPredictorNPZ",
-        ],
-    )
+
+    def _build_predictor():
+        return build_sam2_video_predictor(
+            config_file="configs/sam2.1/sam2.1_hiera_l.yaml",
+            ckpt_path=ckpt_path,
+            device=device,
+            mode="eval",
+            hydra_overrides_extra=[
+                "++model._target_=interbench.models.utils.MedSAM2.predictor_npz.SAM2VideoPredictorNPZ",
+            ],
+        )
+
+    if GlobalHydra.instance().is_initialized():
+        return _build_predictor()
+
+    sam2_root = Path(sam2.__file__).resolve().parent
+    with initialize_config_dir(config_dir=str(sam2_root), version_base=None):
+        return _build_predictor()
 
 
 @register_model
