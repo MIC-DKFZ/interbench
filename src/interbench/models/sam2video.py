@@ -207,7 +207,7 @@ class SAM2VideoModel(InteractiveModel):
 
         self.predictor.reset_state(inference_state)
 
-        self._debug_napari(prompt=prompt, seg=seg)
+        # self._debug_napari(prompt=prompt, seg=seg)
         return seg, None
 
     # ------------------------------------------------------------------ #
