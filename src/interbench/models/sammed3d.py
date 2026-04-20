@@ -61,45 +61,38 @@ class SAMMed3DModel(InteractiveModel):
         lo, hi = np.percentile(self._img, 0.5), np.percentile(self._img, 99.5)
         self._img = np.clip(self._img, lo, hi)
         self._lo, self._hi = float(lo), float(hi)
+        # Reset cached patch state for interactive refinement
+        self._cached_emb = None
 
     def _resample_coords(self, coords: np.ndarray) -> np.ndarray:
         """Transform voxel coords from original spacing to resampled spacing."""
         scale = self._spacing / self._target_spacing
         return np.round(coords * scale).astype(int)
 
-    @torch.no_grad()
-    def predict(self, prompt: Prompt) -> tuple[np.ndarray, np.ndarray | None]:
-        if not prompt.has_points:
-            return np.zeros(self._orig_shape, dtype=np.uint8), None
-
-        coords = self._resample_coords(prompt.points.copy())
-        labels = prompt.point_labels.copy()
-
-        # ---- Crop 128³ patch centered on the centroid of the prompt points ----
-        center = coords.mean(axis=0).round().astype(int)
+    def _setup_patch(self, center: np.ndarray) -> None:
+        """Crop, z-normalise, encode a 128³ patch and cache the result."""
         ps = self._patch_size
         half = ps // 2
         vol_shape = np.array(self._resampled_shape)
 
-        # Compute crop and pad
         crop_start = center - half
         crop_end = crop_start + ps
 
-        pad_before = np.maximum(-crop_start, 0)
-        pad_after = np.maximum(crop_end - vol_shape, 0)
-        crop_start_clamped = np.maximum(crop_start, 0)
-        crop_end_clamped = np.minimum(crop_end, vol_shape)
+        self._pad_before = np.maximum(-crop_start, 0)
+        self._pad_after = np.maximum(crop_end - vol_shape, 0)
+        self._crop_start = np.maximum(crop_start, 0)
+        self._crop_end = np.minimum(crop_end, vol_shape)
 
         patch = self._img[
-            crop_start_clamped[0]:crop_end_clamped[0],
-            crop_start_clamped[1]:crop_end_clamped[1],
-            crop_start_clamped[2]:crop_end_clamped[2],
+            self._crop_start[0]:self._crop_end[0],
+            self._crop_start[1]:self._crop_end[1],
+            self._crop_start[2]:self._crop_end[2],
         ]
-        # Pad if needed
-        if np.any(pad_before > 0) or np.any(pad_after > 0):
-            patch = np.pad(patch, list(zip(pad_before, pad_after)), mode="constant", constant_values=0)
+        if np.any(self._pad_before > 0) or np.any(self._pad_after > 0):
+            patch = np.pad(patch, list(zip(self._pad_before, self._pad_after)),
+                           mode="constant", constant_values=0)
 
-        # Z-normalize
+        # Z-normalize (foreground-aware, matching original SAM-Med3D)
         mask_fg = patch > 0
         if mask_fg.any():
             mean, std = patch[mask_fg].mean(), patch[mask_fg].std()
@@ -108,21 +101,37 @@ class SAMMed3DModel(InteractiveModel):
             patch = (patch - patch.mean()) / max(patch.std(), 1e-8)
 
         patch_t = torch.from_numpy(patch).float().unsqueeze(0).unsqueeze(0).to(self.device)
-        img_emb = self.model.image_encoder(patch_t)
+        self._cached_emb = self.model.image_encoder(patch_t)
+        self._point_offset = self._pad_before - self._crop_start
 
-        # ---- Transform points into patch coordinates ----
-        point_offset = pad_before - crop_start_clamped
-        local_coords = coords + point_offset
+    @torch.no_grad()
+    def predict(self, prompt: Prompt) -> tuple[np.ndarray, np.ndarray | None]:
+        if not prompt.has_points:
+            return np.zeros(self._orig_shape, dtype=np.uint8), None
 
-        # Select first valid point within patch bounds
+        coords = self._resample_coords(prompt.points.copy())
+        labels = prompt.point_labels.copy()
+        ps = self._patch_size
+        is_first = self._cached_emb is None
+
+        # First call: compute & cache the 128³ crop and image embedding.
+        # Subsequent interactive calls reuse the same patch so that the
+        # low-res logit mask stays spatially aligned.
+        if is_first:
+            center = coords.mean(axis=0).round().astype(int)
+            self._setup_patch(center)
+
+        # ---- Transform ALL points into patch coords; keep those inside ----
+        local_coords = coords + self._point_offset
         valid = np.all((local_coords >= 0) & (local_coords < ps), axis=1)
         if valid.any():
-            idx = np.where(valid)[0][0]
-            sel_coords = local_coords[idx:idx + 1]
-            sel_labels = labels[idx:idx + 1]
+            sel_coords = local_coords[valid]
+            sel_labels = labels[valid]
         else:
-            # Fallback: use centroid
-            sel_coords = np.clip(local_coords.mean(axis=0, keepdims=True).round().astype(int), 0, ps - 1)
+            sel_coords = np.clip(
+                local_coords.mean(axis=0, keepdims=True).round().astype(int),
+                0, ps - 1,
+            )
             sel_labels = np.array([1])
 
         batch_pts = torch.from_numpy(sel_coords).float().unsqueeze(0).to(self.device)
@@ -130,16 +139,16 @@ class SAMMed3DModel(InteractiveModel):
 
         # Low-res logits from previous iteration or zeros
         lr_shape = [ps // 4] * 3
-        if prompt.mask is not None and isinstance(prompt.mask, np.ndarray):
+        if not is_first and prompt.mask is not None and isinstance(prompt.mask, np.ndarray):
             low_res = torch.from_numpy(prompt.mask).float().unsqueeze(0).unsqueeze(0).to(self.device)
         else:
             low_res = torch.zeros(1, 1, *lr_shape, device=self.device)
 
         sparse, dense = self.model.prompt_encoder(
-            points=[batch_pts, batch_lbl], boxes=None, masks=low_res
+            points=[batch_pts, batch_lbl], boxes=None, masks=low_res,
         )
         lr_logits, _ = self.model.mask_decoder(
-            image_embeddings=img_emb,
+            image_embeddings=self._cached_emb,
             image_pe=self.model.prompt_encoder.get_dense_pe(),
             sparse_prompt_embeddings=sparse,
             dense_prompt_embeddings=dense,
@@ -151,34 +160,38 @@ class SAMMed3DModel(InteractiveModel):
         seg_patch = (logits.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
         # Undo padding
-        if np.any(pad_before > 0) or np.any(pad_after > 0):
+        if np.any(self._pad_before > 0) or np.any(self._pad_after > 0):
             slices = tuple(
-                slice(pb, ps - pa if pa > 0 else ps) for pb, pa in zip(pad_before, pad_after)
+                slice(pb, ps - pa if pa > 0 else ps)
+                for pb, pa in zip(self._pad_before, self._pad_after)
             )
             seg_patch = seg_patch[slices]
 
         # Place into full resampled volume
         seg_full = np.zeros(self._resampled_shape, dtype=np.uint8)
         seg_full[
-            crop_start_clamped[0]:crop_end_clamped[0],
-            crop_start_clamped[1]:crop_end_clamped[1],
-            crop_start_clamped[2]:crop_end_clamped[2],
+            self._crop_start[0]:self._crop_end[0],
+            self._crop_start[1]:self._crop_end[1],
+            self._crop_start[2]:self._crop_end[2],
         ] = seg_patch
 
         # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(
-        #     coords=coords,
-        #     labels=labels,
-        #     seg_resampled=seg_full,
-        #     lr_logits=lr_logits.detach().cpu().numpy(),
-        #     crop_start=crop_start_clamped,
-        #     crop_end=crop_end_clamped,
-        #     pad_before=pad_before,
-        #     pad_after=pad_after,
-        # )
+        self._debug_napari(
+            coords=coords,
+            labels=labels,
+            seg_resampled=seg_full,
+            lr_logits=lr_logits.detach().cpu().numpy(),
+            crop_start=self._crop_start,
+            crop_end=self._crop_end,
+            pad_before=self._pad_before,
+            pad_after=self._pad_after,
+        )
 
         # Resample back to original shape
-        return _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8), lr_logits.detach().cpu().squeeze().numpy()
+        return (
+            _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8),
+            lr_logits.detach().cpu().squeeze().numpy(),
+        )
 
 
     def _debug_napari(
