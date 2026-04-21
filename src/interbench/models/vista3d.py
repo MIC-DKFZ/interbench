@@ -157,7 +157,7 @@ class Vista3DModel(InteractiveModel):
         output[np.isnan(output)] = 0
         seg = (output > 0.5).astype(np.uint8)
         # Quick local debug viewer: uncomment when needed.
-        self._debug_napari(prompt=prompt, seg=seg, prev_mask=self._prev_mask)
+        # self._debug_napari(prompt=prompt, seg=seg, prev_mask=self._prev_mask)
         # Return None as logits — prev_mask is kept internally in model space
         return seg, None
 
