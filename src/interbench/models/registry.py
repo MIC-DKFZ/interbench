@@ -29,6 +29,7 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
     "vista3d": "model.pt",
     "nninteractive": "nnInteractive_v1.0",
+    "nninteractivev2": "nnInteractive_v2.0",
     "medsam2": "MedSAM2_latest.pt",
     "sam2video": "",  # downloaded from HuggingFace at runtime
 }
@@ -51,6 +52,7 @@ def _register_all() -> None:
         scribbleprompt,
         vista3d,
         nninteractive,
+        nninteractivev2,
     )
 
 
