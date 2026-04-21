@@ -21,7 +21,7 @@ from nnInteractive.inference.inference_session import nnInteractiveInferenceSess
 class nnInteractiveModel(InteractiveModel):
     name = "nninteractive"
     dim = 3
-    supported_prompt_types = {"points", "boxes_3d", "boxes_2d", "mask"}
+    supported_prompt_types = {"points", "boxes_2d", "mask"}
 
     def _load_model(self) -> None:
         session = nnInteractiveInferenceSession(
