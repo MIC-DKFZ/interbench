@@ -30,7 +30,6 @@ class nnInteractiveModel(InteractiveModel):
             verbose=False,
             torch_n_threads=16,
             do_autozoom=True,  # Enables AutoZoom for better patching
-            use_pinned_memory=True,  # Optimizes GPU memory transfers
         )
         session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
