@@ -86,6 +86,22 @@ def jittered_box_from_3d_per_slice(
     return Prompt(boxes_2d=boxes_2d)
 
 
+def jittered_box_2d_middle_slice(
+    gt: np.ndarray,
+    seed: int | None = None,
+    jitter_frac: float = 0.05,
+    scale_range: tuple[float, float] = (0.8, 1.2),
+) -> Prompt:
+    """Jittered 2D box on the middle foreground slice (by 3D jittered bbox centre)."""
+    bb_min, bb_max = _box_bounds_3d(
+        gt, jitter=True, seed=seed, jitter_frac=jitter_frac, scale_range=scale_range,
+    )
+    if bb_min is None:
+        return Prompt()
+    mid = int((bb_min[0] + bb_max[0]) // 2)
+    return Prompt(boxes_2d={mid: np.array([bb_min[1], bb_min[2], bb_max[1], bb_max[2]])})
+
+
 def box_2d_middle_slice(gt: np.ndarray) -> Prompt:
     """Tight 2D box on the middle foreground slice (by 3D bbox centre)."""
     bb_min, bb_max = _get_bb3d(gt)

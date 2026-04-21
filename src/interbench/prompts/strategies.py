@@ -114,6 +114,35 @@ class Box3D(PromptStrategy):
         return bx.tight_box_3d(gt)
 
 
+class BoxPerSlice(PromptStrategy):
+    name = "box_per_slice"
+    prompt_dim = 2
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.tight_box_per_slice(gt)
+
+
+class BoxFrom3DPerSlice(PromptStrategy):
+    name = "box_from_3d_per_slice"
+    prompt_dim = 2
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.box_from_3d_per_slice(gt)
+
+
+class Box2DMiddleSlice(PromptStrategy):
+    name = "box_2d_middle_slice"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.box_2d_middle_slice(gt)
+    
+
+# Jittered Boxes
+
 class Box3DJitter(PromptStrategy):
     name = "box_3d_jitter"
     prompt_dim = 3
@@ -141,6 +170,15 @@ class Box3DJitterHeavy(PromptStrategy):
         return bx.jittered_box_3d(gt, seed, jitter_frac=0.1, scale_range=(0.7, 1.3))
 
 
+class BoxFrom3DJitter(PromptStrategy):
+    name = "box_from_3d_jitter"
+    prompt_dim = 2
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_from_3d_per_slice(gt, seed)
+
+
 class BoxFrom3DJitterMild(PromptStrategy):
     name = "box_from_3d_jitter_mild"
     prompt_dim = 2
@@ -163,31 +201,31 @@ class BoxFrom3DJitterHeavy(PromptStrategy):
         )
 
 
-class BoxPerSlice(PromptStrategy):
-    name = "box_per_slice"
-    prompt_dim = 2
-    required_prompt_types = {"boxes_2d"}
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.tight_box_per_slice(gt)
-
-
-class BoxFrom3DPerSlice(PromptStrategy):
-    name = "box_from_3d_per_slice"
-    prompt_dim = 2
-    required_prompt_types = {"boxes_2d"}
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.box_from_3d_per_slice(gt)
-
-
-class Box2DMiddleSlice(PromptStrategy):
-    name = "box_2d_middle_slice"
+class Box2DMiddleSliceJitter(PromptStrategy):
+    name = "box_2d_middle_slice_jitter"
     prompt_dim = 3
     required_prompt_types = {"boxes_2d"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.box_2d_middle_slice(gt)
+        return bx.jittered_box_2d_middle_slice(gt, seed)
+
+
+class Box2DMiddleSliceJitterMild(PromptStrategy):
+    name = "box_2d_middle_slice_jitter_mild"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_2d_middle_slice(gt, seed, jitter_frac=0.025, scale_range=(0.9, 1.1))
+
+
+class Box2DMiddleSliceJitterHeavy(PromptStrategy):
+    name = "box_2d_middle_slice_jitter_heavy"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_2d_middle_slice(gt, seed, jitter_frac=0.1, scale_range=(0.7, 1.3))
 
 
 # ---------------------------------------------------------------------------
@@ -434,11 +472,15 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Box3DJitter,
     Box3DJitterMild,
     Box3DJitterHeavy,
+    BoxFrom3DJitter,
     BoxFrom3DJitterMild,
     BoxFrom3DJitterHeavy,
     BoxPerSlice,
     BoxFrom3DPerSlice,
     Box2DMiddleSlice,
+    Box2DMiddleSliceJitter,
+    Box2DMiddleSliceJitterMild,
+    Box2DMiddleSliceJitterHeavy,
     EDTCenter3D,
     EDTCenter3DNoise05,
     EDTCenter3DNoise10,
