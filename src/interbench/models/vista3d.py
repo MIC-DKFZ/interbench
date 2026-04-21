@@ -91,7 +91,7 @@ class Vista3DModel(InteractiveModel):
         # round() on the local coords, so a value like 127.6 (inside-patch but
         # near the right edge) rounds to 128 → IndexError on a 128-wide patch.
         vol_shape = np.array(batch_data["image"].shape[-3:])  # (H, W, D)
-        point = np.round(point).clip(0, vol_shape - 1)
+        point = np.clip(np.round(np.asarray(point, dtype=np.float64)), 0, vol_shape - 1)
 
         # point_start: skip points already encoded in prev_mask to avoid
         # redundant inference, matching the official Vista3D interactive loop.
