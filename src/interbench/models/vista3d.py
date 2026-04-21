@@ -86,6 +86,12 @@ class Vista3DModel(InteractiveModel):
             np.linalg.inv(batch_data["image"].affine[0])
             @ batch_data["image"].meta["original_affine"][0].numpy(),
         )
+        # Snap to integer voxel indices and clip to the valid volume range.
+        # transform_points returns floats; connected_components_combine uses
+        # round() on the local coords, so a value like 127.6 (inside-patch but
+        # near the right edge) rounds to 128 → IndexError on a 128-wide patch.
+        vol_shape = np.array(batch_data["image"].shape[-3:])  # (H, W, D)
+        point = np.round(point).clip(0, vol_shape - 1)
 
         # point_start: skip points already encoded in prev_mask to avoid
         # redundant inference, matching the official Vista3D interactive loop.
