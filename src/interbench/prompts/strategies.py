@@ -170,6 +170,15 @@ class Box3DJitterHeavy(PromptStrategy):
         return bx.jittered_box_3d(gt, seed, jitter_frac=0.1, scale_range=(0.7, 1.3))
 
 
+class Box3DJitterVeryHeavy(PromptStrategy):
+    name = "box_3d_jitter_very_heavy"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_3d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_3d(gt, seed, jitter_frac=0.2, scale_range=(0.5, 1.5))
+
+
 class BoxFrom3DJitter(PromptStrategy):
     name = "box_from_3d_jitter"
     prompt_dim = 2
@@ -201,6 +210,17 @@ class BoxFrom3DJitterHeavy(PromptStrategy):
         )
 
 
+class BoxFrom3DJitterVeryHeavy(PromptStrategy):
+    name = "box_from_3d_jitter_very_heavy"
+    prompt_dim = 2
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_from_3d_per_slice(
+            gt, seed, jitter_frac=0.2, scale_range=(0.5, 1.5),
+        )
+
+
 class Box2DMiddleSliceJitter(PromptStrategy):
     name = "box_2d_middle_slice_jitter"
     prompt_dim = 3
@@ -226,6 +246,15 @@ class Box2DMiddleSliceJitterHeavy(PromptStrategy):
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
         return bx.jittered_box_2d_middle_slice(gt, seed, jitter_frac=0.1, scale_range=(0.7, 1.3))
+
+
+class Box2DMiddleSliceJitterVeryHeavy(PromptStrategy):
+    name = "box_2d_middle_slice_jitter_very_heavy"
+    prompt_dim = 3
+    required_prompt_types = {"boxes_2d"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return bx.jittered_box_2d_middle_slice(gt, seed, jitter_frac=0.2, scale_range=(0.5, 1.5))
 
 
 # ---------------------------------------------------------------------------
@@ -396,6 +425,11 @@ class EDTCenter3DNoise10(EDTCenter3DNoise):
     noise_sigma = 1.0
 
 
+class EDTCenter3DNoise20(EDTCenter3DNoise):
+    name = "edt_center_3d_noise_20"
+    noise_sigma = 2.0
+
+
 class EDTCenterPerSlice(PromptStrategy):
     name = "edt_center_per_slice"
     noise_sigma: float = 0.0
@@ -414,6 +448,11 @@ class EDTCenterPerSliceNoise05(EDTCenterPerSlice):
 class EDTCenterPerSliceNoise10(EDTCenterPerSlice):
     name = "edt_center_per_slice_noise_10"
     noise_sigma = 1.0
+
+
+class EDTCenterPerSliceNoise20(EDTCenterPerSlice):
+    name = "edt_center_per_slice_noise_20"
+    noise_sigma = 2.0
 
 
 # ---------------------------------------------------------------------------
@@ -472,21 +511,26 @@ _ALL_STRATEGIES: list[type[PromptStrategy]] = [
     Box3DJitter,
     Box3DJitterMild,
     Box3DJitterHeavy,
+    Box3DJitterVeryHeavy,
     BoxFrom3DJitter,
     BoxFrom3DJitterMild,
     BoxFrom3DJitterHeavy,
+    BoxFrom3DJitterVeryHeavy,
     BoxPerSlice,
     BoxFrom3DPerSlice,
     Box2DMiddleSlice,
     Box2DMiddleSliceJitter,
     Box2DMiddleSliceJitterMild,
     Box2DMiddleSliceJitterHeavy,
+    Box2DMiddleSliceJitterVeryHeavy,
     EDTCenter3D,
     EDTCenter3DNoise05,
     EDTCenter3DNoise10,
+    EDTCenter3DNoise20,
     EDTCenterPerSlice,
     EDTCenterPerSliceNoise05,
     EDTCenterPerSliceNoise10,
+    EDTCenterPerSliceNoise20,
     OnePoint3DInteractive5,
     Centroid3DInteractive5,
     Centroid3DInteractive2,
