@@ -18,10 +18,10 @@ from interbench.io.datasets import binarize_gt
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import load_json
 
-
 # ---------------------------------------------------------------------- #
 # Single setting
 # ---------------------------------------------------------------------- #
+
 
 def evaluate_setting(setting_dir: Path, overwrite: bool = False) -> Path | None:
     """Compute metrics for every prediction in *setting_dir*.
@@ -46,15 +46,16 @@ def _parse_label_id(raw_id: int | list[int]) -> int | list[int]:
     return [int(v) for v in raw_id] if isinstance(raw_id, list) else int(raw_id)
 
 
-def _infer_model_dataset(directory: Path) -> tuple[str, str]:
+def _infer_model_dataset(directory: Path) -> tuple[str, str, str]:
     """Infer (model, dataset) from setting directory layout."""
     parts = directory.parts
     for i, part in enumerate(parts):
         if part.startswith("Dataset"):
             dataset = part
             model = parts[i - 1] if i > 0 else "unknown_model"
-            return model, dataset
-    return "unknown_model", "unknown_dataset"
+            strategy = parts[i + 1] if i + 1 < len(parts) else "unknown_strategy"
+            return model, dataset, strategy
+    return "unknown_model", "unknown_dataset", "unknown_strategy"
 
 
 def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
@@ -72,15 +73,16 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
     with open(results_path, "w") as f:
         json.dump(payload, f, indent=2)
 
-    model_name, dataset_name = _infer_model_dataset(directory)
+    model_name, dataset_name, strategy_name = _infer_model_dataset(directory)
     logger.info(
-        f"  Evaluated {model_name} on {dataset_name} ({len(results)}) cases:  DICE: {mean_dice*100:.4f}%"
+        f"  Evaluated {model_name} on {dataset_name} with {strategy_name} ({len(results)}) cases:  DICE: {mean_dice*100:.4f}%"
     )
     return results_path
 
 
-def _evaluate_dir(directory: Path, overwrite: bool = False) -> Path | None:
+def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> Path | None:
     """Evaluate all ``*_pred.nii.gz`` in a single directory."""
+    logger.info(f"Evaluating {directory}")
     pred_files = sorted(directory.glob("*_pred.nii.gz"))
     if not pred_files:
         return None
@@ -233,6 +235,7 @@ def _evaluate_interactive_setting(
 # Worker wrapper (picklable)
 # ---------------------------------------------------------------------- #
 
+
 def _eval_worker(args: tuple[str, bool]) -> str | None:
     setting_dir_str, overwrite = args
     path = evaluate_setting(Path(setting_dir_str), overwrite=overwrite)
@@ -242,6 +245,7 @@ def _eval_worker(args: tuple[str, bool]) -> str | None:
 # ---------------------------------------------------------------------- #
 # Evaluate all settings
 # ---------------------------------------------------------------------- #
+
 
 def discover_setting_dirs(
     results_root: Path,
