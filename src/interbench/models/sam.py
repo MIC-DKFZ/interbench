@@ -12,7 +12,7 @@ from torchvision.transforms.functional import resize, to_pil_image
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 class _ResizeLongestSide:
@@ -96,21 +96,9 @@ class SAMModel(InteractiveModel):
             fg = pts[labels == 1]
             bg = pts[labels == 0]
             if len(fg) > 0:
-                viewer.add_points(
-                    fg,
-                    name="points_fg",
-                    ndim=3,
-                    size=8,
-                    face_color="lime"
-                )
+                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
             if len(bg) > 0:
-                viewer.add_points(
-                    bg,
-                    name="points_bg",
-                    ndim=3,
-                    size=8,
-                    face_color="red"
-                )
+                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
         if prompt.has_boxes_2d:
             polys = []
@@ -141,12 +129,17 @@ class SAMModel(InteractiveModel):
             prob = np.zeros((D, H, W), dtype=np.float32)
             for s, low_res_prob in logits.items():
                 lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
-                prob[s] = F.interpolate(
-                    lr_t,
-                    size=(H, W),
-                    mode="bilinear",
-                    align_corners=False,
-                ).squeeze().cpu().numpy()
+                prob[s] = (
+                    F.interpolate(
+                        lr_t,
+                        size=(H, W),
+                        mode="bilinear",
+                        align_corners=False,
+                    )
+                    .squeeze()
+                    .cpu()
+                    .numpy()
+                )
             viewer.add_image(
                 prob,
                 name="pred_prob",
@@ -176,10 +169,16 @@ class SAMModel(InteractiveModel):
             # ---- encode slice ----
             if s not in self._embeddings:
                 sl = self._img[s]
-                sl_norm = np.round((sl - self._lo) / (self._hi - self._lo + 1e-10) * 255).astype(np.uint8)
+                sl_norm = np.round((sl - self._lo) / (self._hi - self._lo + 1e-10) * 255).astype(
+                    np.uint8
+                )
                 sl_rgb = np.repeat(sl_norm[..., None], 3, axis=-1)
                 sl_resized = self._resize.apply_image(sl_rgb)
-                sl_t = torch.as_tensor(sl_resized, device=self.device).permute(2, 0, 1).contiguous()[None]
+                sl_t = (
+                    torch.as_tensor(sl_resized, device=self.device)
+                    .permute(2, 0, 1)
+                    .contiguous()[None]
+                )
                 input_size = tuple(sl_t.shape[-2:])
                 sl_t = (sl_t - self._pixel_mean) / self._pixel_std
                 pad_h = self.model.image_encoder.img_size - sl_t.shape[-2]
@@ -205,7 +204,9 @@ class SAMModel(InteractiveModel):
                     # SAM expects (x, y) = (k, j)
                     xy = jk_resized[:, ::-1].copy()
                     coords_t = torch.as_tensor(xy, dtype=torch.float, device=self.device)[None]
-                    labels_t = torch.as_tensor(prompt.point_labels[mask], dtype=torch.int, device=self.device)[None]
+                    labels_t = torch.as_tensor(
+                        prompt.point_labels[mask], dtype=torch.int, device=self.device
+                    )[None]
                     pt_arg = (coords_t, labels_t)
 
             if prompt.has_boxes_2d and s in prompt.boxes_2d:
@@ -213,8 +214,9 @@ class SAMModel(InteractiveModel):
                 # SAM boxes: (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
                 jk_pts = np.array([[box[0], box[1]], [box[2], box[3]]], dtype=float)
                 jk_resized = self._resize.apply_coords(jk_pts, orig_hw)
-                box_arr = np.array([jk_resized[0, 1], jk_resized[0, 0],
-                                    jk_resized[1, 1], jk_resized[1, 0]])
+                box_arr = np.array(
+                    [jk_resized[0, 1], jk_resized[0, 0], jk_resized[1, 1], jk_resized[1, 0]]
+                )
                 box_t = torch.as_tensor(box_arr, dtype=torch.float, device=self.device)[None, None]
                 box_arg = box_t
 
@@ -228,7 +230,9 @@ class SAMModel(InteractiveModel):
                 mask_input = torch.from_numpy(mask_dict[s]).to(self.device).float()
                 if mask_input.ndim == 2:
                     mask_input = mask_input[None, None]
-            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=mask_input)
+            sparse, dense = self.model.prompt_encoder(
+                points=pt_arg, boxes=box_arg, masks=mask_input
+            )
             low_res, iou_pred = self.model.mask_decoder(
                 image_embeddings=emb,
                 image_pe=self.model.prompt_encoder.get_dense_pe(),
@@ -244,12 +248,14 @@ class SAMModel(InteractiveModel):
             mask_full = F.interpolate(
                 best_mask[None, None],
                 (self.model.image_encoder.img_size, self.model.image_encoder.img_size),
-                mode="bilinear", align_corners=False,
-            )[..., :input_size[0], :input_size[1]]
+                mode="bilinear",
+                align_corners=False,
+            )[..., : input_size[0], : input_size[1]]
             mask_orig = F.interpolate(mask_full, orig_hw, mode="bilinear", align_corners=False)
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0).astype(np.uint8)
 
-        logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        # logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
         # Quick local debug viewer: uncomment when needed.
         # self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits

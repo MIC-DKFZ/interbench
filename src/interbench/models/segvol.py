@@ -13,9 +13,11 @@ import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
-from interbench.models.utils.SegVol_segment_anything.monai_inferers_utils import sliding_window_inference
+from interbench.models.utils.SegVol_segment_anything.monai_inferers_utils import (
+    sliding_window_inference,
+)
 from interbench.models.utils.SegVol_segment_anything import sam_model_registry
 from interbench.models.utils.SegVol_segment_anything.network.model import SegVol
 
@@ -55,7 +57,7 @@ def _build_binary_cube(box: torch.Tensor, shape: tuple) -> torch.Tensor:
     mn = box[0, :3].cpu().int().tolist()
     mx = box[0, 3:].cpu().int().tolist()
     vol = torch.zeros(shape)
-    vol[mn[0]:mx[0] + 1, mn[1]:mx[1] + 1, mn[2]:mx[2] + 1] = 1
+    vol[mn[0] : mx[0] + 1, mn[1] : mx[1] + 1, mn[2] : mx[2] + 1] = 1
     return vol
 
 
@@ -143,7 +145,7 @@ class SegVolModel(InteractiveModel):
             end = np.array(img_c.shape[1:])
         self._fg_start = start
         self._fg_end = end
-        img_cropped = img_c[:, start[0]:end[0], start[1]:end[1], start[2]:end[2]]
+        img_cropped = img_c[:, start[0] : end[0], start[1] : end[1], start[2] : end[2]]
         self._cropped_shape = img_cropped.shape[1:]
 
         # Zoom-out (resize to spatial_size)
@@ -168,10 +170,10 @@ class SegVolModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
-        '''
+        """
         SegVol has an inherent limitation in interactive mode. If performance
         is poor, we might consider not using zoom-out for refinements
-        '''
+        """
 
         # Seed torch RNG so that select_points inside the zoom-in sliding
         # window is deterministic for a given prompt configuration.
@@ -211,7 +213,9 @@ class SegVolModel(InteractiveModel):
             )[0, 0]
 
         # ---- Zoom-out inference ----
-        logits_zo = self.model(self._img_zoom_out.cuda(), text=None, boxes=box_arg, points=point_arg)
+        logits_zo = self.model(
+            self._img_zoom_out.cuda(), text=None, boxes=box_arg, points=point_arg
+        )
         logits_full = F.interpolate(logits_zo.cpu(), size=cropped, mode="nearest")[0, 0]
 
         # ---- Zoom-in ROI ----
@@ -221,12 +225,14 @@ class SegVolModel(InteractiveModel):
             return np.zeros(self._orig_shape, dtype=np.uint8), None
 
         d1, h1, w1, d2, h2, w2 = roi
-        img_crop_roi = self._img_cropped[:, :, d1:d2 + 1, h1:h2 + 1, w1:w2 + 1]
-        global_pred = (torch.sigmoid(logits_full[d1:d2 + 1, h1:h2 + 1, w1:w2 + 1]) > 0.5).long()
+        img_crop_roi = self._img_cropped[:, :, d1 : d2 + 1, h1 : h2 + 1, w1 : w2 + 1]
+        global_pred = (
+            torch.sigmoid(logits_full[d1 : d2 + 1, h1 : h2 + 1, w1 : w2 + 1]) > 0.5
+        ).long()
 
         prompt_ref = None
         if binary_prompt_full is not None:
-            bp_crop = binary_prompt_full[d1:d2 + 1, h1:h2 + 1, w1:w2 + 1]
+            bp_crop = binary_prompt_full[d1 : d2 + 1, h1 : h2 + 1, w1 : w2 + 1]
             prompt_ref = (bp_crop[None, None], global_pred[None, None])
 
         # Zoom-in with sliding window inference and prompt reflection
@@ -244,13 +250,13 @@ class SegVolModel(InteractiveModel):
 
         # Merge zoom-in logits into zoom-out logits, matching the reference:
         # zoom-out predictions are kept outside the ROI, zoom-in replaces inside.
-        logits_full[d1:d2 + 1, h1:h2 + 1, w1:w2 + 1] = logits_roi.cpu().squeeze()
+        logits_full[d1 : d2 + 1, h1 : h2 + 1, w1 : w2 + 1] = logits_roi.cpu().squeeze()
         seg_cropped = (torch.sigmoid(logits_full) > 0.5).numpy().astype(np.uint8)
 
         # Un-CropForeground
         seg_full = np.zeros(self._orig_shape, dtype=np.uint8)
         s, e = self._fg_start, self._fg_start + np.array(cropped)
-        seg_full[s[0]:e[0], s[1]:e[1], s[2]:e[2]] = seg_cropped
+        seg_full[s[0] : e[0], s[1] : e[1], s[2] : e[2]] = seg_cropped
 
         seg_orig = seg_full
 
@@ -261,7 +267,7 @@ class SegVolModel(InteractiveModel):
         # Quick local debug viewer: uncomment when needed.
         # self._debug_napari(prompt=prompt, seg=seg_orig)
         return seg_orig.astype(np.uint8), None
-    
+
     def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
         """Open a quick napari viewer with image, prompts, and prediction."""
         try:
@@ -293,7 +299,7 @@ class SegVolModel(InteractiveModel):
             lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
             hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
             box_mask = np.zeros(self._orig_shape, dtype=np.uint8)
-            box_mask[lo[0]:hi[0] + 1, lo[1]:hi[1] + 1, lo[2]:hi[2] + 1] = 1
+            box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
             viewer.add_labels(box_mask, name="box_3d")
             box_center_slice = int((lo[0] + hi[0]) // 2)
 

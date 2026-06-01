@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 @register_model
@@ -23,6 +23,7 @@ class ScribblePromptModel(InteractiveModel):
 
     def _load_model(self) -> None:
         from scribbleprompt import ScribblePromptUNet
+
         ScribblePromptUNet.weights = {"v1": self.checkpoint_path}
 
         self.model = ScribblePromptUNet(device=self.device)
@@ -70,16 +71,26 @@ class ScribblePromptModel(InteractiveModel):
                     # ScribblePrompt expects (x, y) = (k, j)
                     xy = jk_scaled[:, ::-1].copy()
                     pt_coords = torch.as_tensor(xy, dtype=torch.int16, device=self.device)[None]
-                    pt_labels = torch.as_tensor(prompt.point_labels[mask], dtype=torch.int, device=self.device)[None]
+                    pt_labels = torch.as_tensor(
+                        prompt.point_labels[mask], dtype=torch.int, device=self.device
+                    )[None]
 
             if prompt.has_boxes_2d and s in prompt.boxes_2d:
                 b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
                 corners = np.array([[b[0], b[1]], [b[2], b[3]]], dtype=float)
                 corners_scaled = self._scale_coords(corners, orig_hw).round()
                 # (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
-                box_arr = np.array([corners_scaled[0, 1], corners_scaled[0, 0],
-                                    corners_scaled[1, 1], corners_scaled[1, 0]])
-                box_arg = torch.as_tensor(box_arr, dtype=torch.int16, device=self.device)[None, None]
+                box_arr = np.array(
+                    [
+                        corners_scaled[0, 1],
+                        corners_scaled[0, 0],
+                        corners_scaled[1, 1],
+                        corners_scaled[1, 0],
+                    ]
+                )
+                box_arg = torch.as_tensor(box_arr, dtype=torch.int16, device=self.device)[
+                    None, None
+                ]
 
             if pt_coords is None and box_arg is None:
                 continue
@@ -91,12 +102,12 @@ class ScribblePromptModel(InteractiveModel):
                     mask_input = mask_input[None, None]
             points_tuple = (pt_coords, pt_labels) if pt_coords is not None else (None, None)
             new_mask = self.model.predict(
-                sl_t[None, None],       # (B, 1, H, W)
-                points_tuple[0],         # (B, N, 2) or None
-                points_tuple[1],         # (B, N) or None
-                None,                    # scribbles
-                box_arg,                 # (B, M, 4) or None
-                mask_input,              # (B, 1, H, W) or None
+                sl_t[None, None],  # (B, 1, H, W)
+                points_tuple[0],  # (B, N, 2) or None
+                points_tuple[1],  # (B, N) or None
+                None,  # scribbles
+                box_arg,  # (B, M, 4) or None
+                mask_input,  # (B, 1, H, W) or None
             )
             slice_low_res[s] = new_mask.detach()
 
@@ -119,11 +130,7 @@ class ScribblePromptModel(InteractiveModel):
 
         D, H, W = self._shape
         viewer = napari.Viewer(title="interbench.sam debug")
-        viewer.add_image(
-            self._img.astype(np.float32),
-            name="image",
-            colormap="gray"
-        )
+        viewer.add_image(self._img.astype(np.float32), name="image", colormap="gray")
         viewer.add_labels(seg.astype(np.uint8), name="seg")
 
         if prompt.has_points and prompt.point_labels is not None:
@@ -132,21 +139,9 @@ class ScribblePromptModel(InteractiveModel):
             fg = pts[labels == 1]
             bg = pts[labels == 0]
             if len(fg) > 0:
-                viewer.add_points(
-                    fg,
-                    name="points_fg",
-                    ndim=3,
-                    size=8,
-                    face_color="lime"
-                )
+                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
             if len(bg) > 0:
-                viewer.add_points(
-                    bg,
-                    name="points_bg",
-                    ndim=3,
-                    size=8,
-                    face_color="red"
-                )
+                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
         if prompt.has_boxes_2d:
             polys = []
@@ -177,12 +172,17 @@ class ScribblePromptModel(InteractiveModel):
             prob = np.zeros((D, H, W), dtype=np.float32)
             for s, low_res_prob in logits.items():
                 lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
-                prob[s] = F.interpolate(
-                    lr_t,
-                    size=(H, W),
-                    mode="bilinear",
-                    align_corners=False,
-                ).squeeze().cpu().numpy()
+                prob[s] = (
+                    F.interpolate(
+                        lr_t,
+                        size=(H, W),
+                        mode="bilinear",
+                        align_corners=False,
+                    )
+                    .squeeze()
+                    .cpu()
+                    .numpy()
+                )
             viewer.add_image(
                 prob,
                 name="pred_prob",

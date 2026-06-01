@@ -10,11 +10,12 @@ import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
-def _resample_volume(data: np.ndarray, old_spacing: np.ndarray, new_spacing: np.ndarray,
-                     is_seg: bool = False) -> np.ndarray:
+def _resample_volume(
+    data: np.ndarray, old_spacing: np.ndarray, new_spacing: np.ndarray, is_seg: bool = False
+) -> np.ndarray:
     """Resample a 3D volume from *old_spacing* to *new_spacing*."""
     old_shape = np.array(data.shape)
     new_shape = np.round(old_shape * old_spacing / new_spacing).astype(int)
@@ -43,11 +44,15 @@ class SAMMed3DModel(InteractiveModel):
     _patch_size = 128
 
     def _load_model(self) -> None:
-        from interbench.models.utils.SAMMed3D_segment_anything.build_sam3D import build_sam3D_vit_b_ori
+        from interbench.models.utils.SAMMed3D_segment_anything.build_sam3D import (
+            build_sam3D_vit_b_ori,
+        )
 
         model = build_sam3D_vit_b_ori(checkpoint=None)
         if self.checkpoint_path is not None:
-            state = torch.load(str(self.checkpoint_path), map_location=self.device, weights_only=False)
+            state = torch.load(
+                str(self.checkpoint_path), map_location=self.device, weights_only=False
+            )
             model.load_state_dict(state["model_state_dict"])
         self.model = model.to(self.device).eval()
 
@@ -84,13 +89,17 @@ class SAMMed3DModel(InteractiveModel):
         self._crop_end = np.minimum(crop_end, vol_shape)
 
         patch = self._img[
-            self._crop_start[0]:self._crop_end[0],
-            self._crop_start[1]:self._crop_end[1],
-            self._crop_start[2]:self._crop_end[2],
+            self._crop_start[0] : self._crop_end[0],
+            self._crop_start[1] : self._crop_end[1],
+            self._crop_start[2] : self._crop_end[2],
         ]
         if np.any(self._pad_before > 0) or np.any(self._pad_after > 0):
-            patch = np.pad(patch, list(zip(self._pad_before, self._pad_after)),
-                           mode="constant", constant_values=0)
+            patch = np.pad(
+                patch,
+                list(zip(self._pad_before, self._pad_after)),
+                mode="constant",
+                constant_values=0,
+            )
 
         # Z-normalize (foreground-aware, matching original SAM-Med3D)
         mask_fg = patch > 0
@@ -130,7 +139,8 @@ class SAMMed3DModel(InteractiveModel):
         else:
             sel_coords = np.clip(
                 local_coords.mean(axis=0, keepdims=True).round().astype(int),
-                0, ps - 1,
+                0,
+                ps - 1,
             )
             sel_labels = np.array([1])
 
@@ -140,12 +150,16 @@ class SAMMed3DModel(InteractiveModel):
         # Low-res logits from previous iteration or zeros
         lr_shape = [ps // 4] * 3
         if not is_first and prompt.mask is not None and isinstance(prompt.mask, np.ndarray):
-            low_res = torch.from_numpy(prompt.mask).float().unsqueeze(0).unsqueeze(0).to(self.device)
+            low_res = (
+                torch.from_numpy(prompt.mask).float().unsqueeze(0).unsqueeze(0).to(self.device)
+            )
         else:
             low_res = torch.zeros(1, 1, *lr_shape, device=self.device)
 
         sparse, dense = self.model.prompt_encoder(
-            points=[batch_pts, batch_lbl], boxes=None, masks=low_res,
+            points=[batch_pts, batch_lbl],
+            boxes=None,
+            masks=low_res,
         )
         lr_logits, _ = self.model.mask_decoder(
             image_embeddings=self._cached_emb,
@@ -170,9 +184,9 @@ class SAMMed3DModel(InteractiveModel):
         # Place into full resampled volume
         seg_full = np.zeros(self._resampled_shape, dtype=np.uint8)
         seg_full[
-            self._crop_start[0]:self._crop_end[0],
-            self._crop_start[1]:self._crop_end[1],
-            self._crop_start[2]:self._crop_end[2],
+            self._crop_start[0] : self._crop_end[0],
+            self._crop_start[1] : self._crop_end[1],
+            self._crop_start[2] : self._crop_end[2],
         ] = seg_patch
 
         # Quick local debug viewer: uncomment when needed.
@@ -192,7 +206,6 @@ class SAMMed3DModel(InteractiveModel):
             _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8),
             lr_logits.detach().cpu().squeeze().numpy(),
         )
-
 
     def _debug_napari(
         self,
@@ -240,14 +253,19 @@ class SAMMed3DModel(InteractiveModel):
             elif logits_t.ndim != 5:
                 raise ValueError("Expected lr_logits with 3 or 5 dims for debug visualization.")
 
-            patch_prob = torch.sigmoid(
-                F.interpolate(
-                    logits_t,
-                    size=(self._patch_size, self._patch_size, self._patch_size),
-                    mode="trilinear",
-                    align_corners=False,
+            patch_prob = (
+                torch.sigmoid(
+                    F.interpolate(
+                        logits_t,
+                        size=(self._patch_size, self._patch_size, self._patch_size),
+                        mode="trilinear",
+                        align_corners=False,
+                    )
                 )
-            ).squeeze().cpu().numpy()
+                .squeeze()
+                .cpu()
+                .numpy()
+            )
 
             if np.any((pad_before > 0) | (pad_after > 0)):
                 slices = tuple(

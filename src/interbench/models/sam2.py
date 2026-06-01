@@ -12,7 +12,7 @@ from torchvision.transforms import Normalize, Resize, ToTensor
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 class _SAM2Transforms(nn.Module):
@@ -76,7 +76,9 @@ class SAM2Model(InteractiveModel):
     supported_prompt_types = {"points", "boxes_2d"}
 
     def _load_model(self) -> None:
-        self.model = _build_sam2(self.checkpoint_path.parent if self.checkpoint_path else None, self.device)
+        self.model = _build_sam2(
+            self.checkpoint_path.parent if self.checkpoint_path else None, self.device
+        )
         self._transforms = _SAM2Transforms(self.model.image_size)
         self._bb_feat_sizes = [(256, 256), (128, 128), (64, 64)]
 
@@ -102,7 +104,9 @@ class SAM2Model(InteractiveModel):
             # ---- encode ----
             if s not in self._embeddings:
                 sl = self._img[s]
-                sl_u8 = np.round((sl - self._lo) / (self._hi - self._lo + 1e-10) * 255).astype(np.uint8)
+                sl_u8 = np.round((sl - self._lo) / (self._hi - self._lo + 1e-10) * 255).astype(
+                    np.uint8
+                )
                 sl_rgb = np.repeat(sl_u8[..., None], 3, axis=-1)
                 inp = self._transforms(sl_rgb)[None].to(self.device)
                 backbone = self.model.forward_image(inp)
@@ -118,11 +122,13 @@ class SAM2Model(InteractiveModel):
                     "image_embed": features["image_embed"].cpu(),
                     "high_res_feats": [f.cpu() for f in features["high_res_feats"]],
                 }
-                
+
             features = {
-                    "image_embed": self._embeddings[s]["image_embed"].to(self.device),
-                    "high_res_feats": [f.to(self.device) for f in self._embeddings[s]["high_res_feats"]],
-                }
+                "image_embed": self._embeddings[s]["image_embed"].to(self.device),
+                "high_res_feats": [
+                    f.to(self.device) for f in self._embeddings[s]["high_res_feats"]
+                ],
+            }
 
             # ---- prompts ----
             point_coords, point_labels, boxes = None, None, None
@@ -138,7 +144,9 @@ class SAM2Model(InteractiveModel):
 
             if prompt.has_boxes_2d and s in prompt.boxes_2d:
                 b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
-                boxes = np.array([[b[1], b[0], b[3], b[2]]], dtype=float)  # (kmin, jmin, kmax, jmax)
+                boxes = np.array(
+                    [[b[1], b[0], b[3], b[2]]], dtype=float
+                )  # (kmin, jmin, kmax, jmax)
 
             if point_coords is None and boxes is None:
                 continue
@@ -158,7 +166,9 @@ class SAM2Model(InteractiveModel):
                 bx = torch.as_tensor(boxes, dtype=torch.float, device=self.device)
                 bx = self._transforms.transform_boxes(bx, orig_hw)
                 box_coords = bx.reshape(-1, 2, 2)
-                box_labels = torch.tensor([[2, 3]], dtype=torch.int, device=self.device).repeat(box_coords.size(0), 1)
+                box_labels = torch.tensor([[2, 3]], dtype=torch.int, device=self.device).repeat(
+                    box_coords.size(0), 1
+                )
                 if concat_points is not None:
                     concat_points = (
                         torch.cat([box_coords, concat_points[0]], dim=1),
@@ -173,7 +183,9 @@ class SAM2Model(InteractiveModel):
                 if mask_input.ndim == 2:
                     mask_input = mask_input[None, None]
                 mask_input = mask_input.clamp(-32.0, 32.0)
-            sparse, dense = self.model.sam_prompt_encoder(points=concat_points, boxes=None, masks=mask_input)
+            sparse, dense = self.model.sam_prompt_encoder(
+                points=concat_points, boxes=None, masks=mask_input
+            )
 
             high_res = [fl[-1].unsqueeze(0) for fl in features["high_res_feats"]]
             low_res_masks, iou_pred, _, _ = self.model.sam_mask_decoder(
@@ -225,14 +237,21 @@ class SAM2Model(InteractiveModel):
 
         if prompt.has_boxes_2d:
             polys = [
-                np.array([[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]], dtype=float)
+                np.array(
+                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
+                    dtype=float,
+                )
                 for s, box in sorted(prompt.boxes_2d.items())
                 for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
             ]
             if polys:
                 viewer.add_shapes(
-                    polys, shape_type="polygon", name="boxes_2d",
-                    edge_color="yellow", face_color="transparent", edge_width=2,
+                    polys,
+                    shape_type="polygon",
+                    name="boxes_2d",
+                    edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
                 )
 
         if logits:
@@ -242,7 +261,9 @@ class SAM2Model(InteractiveModel):
                 if lr_t.ndim < 4:
                     lr_t = lr_t.reshape(1, 1, *lr_t.shape[-2:])
                 prob[s] = self._transforms.postprocess_masks(lr_t, (H, W)).squeeze().cpu().numpy()
-            viewer.add_image(prob, name="pred_prob", colormap="magma", opacity=0.45, contrast_limits=(0.0, 1.0))
+            viewer.add_image(
+                prob, name="pred_prob", colormap="magma", opacity=0.45, contrast_limits=(0.0, 1.0)
+            )
 
         slices = prompt.slices_with_prompts()
         if len(slices) > 0:

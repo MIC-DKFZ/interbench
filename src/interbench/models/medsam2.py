@@ -20,7 +20,7 @@ from PIL import Image
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 # Target model resolution (must match the config's ``image_size``)
 _MODEL_SIZE = 512
@@ -48,8 +48,13 @@ def _preprocess_volume(
     D = img.shape[0]
     out = np.empty((D, 3, _MODEL_SIZE, _MODEL_SIZE), dtype=np.float32)
     for i in range(D):
-        pil = Image.fromarray(img[i]).convert("RGB").resize(
-            (_MODEL_SIZE, _MODEL_SIZE), Image.BILINEAR,
+        pil = (
+            Image.fromarray(img[i])
+            .convert("RGB")
+            .resize(
+                (_MODEL_SIZE, _MODEL_SIZE),
+                Image.BILINEAR,
+            )
         )
         out[i] = np.asarray(pil, dtype=np.float32).transpose(2, 0, 1) / 255.0
 
@@ -101,9 +106,7 @@ class MedSAM2Model(InteractiveModel):
         if prompt.has_boxes_3d:
             bb_min, bb_max = prompt.boxes_3d
             for s in range(int(bb_min[0]), int(bb_max[0]) + 1):
-                boxes_2d[s] = np.array(
-                    [bb_min[1], bb_min[2], bb_max[1], bb_max[2]], dtype=float
-                )
+                boxes_2d[s] = np.array([bb_min[1], bb_min[2], bb_max[1], bb_max[2]], dtype=float)
         if prompt.has_boxes_2d:
             for s, b in prompt.boxes_2d.items():
                 boxes_2d[s] = np.asarray(b, dtype=float)
@@ -158,30 +161,31 @@ class MedSAM2Model(InteractiveModel):
 
         # --- forward pass ---
         inference_state = self.predictor.init_state(
-            self._frames, video_height=H, video_width=W,
+            self._frames,
+            video_height=H,
+            video_width=W,
         )
         self._add_prompts(inference_state, prompt)
 
         for frame_idx, _, mask_logits in self.predictor.propagate_in_video(
             inference_state,
         ):
-            seg[frame_idx] |= (
-                (mask_logits[0] > 0.0).cpu().numpy().squeeze().astype(np.uint8)
-            )
+            seg[frame_idx] |= (mask_logits[0] > 0.0).cpu().numpy().squeeze().astype(np.uint8)
 
         # --- backward pass ---
         self.predictor.reset_state(inference_state)
         inference_state = self.predictor.init_state(
-            self._frames, video_height=H, video_width=W,
+            self._frames,
+            video_height=H,
+            video_width=W,
         )
         self._add_prompts(inference_state, prompt)
 
         for frame_idx, _, mask_logits in self.predictor.propagate_in_video(
-            inference_state, reverse=True,
+            inference_state,
+            reverse=True,
         ):
-            seg[frame_idx] |= (
-                (mask_logits[0] > 0.0).cpu().numpy().squeeze().astype(np.uint8)
-            )
+            seg[frame_idx] |= (mask_logits[0] > 0.0).cpu().numpy().squeeze().astype(np.uint8)
 
         self.predictor.reset_state(inference_state)
 
@@ -231,7 +235,7 @@ class MedSAM2Model(InteractiveModel):
             lo = np.clip(lo, 0, np.array(self._shape) - 1)
             hi = np.clip(hi, 0, np.array(self._shape) - 1)
             box_mask = np.zeros(self._shape, dtype=np.uint8)
-            box_mask[lo[0]:hi[0]+1, lo[1]:hi[1]+1, lo[2]:hi[2]+1] = 1
+            box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
             viewer.add_labels(box_mask, name="box_3d")
             box_center_slice = int((lo[0] + hi[0]) // 2)
 
@@ -247,8 +251,12 @@ class MedSAM2Model(InteractiveModel):
             ]
             if polys:
                 viewer.add_shapes(
-                    polys, shape_type="polygon", name="boxes_2d",
-                    edge_color="yellow", face_color="transparent", edge_width=2,
+                    polys,
+                    shape_type="polygon",
+                    name="boxes_2d",
+                    edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
                 )
 
         slices = prompt.slices_with_prompts()

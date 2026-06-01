@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 class InteractiveModel(ABC):

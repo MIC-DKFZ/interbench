@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 @register_model
@@ -49,7 +49,9 @@ class MedSAMModel(InteractiveModel):
             sl = np.clip(sl, lo, hi)
             sl_rgb = np.repeat(sl[..., np.newaxis], 3, axis=2)
             sl_resized = cv2.resize(sl_rgb, (1024, 1024), interpolation=cv2.INTER_CUBIC)
-            sl_resized = (sl_resized - sl_resized.min()) / np.clip(sl_resized.max() - sl_resized.min(), 1e-8, None)
+            sl_resized = (sl_resized - sl_resized.min()) / np.clip(
+                sl_resized.max() - sl_resized.min(), 1e-8, None
+            )
             sl_t = torch.from_numpy(sl_resized.transpose(2, 0, 1)[None]).float().to(self.device)
 
             # ---- encode ----
@@ -81,7 +83,7 @@ class MedSAMModel(InteractiveModel):
         # Quick local debug viewer: uncomment when needed.
         # self._debug_napari(prompt=prompt, seg=seg, probs=slice_probs)
         return seg, None
-    
+
     def _debug_napari(
         self,
         prompt: Prompt,
@@ -103,7 +105,10 @@ class MedSAMModel(InteractiveModel):
 
         if prompt.has_boxes_2d:
             polys = [
-                np.array([[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]], dtype=float)
+                np.array(
+                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
+                    dtype=float,
+                )
                 for s, box in sorted(prompt.boxes_2d.items())
                 for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
             ]

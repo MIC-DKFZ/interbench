@@ -12,7 +12,7 @@ from skimage.morphology import binary_dilation
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 from nnInteractive.inference.inference_session import nnInteractiveInferenceSession
 
@@ -76,14 +76,12 @@ class nnInteractiveModel(InteractiveModel):
 
         if prompt.has_points:
             n_points = len(prompt.points)
-            new_points = prompt.points[self._n_points_added:]
-            new_labels = prompt.point_labels[self._n_points_added:]
+            new_points = prompt.points[self._n_points_added :]
+            new_labels = prompt.point_labels[self._n_points_added :]
 
             # Regular point interactions — only add new ones
             for pt, lbl in zip(new_points, new_labels):
-                self.model.add_point_interaction(
-                    pt.astype(int), include_interaction=(lbl == 1)
-                )
+                self.model.add_point_interaction(pt.astype(int), include_interaction=(lbl == 1))
             self._n_points_added = n_points
 
         seg = np.copy(self.model.target_buffer).astype(np.uint8)
@@ -122,7 +120,7 @@ class nnInteractiveModel(InteractiveModel):
             lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
             hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
             box_mask = np.zeros(self._orig_shape, dtype=np.uint8)
-            box_mask[lo[0]:hi[0] + 1, lo[1]:hi[1] + 1, lo[2]:hi[2] + 1] = 1
+            box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
             viewer.add_labels(box_mask, name="box_3d")
             box_center_slice = int((lo[0] + hi[0]) // 2)
 
@@ -137,13 +135,21 @@ class nnInteractiveModel(InteractiveModel):
             ]
             if polys:
                 viewer.add_shapes(
-                    polys, shape_type="polygon", name="boxes_2d",
-                    edge_color="yellow", face_color="transparent", edge_width=2,
+                    polys,
+                    shape_type="polygon",
+                    name="boxes_2d",
+                    edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
                 )
                 if box_center_slice is None:
                     box_center_slice = int(next(iter(prompt.boxes_2d)))
 
-        if prompt.has_mask and isinstance(prompt.mask, np.ndarray) and prompt.mask.shape == self._orig_shape:
+        if (
+            prompt.has_mask
+            and isinstance(prompt.mask, np.ndarray)
+            and prompt.mask.shape == self._orig_shape
+        ):
             viewer.add_image(
                 prompt.mask.astype(np.float32),
                 name="prompt_mask",

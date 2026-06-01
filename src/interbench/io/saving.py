@@ -8,7 +8,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 def save_prediction(pred: np.ndarray, affine: np.ndarray, path: Path) -> None:
@@ -42,5 +42,11 @@ def save_case_meta(
 
 
 def load_json(path: Path) -> dict:
-    with open(path) as f:
-        return json.load(f)
+    try:
+        with open(path) as f:
+            return json.load(f)
+
+    except Exception as e:
+        print(f"Failed to load JSON: {path}")
+        print(f"Error: {e}")
+        raise

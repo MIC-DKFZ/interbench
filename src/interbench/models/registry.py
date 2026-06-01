@@ -29,6 +29,7 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
     "vista3d": "model.pt",
     "nninteractive": "nnInteractive_v1.0",
+    "nninteractive_dev": "nnInteractive_dev",
     "nninteractivev2": "nnInteractive_v2.0",
     "medsam2": "MedSAM2_latest.pt",
     "sam2video": "",  # downloaded from HuggingFace at runtime
@@ -52,6 +53,7 @@ def _register_all() -> None:
         scribbleprompt,
         vista3d,
         nninteractive,
+        nninteractive_dev,
         nninteractivev2,
     )
 
@@ -62,7 +64,9 @@ def register_model(cls: Type[InteractiveModel]) -> Type[InteractiveModel]:
     return cls
 
 
-def get_model(name: str, device: str = "cuda", checkpoint: str | Path | None = None) -> InteractiveModel:
+def get_model(
+    name: str, device: str = "cuda", checkpoint: str | Path | None = None
+) -> InteractiveModel:
     """Instantiate a model by name.
 
     Parameters

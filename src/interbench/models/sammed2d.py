@@ -12,7 +12,7 @@ import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
 
 
 @register_model
@@ -88,7 +88,9 @@ class SAMMed2DModel(InteractiveModel):
                     # Model expects (x, y) = (k, j)
                     xy = jk_scaled[:, ::-1].copy()
                     coords_t = torch.as_tensor(xy, dtype=torch.float, device=self.device)[None]
-                    labels_t = torch.as_tensor(prompt.point_labels[mask], dtype=torch.int, device=self.device)[None]
+                    labels_t = torch.as_tensor(
+                        prompt.point_labels[mask], dtype=torch.int, device=self.device
+                    )[None]
                     pt_arg = (coords_t, labels_t)
 
             if prompt.has_boxes_2d and s in prompt.boxes_2d:
@@ -96,8 +98,14 @@ class SAMMed2DModel(InteractiveModel):
                 corners = np.array([[b[0], b[1]], [b[2], b[3]]], dtype=float)
                 corners_scaled = self._scale_coords(corners, orig_hw)
                 # (x1, y1, x2, y2) = (kmin_s, jmin_s, kmax_s, jmax_s)
-                box_arr = np.array([corners_scaled[0, 1], corners_scaled[0, 0],
-                                    corners_scaled[1, 1], corners_scaled[1, 0]])
+                box_arr = np.array(
+                    [
+                        corners_scaled[0, 1],
+                        corners_scaled[0, 0],
+                        corners_scaled[1, 1],
+                        corners_scaled[1, 0],
+                    ]
+                )
                 box_t = torch.as_tensor(box_arr, dtype=torch.float, device=self.device)[None, None]
                 box_arg = box_t
 
@@ -109,7 +117,9 @@ class SAMMed2DModel(InteractiveModel):
                 mask_input = torch.from_numpy(mask_dict[s]).to(self.device).float()
                 if mask_input.ndim == 2:
                     mask_input = mask_input[None, None]
-            sparse, dense = self.model.prompt_encoder(points=pt_arg, boxes=box_arg, masks=mask_input)
+            sparse, dense = self.model.prompt_encoder(
+                points=pt_arg, boxes=box_arg, masks=mask_input
+            )
             low_res, iou_pred = self.model.mask_decoder(
                 image_embeddings=emb,
                 image_pe=self.model.prompt_encoder.get_dense_pe(),
@@ -118,7 +128,7 @@ class SAMMed2DModel(InteractiveModel):
                 multimask_output=True,
             )
             best_idx = iou_pred[0].argmax()
-            best_mask = low_res[:, best_idx:best_idx + 1]
+            best_mask = low_res[:, best_idx : best_idx + 1]
             slice_low_res[s] = best_mask.detach()
 
             # Upsample in two steps to match original code
@@ -143,11 +153,7 @@ class SAMMed2DModel(InteractiveModel):
 
         D, H, W = self._shape
         viewer = napari.Viewer(title="interbench.sam debug")
-        viewer.add_image(
-            self._img.astype(np.float32),
-            name="image",
-            colormap="gray"
-        )
+        viewer.add_image(self._img.astype(np.float32), name="image", colormap="gray")
         viewer.add_labels(seg.astype(np.uint8), name="seg")
 
         if prompt.has_points and prompt.point_labels is not None:
@@ -156,21 +162,9 @@ class SAMMed2DModel(InteractiveModel):
             fg = pts[labels == 1]
             bg = pts[labels == 0]
             if len(fg) > 0:
-                viewer.add_points(
-                    fg,
-                    name="points_fg",
-                    ndim=3,
-                    size=8,
-                    face_color="lime"
-                )
+                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
             if len(bg) > 0:
-                viewer.add_points(
-                    bg,
-                    name="points_bg",
-                    ndim=3,
-                    size=8,
-                    face_color="red"
-                )
+                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
         if prompt.has_boxes_2d:
             polys = []
@@ -201,12 +195,17 @@ class SAMMed2DModel(InteractiveModel):
             prob = np.zeros((D, H, W), dtype=np.float32)
             for s, low_res_prob in logits.items():
                 lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
-                prob[s] = F.interpolate(
-                    lr_t,
-                    size=(H, W),
-                    mode="bilinear",
-                    align_corners=False,
-                ).squeeze().cpu().numpy()
+                prob[s] = (
+                    F.interpolate(
+                        lr_t,
+                        size=(H, W),
+                        mode="bilinear",
+                        align_corners=False,
+                    )
+                    .squeeze()
+                    .cpu()
+                    .numpy()
+                )
             viewer.add_image(
                 prob,
                 name="pred_prob",
