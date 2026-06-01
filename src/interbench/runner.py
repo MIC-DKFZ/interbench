@@ -14,6 +14,7 @@ import argparse
 import sys
 import time
 from pathlib import Path
+import hashlib
 
 import numpy as np
 import torch
@@ -30,14 +31,31 @@ from interbench.io.datasets import (
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import save_case_meta, save_prediction_nifti, save_prompt
 from interbench.models.registry import get_model
-from interbench.prompts.strategies import get_strategy, InteractivePointStrategy
-from interbench.prompts.points import merge_prompts
+from interbench.strategies import get_strategy, InteractivePointStrategy
+from interbench.prompts.prompt_types import merge_prompts
 from interbench.evaluation.metrics import dice_score
 
-
+MAX_RS_SEED = 2**32 - 1
 # ---------------------------------------------------------------------- #
 # Helpers
 # ---------------------------------------------------------------------- #
+
+
+def _derive_case_seed(
+    base_seed: int | None,
+    dataset_id: int,
+    strategy_name: str,
+    case: str,
+    label_id: int | list[int],
+) -> int | None:
+    if base_seed is None:
+        return None
+    label_key = ",".join(map(str, label_id)) if isinstance(label_id, list) else str(label_id)
+    key = f"{base_seed}|{dataset_id}|{strategy_name}|{case}|{label_key}"
+    digest = hashlib.blake2b(key.encode("utf-8"), digest_size=8).digest()
+    salt = int.from_bytes(digest, byteorder="little", signed=False)
+    return (int(base_seed) + salt) % MAX_RS_SEED
+
 
 def _result_dir(
     results_root: Path,
@@ -70,14 +88,23 @@ def _sync_time(device: str) -> float:
 def _pred_exists(out_dir: Path, case: str, label_id: int | list[int], strategy) -> bool:
     """Return True if the prediction for this case/label/strategy already exists."""
     prefix = f"{case}_{_label_prefix(label_id)}"
-    if strategy.is_interactive:
-        return (out_dir / f"iter_{strategy.n_steps}" / f"{prefix}_pred.nii.gz").exists()
-    return (out_dir / f"{prefix}_pred.nii.gz").exists()
+    # if strategy.is_interactive:
+    stem = out_dir / f"iter_{strategy.n_steps}" if strategy.is_interactive else out_dir
+    pred_file = stem / f"{prefix}_pred.nii.gz"
+    # else:
+    #     stem = out_dir
+    #     # return (out_dir / f"iter_{strategy.n_steps}" / f"{prefix}_pred.nii.gz").exists()
+    return (
+        (stem / f"{prefix}_pred.nii.gz").exists()
+        and (stem / f"{prefix}_prompt.json").exists()
+        and (stem / f"{prefix}_meta.json").exists()
+    )
 
 
 # ---------------------------------------------------------------------- #
 # Static single-case inference (no metrics)
 # ---------------------------------------------------------------------- #
+
 
 def run_case(
     model,
@@ -126,8 +153,11 @@ def run_case(
     save_prompt(prompt, out_dir / f"{prefix}_prompt.json")
     save_case_meta(
         {
-            "case": case, "label_id": label_id, "label_name": label_name,
+            "case": case,
+            "label_id": label_id,
+            "label_name": label_name,
             "gt_path": str(gt_path),
+            "seed": seed,
             "set_image_time_s": round(t1 - t0, 6),
             "predict_time_s": round(t2 - t1, 6),
         },
@@ -140,15 +170,33 @@ def run_case(
 # Interactive single-case inference
 # ---------------------------------------------------------------------- #
 
+
 def _save_iter(
-    pred, inv_transform, accumulated_prompt, case, label_id, label_name, gt_path,
-    iter_dir, prefix, *, set_image_time_s=None, predict_time_s=None,
+    pred,
+    inv_transform,
+    accumulated_prompt,
+    case,
+    label_id,
+    label_name,
+    gt_path,
+    iter_dir,
+    prefix,
+    seed,
+    *,
+    set_image_time_s=None,
+    predict_time_s=None,
 ):
     """Save one iteration's prediction, prompt, and metadata."""
     iter_dir.mkdir(parents=True, exist_ok=True)
     save_prediction_nifti(inv_transform(pred.astype(np.uint8)), iter_dir / f"{prefix}_pred.nii.gz")
     save_prompt(accumulated_prompt, iter_dir / f"{prefix}_prompt.json")
-    meta = {"case": case, "label_id": label_id, "label_name": label_name, "gt_path": str(gt_path)}
+    meta = {
+        "case": case,
+        "label_id": label_id,
+        "label_name": label_name,
+        "gt_path": str(gt_path),
+        "seed": seed,
+    }
     if set_image_time_s is not None:
         meta["set_image_time_s"] = set_image_time_s
     if predict_time_s is not None:
@@ -188,7 +236,9 @@ def run_case_interactive(
     # Step 0: initial prompt
     initial_prompt = strategy.generate(gt_binary, seed=seed)
     if not model.supports(initial_prompt):
-        logger.warning(f"  Model {model.name} does not support prompt types {initial_prompt.prompt_types}")
+        logger.warning(
+            f"  Model {model.name} does not support prompt types {initial_prompt.prompt_types}"
+        )
         return
 
     t0 = _sync_time(model.device)
@@ -203,35 +253,64 @@ def run_case_interactive(
 
     accumulated_prompt = initial_prompt
     _save_iter(
-        prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
-        gt_path, out_dir / "iter_0", prefix,
-        set_image_time_s=set_image_t, predict_time_s=predict_t,
+        prev_pred,
+        inv_transform,
+        accumulated_prompt,
+        case,
+        label_id,
+        label_name,
+        gt_path,
+        out_dir / "iter_0",
+        prefix,
+        seed=seed,
+        set_image_time_s=set_image_t,
+        predict_time_s=predict_t,
     )
 
     dsc = dice_score(prev_pred, gt_binary)
-    logger.info(f"  {prefix} iter_0 dice={dsc:.4f}  set_image={set_image_t:.2f}s  predict={predict_t:.2f}s")
+    logger.info(
+        f"  {prefix} iter_0 dice={dsc:.4f}  set_image={set_image_t:.2f}s  predict={predict_t:.2f}s"
+    )
 
-    # Steps 1..n_steps: corrective clicks
+    # Steps 1..n_steps: corrective prompts
     for step in range(1, n_steps + 1):
         if dsc >= 1.0:
             # Perfect — pad remaining iterations
             for s in range(step, n_steps + 1):
                 _save_iter(
-                    prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
-                    gt_path, out_dir / f"iter_{s}", prefix,
-                    set_image_time_s=set_image_t, predict_time_s=0.0,
+                    prev_pred,
+                    inv_transform,
+                    accumulated_prompt,
+                    case,
+                    label_id,
+                    label_name,
+                    gt_path,
+                    out_dir / f"iter_{s}",
+                    prefix,
+                    seed=seed,
+                    set_image_time_s=set_image_t,
+                    predict_time_s=0.0,
                 )
             break
 
-        step_seed = seed * 1000 + step if seed is not None else None
+        step_seed = (seed + 1000 + step) % MAX_RS_SEED if seed is not None else None
         correction = strategy.generate_correction(prev_pred, gt_binary, seed=step_seed)
-        if not correction.has_points:
-            # No corrective points available (e.g. positive-only with no FN left)
+        if not correction.prompt_types:
+            # No corrective prompts available (e.g. no FN left for foreground-only boxes)
             for s in range(step, n_steps + 1):
                 _save_iter(
-                    prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
-                    gt_path, out_dir / f"iter_{s}", prefix,
-                    set_image_time_s=set_image_t, predict_time_s=0.0,
+                    prev_pred,
+                    inv_transform,
+                    accumulated_prompt,
+                    case,
+                    label_id,
+                    label_name,
+                    gt_path,
+                    out_dir / f"iter_{s}",
+                    prefix,
+                    seed=seed,
+                    set_image_time_s=set_image_t,
+                    predict_time_s=0.0,
                 )
             break
         accumulated_prompt = merge_prompts(accumulated_prompt, correction)
@@ -243,9 +322,18 @@ def run_case_interactive(
         predict_t = round(t_pred_end - t_pred_start, 6)
 
         _save_iter(
-            prev_pred, inv_transform, accumulated_prompt, case, label_id, label_name,
-            gt_path, out_dir / f"iter_{step}", prefix,
-            set_image_time_s=set_image_t, predict_time_s=predict_t,
+            prev_pred,
+            inv_transform,
+            accumulated_prompt,
+            case,
+            label_id,
+            label_name,
+            gt_path,
+            out_dir / f"iter_{step}",
+            prefix,
+            seed=seed,
+            set_image_time_s=set_image_t,
+            predict_time_s=predict_t,
         )
 
         dsc = dice_score(prev_pred, gt_binary)
@@ -256,8 +344,9 @@ def run_case_interactive(
 # Main benchmark loop
 # ---------------------------------------------------------------------- #
 
-def run_benchmark(cfg: BenchmarkConfig) -> None:
-    results_root = get_results_root()
+
+def run_benchmark(cfg: BenchmarkConfig, results_root: Path | None = None) -> None:
+    results_root = results_root if results_root is not None else get_results_root()
 
     for model_name in cfg.models:
         logger.info(f"=== Model: {model_name} ===")
@@ -267,7 +356,9 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
             ds_path = get_dataset_path(ds_cfg.identifier)
             label_dict = get_label_dict(ds_path, ds_cfg.excluded_labels)
             pairs = get_image_gt_pairs(ds_path)
-            logger.info(f"  Dataset {ds_cfg.identifier}: {len(pairs)} images, {len(label_dict)} labels")
+            logger.info(
+                f"  Dataset {ds_cfg.identifier}: {len(pairs)} images, {len(label_dict)} labels"
+            )
 
             if cfg.debug:
                 pairs = pairs[:1]
@@ -282,11 +373,15 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                     continue
 
                 if not strategy.required_prompt_types & model.supported_prompt_types:
-                    logger.info(f"  Skip strategy '{strategy_name}' (incompatible with {model_name})")
+                    logger.info(
+                        f"  Skip strategy '{strategy_name}' (incompatible with {model_name})"
+                    )
                     continue
 
                 for seed in cfg.seeds:
-                    out_dir = _result_dir(results_root, model_name, ds_cfg.identifier, strategy_name, seed)
+                    out_dir = _result_dir(
+                        results_root, model_name, ds_cfg.identifier, strategy_name, seed
+                    )
 
                     for img_path, gt_path in pairs:
                         case = _case_stem(img_path)
@@ -310,6 +405,9 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                             continue
 
                         for label_name, label_id in pending:
+                            case_seed = _derive_case_seed(
+                                seed, ds_cfg.identifier, strategy_name, case, label_id
+                            )
                             if strategy.is_interactive:
                                 run_case_interactive(
                                     model=model,
@@ -323,7 +421,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                                     label_id=label_id,
                                     label_name=label_name,
                                     strategy=strategy,
-                                    seed=seed,
+                                    seed=case_seed,
                                     out_dir=out_dir,
                                     overwrite=cfg.overwrite,
                                 )
@@ -340,7 +438,7 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
                                     label_id=label_id,
                                     label_name=label_name,
                                     strategy=strategy,
-                                    seed=seed,
+                                    seed=case_seed,
                                     out_dir=out_dir,
                                     overwrite=cfg.overwrite,
                                 )
@@ -350,20 +448,24 @@ def run_benchmark(cfg: BenchmarkConfig) -> None:
 # CLI
 # ---------------------------------------------------------------------- #
 
+
 def _cmd_run(args) -> None:
     cfg = load_config(args.config)
-    run_benchmark(cfg)
+    results_root = Path(args.results_dir) if args.results_dir else None
+    run_benchmark(cfg, results_root=results_root)
 
 
 def _cmd_evaluate(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
+
     cfg = load_config(args.config)
     results_root = get_results_root()
     evaluate_all(results_root, n_workers=args.workers, cfg=cfg)
 
 
 def _cmd_pool(args) -> None:
-    from interbench.evaluation.pool_results import pool_and_save
+    from interbench.evaluation.pool_plot_results import pool_and_save
+
     cfg = load_config(args.config) if args.config else None
     results_root = Path(args.results_dir) if args.results_dir else get_results_root()
     pool_and_save(results_root, cfg=cfg)
@@ -371,7 +473,7 @@ def _cmd_pool(args) -> None:
 
 def _cmd_all(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
-    from interbench.evaluation.pool_results import pool_and_save
+    from interbench.evaluation.pool_plot_results import pool_and_save
 
     cfg = load_config(args.config)
     results_root = get_results_root()
@@ -389,6 +491,7 @@ def main() -> None:
 
     p_run = sub.add_parser("run", help="Run inference (save predictions only)")
     p_run.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_run.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_run.set_defaults(func=_cmd_run)
 
     p_eval = sub.add_parser("evaluate", help="Compute metrics from saved predictions")

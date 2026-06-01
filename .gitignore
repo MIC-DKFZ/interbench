@@ -12,5 +12,13 @@ build
 *.nii.gz
 *.nii
 *.log
+*.sh
 src/interbench.egg-info/
 /models/
+
+# Local tooling folders
+.agents/
+.codex/
+
+# Archive folders anywhere in the repo
+**/archive/

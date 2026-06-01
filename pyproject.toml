@@ -11,6 +11,7 @@ dependencies = [
     "torch",
     "nibabel",
     "numpy",
+    "pandas",
     "scipy",
     "pyyaml",
     "loguru",
@@ -36,7 +37,7 @@ vista3d = ["monai"]
 nninteractive = [
     "nnunetv2",
     "batchgeneratorsv2 @ git+https://github.com/MIC-DKFZ/batchgeneratorsv2.git",
-    "nninteractive"
+    #"nninteractive"
 ]
 all = ["interbench[sam,sam2,medsam,medsam2,sam2video,sammed2d,sammed3d,segvol,scribbleprompt,vista3d,nninteractive]"]
 

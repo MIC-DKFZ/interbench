@@ -11,387 +11,155 @@ import edt
 import numpy as np
 from skimage.morphology import dilation, disk
 
-from interbench.prompts.types import Prompt
+from interbench.prompts.prompt_types import Prompt
+from interbench.prompts.boxes import _bbox_nd
 
 
-def random_fg_points_per_slice(
-    gt: np.ndarray, n_per_slice: int, seed: int | None = None
-) -> Prompt:
-    """Sample *n_per_slice* random foreground points on every slice with FG."""
-    rng = np.random.RandomState(seed)
-    coords_list: list[np.ndarray] = []
+def _centroid_nd(gt: np.ndarray) -> np.ndarray | None:
+    """Single FG point near the center of mass for 2D or 3D masks.
 
-    for s in range(gt.shape[0]):
-        fg = np.argwhere(gt[s] == 1)
-        if len(fg) == 0:
-            continue
-        n = min(n_per_slice, len(fg))
-        idx = rng.choice(len(fg), size=n_per_slice, replace=(len(fg) < n_per_slice))
-        pts = fg[idx]  # (n, 2) — (j, k)
-        slice_col = np.full((len(pts), 1), s, dtype=int)
-        coords_list.append(np.hstack([slice_col, pts]))
+    For 2D masks, coordinates are lifted to 3D prompt space as ``[0, j, k]``.
+    """
+    if gt.ndim not in (2, 3):
+        raise ValueError(f"Expected 2D or 3D mask, got shape {gt.shape}")
 
-    if not coords_list:
-        return Prompt()
-    coords = np.vstack(coords_list)  # (N, 3) — (i, j, k)
-    labels = np.ones(len(coords), dtype=np.int8)
-    return Prompt(points=coords, point_labels=labels)
-
-
-def center_of_largest_cc_per_slice(gt: np.ndarray) -> Prompt:
-    """One foreground point per slice at the centroid of the largest CC."""
-    coords_list: list[np.ndarray] = []
-
-    for s in range(gt.shape[0]):
-        sl = gt[s]
-        if sl.sum() == 0:
-            continue
-        labeled = cc3d.connected_components(sl.astype(np.uint8))
-        largest_label = np.argmax(np.bincount(labeled.flat)[1:]) + 1
-        fg = np.argwhere(labeled == largest_label)
-        centroid = fg.mean(axis=0).round().astype(int)
-        # Snap to nearest actual foreground voxel
-        dists = np.linalg.norm(fg - centroid, axis=1)
-        nearest = fg[dists.argmin()]
-        coords_list.append(np.array([s, nearest[0], nearest[1]]))
-
-    if not coords_list:
-        return Prompt()
-    coords = np.array(coords_list)
-    labels = np.ones(len(coords), dtype=np.int8)
-    return Prompt(points=coords, point_labels=labels)
-
-
-def random_fg_points_3d(
-    gt: np.ndarray, n_points: int, seed: int | None = None
-) -> Prompt:
-    """Sample *n_points* random foreground voxels from the 3D volume."""
-    rng = np.random.RandomState(seed)
     fg = np.argwhere(gt == 1)
     if len(fg) == 0:
-        return Prompt()
-    n = min(n_points, len(fg))
-    idx = rng.choice(len(fg), size=n, replace=False)
-    coords = fg[idx]  # (n, 3) — (i, j, k)
-    labels = np.ones(n, dtype=np.int8)
-    return Prompt(points=coords, point_labels=labels)
+        return None
 
-
-def centroid_3d(gt: np.ndarray) -> Prompt:
-    """Single point at the centre of mass, snapped to nearest FG voxel."""
-    fg = np.argwhere(gt == 1)
-    if len(fg) == 0:
-        return Prompt()
     centroid = fg.mean(axis=0).round().astype(int)
     dists = np.linalg.norm(fg - centroid, axis=1)
     nearest = fg[dists.argmin()]
-    return Prompt(
-        points=nearest[np.newaxis],
-        point_labels=np.array([1], dtype=np.int8),
-    )
+    if gt.ndim == 2:
+        nearest = np.array([nearest[0], nearest[1]], dtype=int)
+
+    return nearest
 
 
-def mixed_pos_neg_points_per_slice(
-    gt: np.ndarray, n_per_slice: int, seed: int | None = None
+# --- Centroid --- #
+def point_3d_centroid(
+    gt: np.ndarray,
 ) -> Prompt:
-    """~50/50 positive/negative points per slice; negatives near boundary."""
-    rng = np.random.RandomState(seed)
-    n_pos = n_per_slice // 2 + n_per_slice % 2
-    n_neg = n_per_slice // 2
-
-    all_coords: list[np.ndarray] = []
-    all_labels: list[int] = []
-
-    # Create a border region by dilating the GT in-plane
-    struct_inner = disk(2)[np.newaxis]
-    struct_outer = disk(3)[np.newaxis]
-    gt_dilated = dilation(gt, footprint=struct_inner)
-    gt_dilated2 = dilation(gt_dilated, footprint=struct_outer)
-    border = gt_dilated2.astype(np.uint8) - gt_dilated.astype(np.uint8)
-
-    for s in range(gt.shape[0]):
-        # Positive
-        fg = np.argwhere(gt[s] == 1)
-        if len(fg) == 0:
-            continue
-        n_actual_pos = min(n_pos, len(fg))
-        idx = rng.choice(len(fg), size=n_actual_pos, replace=False)
-        for pt in fg[idx]:
-            all_coords.append([s, pt[0], pt[1]])
-            all_labels.append(1)
-
-        # Negative — from border region
-        bg = np.argwhere(border[s] == 1)
-        if len(bg) == 0:
-            continue
-        n_actual_neg = min(n_neg, len(bg))
-        idx = rng.choice(len(bg), size=n_actual_neg, replace=False)
-        for pt in bg[idx]:
-            all_coords.append([s, pt[0], pt[1]])
-            all_labels.append(0)
-
-    if not all_coords:
+    """Single point near center of mass for the 3D mask with optional noise."""
+    if gt.ndim != 3:
+        raise ValueError(f"Expected 3D mask, got shape {gt.shape}")
+    point = _centroid_nd(gt)
+    if point is None:
         return Prompt()
-    return Prompt(
-        points=np.array(all_coords),
-        point_labels=np.array(all_labels, dtype=np.int8),
-    )
+    return Prompt(points=point[np.newaxis], point_labels=np.array([1], dtype=np.int8))
 
 
-# ---------------------------------------------------------------------------
-# Interactive refinement helpers
-# ---------------------------------------------------------------------------
-
-def sample_misclassified_point(
-    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+def points_2d_centroid_per_slice(
+    gt: np.ndarray,
 ) -> Prompt:
-    """Sample ONE random misclassified voxel as a corrective point prompt.
-
-    The point label is the ground-truth value at that voxel:
-    1 for false negatives (model missed it), 0 for false positives (model
-    hallucinated it).
-
-    Returns an empty ``Prompt`` if the prediction is already perfect.
-    """
-    rng = np.random.RandomState(seed)
-    misclassified = np.argwhere(pred != gt)  # (N, 3)
-    if len(misclassified) == 0:
-        return Prompt()
-    idx = rng.randint(len(misclassified))
-    coord = misclassified[idx]  # (3,) — (i, j, k)
-    label = int(gt[tuple(coord)])  # 1 = FN, 0 = FP
-    return Prompt(
-        points=coord[np.newaxis],
-        point_labels=np.array([label], dtype=np.int8),
-    )
-
-
-def sample_misclassified_point_per_slice(
-    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-) -> Prompt:
-    """Sample ONE random misclassified voxel per active slice as corrective points.
-
-    Active slices are those where either ``gt`` or ``pred`` contains foreground.
-    The point label is the ground-truth value at the sampled voxel:
-    1 for false negatives, 0 for false positives.
-
-    Returns an empty ``Prompt`` if all active slices are already predicted
-    correctly.
-    """
-    rng = np.random.RandomState(seed)
-    coords_list: list[np.ndarray] = []
-    labels_list: list[int] = []
-
-    for s in range(gt.shape[0]):
-        if gt[s].sum() == 0 and pred[s].sum() == 0:
-            continue
-        misclassified = np.argwhere(pred[s] != gt[s])
-        if len(misclassified) == 0:
-            continue
-        jk = misclassified[rng.randint(len(misclassified))]
-        coords_list.append(np.array([s, jk[0], jk[1]]))
-        labels_list.append(int(gt[s, jk[0], jk[1]]))
-
-    if not coords_list:
-        return Prompt()
-    return Prompt(
-        points=np.array(coords_list),
-        point_labels=np.array(labels_list, dtype=np.int8),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Positive-only interactive refinement helpers
-# ---------------------------------------------------------------------------
-
-def sample_false_negative_point(
-    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-) -> Prompt:
-    """Sample ONE random false-negative voxel (GT=1, pred=0) as a positive corrective point.
-
-    Returns an empty ``Prompt`` when no false negatives remain.
-    """
-    rng = np.random.RandomState(seed)
-    fn = np.argwhere((gt == 1) & (pred == 0))
-    if len(fn) == 0:
-        return Prompt()
-    coord = fn[rng.randint(len(fn))]
-    return Prompt(
-        points=coord[np.newaxis],
-        point_labels=np.array([1], dtype=np.int8),
-    )
-
-
-def sample_false_negative_point_per_slice(
-    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-) -> Prompt:
-    """Sample ONE random false-negative voxel per active slice as positive corrective points.
-
-    Returns an empty ``Prompt`` when no false negatives remain on any active slice.
-    """
-    rng = np.random.RandomState(seed)
-    coords_list: list[np.ndarray] = []
-
-    for s in range(gt.shape[0]):
-        if gt[s].sum() == 0:
-            continue
-        fn = np.argwhere((gt[s] == 1) & (pred[s] == 0))
-        if len(fn) == 0:
-            continue
-        jk = fn[rng.randint(len(fn))]
-        coords_list.append(np.array([s, jk[0], jk[1]]))
-
-    if not coords_list:
-        return Prompt()
-    return Prompt(
-        points=np.array(coords_list),
-        point_labels=np.ones(len(coords_list), dtype=np.int8),
-    )
-
-
-# ---------------------------------------------------------------------------
-# EDT-based center point prompts
-# ---------------------------------------------------------------------------
-
-def edt_center_point_3d(
-    gt: np.ndarray, seed: int | None = None, noise_sigma: float = 0.0
-) -> Prompt:
-    """Single point at the EDT-maximum of the foreground (furthest from boundary).
-
-    With ``noise_sigma > 0`` the point is sampled from FG voxels weighted by
-    ``exp(-noise_sigma * (max_edt - edt_value))`` — higher sigma spreads the
-    distribution away from the exact center.
-    """
-    fg = np.argwhere(gt == 1)
-    if len(fg) == 0:
-        return Prompt()
-
-    dt = edt.edt(gt.astype(np.uint32))
-
-    if noise_sigma <= 0:
-        idx = np.argmax(dt[gt == 1])
-        coord = fg[idx]
-    else:
-        rng = np.random.RandomState(seed)
-        edt_vals = dt[gt == 1]
-        weights = np.exp(-noise_sigma * (edt_vals.max() - edt_vals))
-        weights /= weights.sum()
-        idx = rng.choice(len(fg), p=weights)
-        coord = fg[idx]
-
-    return Prompt(
-        points=coord[np.newaxis],
-        point_labels=np.array([1], dtype=np.int8),
-    )
-
-
-def edt_center_point_per_slice(
-    gt: np.ndarray, seed: int | None = None, noise_sigma: float = 0.0
-) -> Prompt:
-    """One EDT-center point per foreground slice."""
-    rng = np.random.RandomState(seed)
+    """One foreground point per slice from largest CC centroid with optional noise."""
+    if gt.ndim != 3:
+        raise ValueError(f"Expected 3D mask, got shape {gt.shape}")
     coords_list: list[np.ndarray] = []
 
     for s in range(gt.shape[0]):
         sl = gt[s]
-        if sl.sum() == 0:
+        if not np.any(sl):
             continue
-        dt = edt.edt(sl.astype(np.uint32))
-        fg = np.argwhere(sl == 1)
-
-        if noise_sigma <= 0:
-            idx = np.argmax(dt[sl == 1])
-        else:
-            edt_vals = dt[sl == 1]
-            weights = np.exp(-noise_sigma * (edt_vals.max() - edt_vals))
-            weights /= weights.sum()
-            idx = rng.choice(len(fg), p=weights)
-
-        coords_list.append(np.array([s, fg[idx][0], fg[idx][1]]))
-
+        labeled = cc3d.connected_components(sl.astype(np.uint8))
+        largest_label = np.argmax(np.bincount(labeled.flat)[1:]) + 1
+        mask_largest = labeled == largest_label
+        centroid_2d = _centroid_nd(mask_largest)
+        coords_list.append(np.array([s, centroid_2d[0], centroid_2d[1]], dtype=int))
     if not coords_list:
         return Prompt()
     coords = np.array(coords_list)
-    return Prompt(points=coords, point_labels=np.ones(len(coords), dtype=np.int8))
+    labels = np.ones(len(coords), dtype=np.int8)
+    return Prompt(points=coords, point_labels=labels)
 
 
-# ---------------------------------------------------------------------------
-# CC-based correction prompts (target largest error region)
-# ---------------------------------------------------------------------------
+# --- EDT Center --- #
+def _edt_center_from_mask(
+    mask: np.ndarray,
+    perturb_range: tuple[float, float] | None = None,
+    rng=None,
+) -> np.ndarray | None:
+    """Return EDT-center coordinate for a 2D/3D binary mask (in full mask coords)."""
+    if mask.ndim not in (2, 3):
+        raise ValueError(f"Expected 2D or 3D mask, got shape {mask.shape}")
 
-def sample_largest_error_cc_point(
-    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    bb_min, bb_max = _bbox_nd(mask)
+    if bb_min is None:
+        return None
+    slices = tuple(slice(int(lo), int(hi) + 1) for lo, hi in zip(bb_min, bb_max))
+    crop = mask[slices]
+
+    dt = edt.edt(crop.astype(np.uint32))
+
+    if perturb_range is None:
+        edt_center = np.array(np.unravel_index(np.argmax(dt), dt.shape), dtype=int)
+        # max_mask = np.isclose(dt, dt.max())
+        # max_coords = np.argwhere(max_mask)
+        # edt_center = max_coords[rng.randint(len(max_coords))].astype(int)
+    else:
+        dmax = float(dt.max())
+        relative_dt = dt / dmax
+
+        rel_range = 1.0 - np.array(perturb_range)
+        rel_range.sort()
+
+        candidate_mask = crop & (relative_dt >= rel_range[0]) & (relative_dt <= rel_range[1])
+        candidates = np.argwhere(candidate_mask)
+
+        if len(candidates) > 0:
+            edt_center = candidates[rng.randint(len(candidates))]
+        else:
+            # fallback: choose foreground point closest to target difficulty
+            target_perturb = float(np.mean(perturb_range))
+            target_relative_dt = 1.0 - target_perturb
+
+            fg_candidates = np.argwhere(crop)
+            if len(fg_candidates) == 0:
+                return None
+
+            fg_relative_dt = relative_dt[tuple(fg_candidates.T)]
+            best_idx = np.argmin(np.abs(fg_relative_dt - target_relative_dt))
+            edt_center = fg_candidates[best_idx]
+
+    edt_center = bb_min + edt_center
+
+    return edt_center
+
+
+def point_3d_edt_center(
+    gt: np.ndarray,
+    seed: int | None = None,
+    perturb_range: tuple[float, float] | None = None,
 ) -> Prompt:
-    """Sample a point from the *largest* connected component of the error mask.
-
-    A smarter corrective strategy than random sampling: always targets the
-    worst-predicted region first.
-    """
+    """Single foreground point at EDT center for a 3D mask with optional perturbation."""
     rng = np.random.RandomState(seed)
-    error = (pred != gt).astype(np.uint8)
-    if error.sum() == 0:
+    edt_center = _edt_center_from_mask(gt, perturb_range, rng)
+    if edt_center is None:
         return Prompt()
-
-    labeled = cc3d.connected_components(error)
-    # Label 0 = background → skip in bincount
-    counts = np.bincount(labeled.flat)
-    counts[0] = 0
-    largest = np.argmax(counts)
-    fg = np.argwhere(labeled == largest)
-    coord = fg[rng.randint(len(fg))]
-    label = int(gt[tuple(coord)])
     return Prompt(
-        points=coord[np.newaxis],
-        point_labels=np.array([label], dtype=np.int8),
+        points=edt_center[np.newaxis],
+        point_labels=np.array([1], dtype=np.int8),
     )
 
 
-def sample_largest_error_cc_point_per_slice(
-    pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+def points_2d_edt_center_per_slice(
+    gt: np.ndarray,
+    perturb_range: tuple[float, float] | None = None,
+    seed: int | None = None,
 ) -> Prompt:
-    """Per-slice variant: one point from the largest error CC per active slice."""
+    """One foreground EDT-center point per slice with optional perturbation."""
     rng = np.random.RandomState(seed)
-    coords_list: list[np.ndarray] = []
-    labels_list: list[int] = []
-
-    for s in range(gt.shape[0]):
-        if gt[s].sum() == 0 and pred[s].sum() == 0:
+    coords_list = []
+    for i in range(gt.shape[0]):
+        sl = gt[i]
+        if not np.any(sl):
             continue
-        error = (pred[s] != gt[s]).astype(np.uint8)
-        if error.sum() == 0:
+        edt_center = _edt_center_from_mask(sl, perturb_range, rng)
+        if edt_center is None:
             continue
-        labeled = cc3d.connected_components(error)
-        counts = np.bincount(labeled.flat)
-        counts[0] = 0
-        largest = np.argmax(counts)
-        fg = np.argwhere(labeled == largest)
-        jk = fg[rng.randint(len(fg))]
-        coords_list.append(np.array([s, jk[0], jk[1]]))
-        labels_list.append(int(gt[s, jk[0], jk[1]]))
-
+        coords_list.append(np.array([i, edt_center[0], edt_center[1]], dtype=int))
     if not coords_list:
         return Prompt()
-    return Prompt(
-        points=np.array(coords_list),
-        point_labels=np.array(labels_list, dtype=np.int8),
-    )
-
-
-def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
-    """Concatenate the point prompts of *a* and *b* into a single ``Prompt``.
-
-    Non-point fields are taken from *b* (the newer prompt).
-    """
-    if not a.has_points and not b.has_points:
-        return Prompt()
-    if not a.has_points:
-        return b
-    if not b.has_points:
-        return a
-    return Prompt(
-        points=np.concatenate([a.points, b.points], axis=0),
-        point_labels=np.concatenate([a.point_labels, b.point_labels], axis=0),
-        boxes_3d=b.boxes_3d,
-        boxes_2d=b.boxes_2d,
-        mask=b.mask,
-    )
+    coords = np.array(coords_list, dtype=int)
+    labels = np.ones(len(coords), dtype=np.int8)
+    return Prompt(points=coords, point_labels=labels)
