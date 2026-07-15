@@ -73,7 +73,7 @@ def _build_sam2(models_root: Path | None, device: str):
 class SAM2Model(InteractiveModel):
     name = "sam2"
     dim = 2
-    supported_prompt_types = {"points", "boxes_2d"}
+    supported_prompt_types = {"points", "boxes"}
 
     def _load_model(self) -> None:
         self.model = _build_sam2(
@@ -142,11 +142,38 @@ class SAM2Model(InteractiveModel):
                     point_coords = xy
                     point_labels = prompt.point_labels[mask]
 
-            if prompt.has_boxes_2d and s in prompt.boxes_2d:
-                b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
-                boxes = np.array(
-                    [[b[1], b[0], b[3], b[2]]], dtype=float
-                )  # (kmin, jmin, kmax, jmax)
+            if prompt.has_boxes:
+                positive_boxes = []
+                negative_points = []
+                box_labels = (
+                    np.asarray(prompt.box_labels, dtype=int)
+                    if prompt.box_labels is not None
+                    else np.ones(len(prompt.boxes), dtype=int)
+                )
+                for box, label in zip(np.asarray(prompt.boxes), box_labels):
+                    if box[0, 0] != box[0, 1]:
+                        continue
+                    if int(box[0, 0]) != s:
+                        continue
+
+                    jmin, jmax = box[1].astype(float)
+                    kmin, kmax = box[2].astype(float)
+                    if int(label) == 0:
+                        negative_points.append([(kmin + kmax) / 2.0, (jmin + jmax) / 2.0])
+                    else:
+                        positive_boxes.append([kmin, jmin, kmax, jmax])
+
+                if positive_boxes:
+                    boxes = np.asarray(positive_boxes, dtype=float)
+                if negative_points:
+                    neg_coords = np.asarray(negative_points, dtype=float)
+                    neg_labels = np.zeros(len(negative_points), dtype=int)
+                    if point_coords is None:
+                        point_coords = neg_coords
+                        point_labels = neg_labels
+                    else:
+                        point_coords = np.concatenate([point_coords, neg_coords], axis=0)
+                        point_labels = np.concatenate([point_labels, neg_labels], axis=0)
 
             if point_coords is None and boxes is None:
                 continue
@@ -165,9 +192,10 @@ class SAM2Model(InteractiveModel):
             if boxes is not None:
                 bx = torch.as_tensor(boxes, dtype=torch.float, device=self.device)
                 bx = self._transforms.transform_boxes(bx, orig_hw)
-                box_coords = bx.reshape(-1, 2, 2)
+                box_coords = bx.reshape(1, -1, 2)
+                n_boxes = box_coords.size(1) // 2
                 box_labels = torch.tensor([[2, 3]], dtype=torch.int, device=self.device).repeat(
-                    box_coords.size(0), 1
+                    1, n_boxes
                 )
                 if concat_points is not None:
                     concat_points = (
@@ -235,21 +263,43 @@ class SAM2Model(InteractiveModel):
             if len(bg) > 0:
                 viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
-        if prompt.has_boxes_2d:
-            polys = [
-                np.array(
+        if prompt.has_boxes:
+            pos_polys = []
+            neg_polys = []
+            box_labels = (
+                np.asarray(prompt.box_labels, dtype=int)
+                if prompt.box_labels is not None
+                else np.ones(len(prompt.boxes), dtype=int)
+            )
+            for box, label in zip(np.asarray(prompt.boxes, dtype=float), box_labels):
+                if box[0, 0] != box[0, 1]:
+                    continue
+                s = int(box[0, 0])
+                jmin, jmax = box[1]
+                kmin, kmax = box[2]
+                poly = np.array(
                     [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
                     dtype=float,
                 )
-                for s, box in sorted(prompt.boxes_2d.items())
-                for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
-            ]
-            if polys:
+                if int(label) == 0:
+                    neg_polys.append(poly)
+                else:
+                    pos_polys.append(poly)
+            if pos_polys:
                 viewer.add_shapes(
-                    polys,
+                    pos_polys,
                     shape_type="polygon",
-                    name="boxes_2d",
+                    name="boxes_positive",
                     edge_color="yellow",
+                    face_color="transparent",
+                    edge_width=2,
+                )
+            if neg_polys:
+                viewer.add_shapes(
+                    neg_polys,
+                    shape_type="polygon",
+                    name="boxes_negative",
+                    edge_color="red",
                     face_color="transparent",
                     edge_width=2,
                 )

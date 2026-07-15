@@ -89,7 +89,7 @@ def _logits2roi(spatial_size: tuple, logits: torch.Tensor):
 class SegVolModel(InteractiveModel):
     name = "segvol"
     dim = 3
-    supported_prompt_types = {"points", "boxes_3d"}
+    supported_prompt_types = {"points", "boxes"}
     _spatial_size = (32, 256, 256)
 
     def _load_model(self) -> None:
@@ -184,7 +184,7 @@ class SegVolModel(InteractiveModel):
 
         # Determine prompt type
         use_point = prompt.has_points
-        use_box = prompt.has_boxes_3d
+        use_box = prompt.has_boxes
 
         # Build prompt arguments
         point_arg = None
@@ -203,8 +203,11 @@ class SegVolModel(InteractiveModel):
             )[0, 0]
 
         if use_box:
-            bb_min, bb_max = prompt.boxes_3d
-            zo_coords = self._transform_coords_to_zoomed(np.array([bb_min, bb_max]))
+            box = np.asarray(prompt.boxes[-1], dtype=float)
+            box_min = np.array([box[0, 0], box[1, 0], box[2, 0]], dtype=float)
+            box_max = np.array([box[0, 1], box[1, 1], box[2, 1]], dtype=float)
+            box_min, box_max = np.minimum(box_min, box_max), np.maximum(box_min, box_max)
+            zo_coords = self._transform_coords_to_zoomed(np.array([box_min, box_max]))
             box_flat = np.concatenate([zo_coords[0], zo_coords[1]])
             box_arg = torch.from_numpy(box_flat).float().unsqueeze(0).cuda()
             bc_resize = _build_binary_cube(box_arg, spatial)
@@ -292,16 +295,21 @@ class SegVolModel(InteractiveModel):
             if len(bg) > 0:
                 viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
-        if prompt.has_boxes_3d:
-            bb_min, bb_max = prompt.boxes_3d
-            lo = np.minimum(bb_min, bb_max).astype(int)
-            hi = np.maximum(bb_min, bb_max).astype(int)
-            lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
-            hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
+        if prompt.has_boxes:
             box_mask = np.zeros(self._orig_shape, dtype=np.uint8)
-            box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
+            centers = []
+            for box in np.asarray(prompt.boxes):
+                box = np.asarray(box, dtype=float)
+                lo = np.array([box[0, 0], box[1, 0], box[2, 0]], dtype=int)
+                hi = np.array([box[0, 1], box[1, 1], box[2, 1]], dtype=int)
+                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+                lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
+                hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
+                box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
+                centers.append(int((lo[0] + hi[0]) // 2))
             viewer.add_labels(box_mask, name="box_3d")
-            box_center_slice = int((lo[0] + hi[0]) // 2)
+            if centers:
+                box_center_slice = centers[0]
 
         slices = prompt.slices_with_prompts()
         if len(slices) > 0:

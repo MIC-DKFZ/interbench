@@ -71,7 +71,7 @@ class MedSAM2Model(InteractiveModel):
 
     name = "medsam2"
     dim = 3
-    supported_prompt_types = {"points", "boxes_3d", "boxes_2d"}
+    supported_prompt_types = {"points", "boxes"}
 
     # ------------------------------------------------------------------ #
     # Life-cycle
@@ -101,15 +101,15 @@ class MedSAM2Model(InteractiveModel):
 
     def _add_prompts(self, inference_state: dict, prompt: Prompt) -> None:
         """Inject all per-slice prompts into *inference_state*."""
-        # Build a per-slice box dict from boxes_3d (project onto every slice)
         boxes_2d: dict[int, np.ndarray] = {}
-        if prompt.has_boxes_3d:
-            bb_min, bb_max = prompt.boxes_3d
-            for s in range(int(bb_min[0]), int(bb_max[0]) + 1):
-                boxes_2d[s] = np.array([bb_min[1], bb_min[2], bb_max[1], bb_max[2]], dtype=float)
-        if prompt.has_boxes_2d:
-            for s, b in prompt.boxes_2d.items():
-                boxes_2d[s] = np.asarray(b, dtype=float)
+        if prompt.has_boxes:
+            for box in np.asarray(prompt.boxes):
+                box = np.asarray(box, dtype=float)
+                i_min, i_max = box[0]
+                j_min, j_max = box[1]
+                k_min, k_max = box[2]
+                for s in range(int(i_min), int(i_max) + 1):
+                    boxes_2d[s] = np.array([j_min, k_min, j_max, k_max], dtype=float)
 
         # Collect all slices that have any prompt
         slices: set[int] = set()
@@ -226,38 +226,22 @@ class MedSAM2Model(InteractiveModel):
             if len(bg):
                 viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
-        # --- boxes_3d ---
         box_center_slice = None
-        if prompt.has_boxes_3d:
-            bb_min, bb_max = prompt.boxes_3d
-            lo = np.minimum(bb_min, bb_max).astype(int)
-            hi = np.maximum(bb_min, bb_max).astype(int)
-            lo = np.clip(lo, 0, np.array(self._shape) - 1)
-            hi = np.clip(hi, 0, np.array(self._shape) - 1)
+        if prompt.has_boxes:
             box_mask = np.zeros(self._shape, dtype=np.uint8)
-            box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
+            centers = []
+            for box in np.asarray(prompt.boxes):
+                box = np.asarray(box, dtype=float)
+                lo = np.array([box[0, 0], box[1, 0], box[2, 0]], dtype=int)
+                hi = np.array([box[0, 1], box[1, 1], box[2, 1]], dtype=int)
+                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+                lo = np.clip(lo, 0, np.array(self._shape) - 1)
+                hi = np.clip(hi, 0, np.array(self._shape) - 1)
+                box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
+                centers.append(int((lo[0] + hi[0]) // 2))
             viewer.add_labels(box_mask, name="box_3d")
-            box_center_slice = int((lo[0] + hi[0]) // 2)
-
-        # --- boxes_2d ---
-        if prompt.has_boxes_2d:
-            polys = [
-                np.array(
-                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
-                    dtype=float,
-                )
-                for s, box in sorted(prompt.boxes_2d.items())
-                for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
-            ]
-            if polys:
-                viewer.add_shapes(
-                    polys,
-                    shape_type="polygon",
-                    name="boxes_2d",
-                    edge_color="yellow",
-                    face_color="transparent",
-                    edge_width=2,
-                )
+            if centers:
+                box_center_slice = centers[0]
 
         slices = prompt.slices_with_prompts()
         if len(slices):

@@ -18,7 +18,7 @@ from interbench.prompts.prompt_types import Prompt
 class ScribblePromptModel(InteractiveModel):
     name = "scribbleprompt"
     dim = 2
-    supported_prompt_types = {"points", "boxes_2d"}
+    supported_prompt_types = {"points", "boxes"}
     _image_size = 128
 
     def _load_model(self) -> None:
@@ -75,22 +75,35 @@ class ScribblePromptModel(InteractiveModel):
                         prompt.point_labels[mask], dtype=torch.int, device=self.device
                     )[None]
 
-            if prompt.has_boxes_2d and s in prompt.boxes_2d:
-                b = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
-                corners = np.array([[b[0], b[1]], [b[2], b[3]]], dtype=float)
-                corners_scaled = self._scale_coords(corners, orig_hw).round()
-                # (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
-                box_arr = np.array(
-                    [
-                        corners_scaled[0, 1],
-                        corners_scaled[0, 0],
-                        corners_scaled[1, 1],
-                        corners_scaled[1, 0],
+            if prompt.has_boxes:
+                slice_boxes = []
+                for box in np.asarray(prompt.boxes):
+                    if box[0, 0] != box[0, 1]:
+                        continue
+                    if int(box[0, 0]) != s:
+                        continue
+                    slice_boxes.append(box)
+
+                if slice_boxes:
+                    # Preserve the old one-box-per-slice behavior by using the
+                    # newest box on this slice.
+                    box = np.asarray(slice_boxes[-1], dtype=float)
+                    jmin, jmax = box[1]
+                    kmin, kmax = box[2]
+                    corners = np.array([[jmin, kmin], [jmax, kmax]], dtype=float)
+                    corners_scaled = self._scale_coords(corners, orig_hw).round()
+                    # (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
+                    box_arr = np.array(
+                        [
+                            corners_scaled[0, 1],
+                            corners_scaled[0, 0],
+                            corners_scaled[1, 1],
+                            corners_scaled[1, 0],
+                        ]
+                    )
+                    box_arg = torch.as_tensor(box_arr, dtype=torch.int16, device=self.device)[
+                        None, None
                     ]
-                )
-                box_arg = torch.as_tensor(box_arr, dtype=torch.int16, device=self.device)[
-                    None, None
-                ]
 
             if pt_coords is None and box_arg is None:
                 continue
@@ -143,10 +156,14 @@ class ScribblePromptModel(InteractiveModel):
             if len(bg) > 0:
                 viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
-        if prompt.has_boxes_2d:
+        if prompt.has_boxes:
             polys = []
-            for s, box in sorted(prompt.boxes_2d.items()):
-                jmin, kmin, jmax, kmax = np.asarray(box, dtype=float)
+            for box in np.asarray(prompt.boxes, dtype=float):
+                if box[0, 0] != box[0, 1]:
+                    continue
+                s = int(box[0, 0])
+                jmin, jmax = box[1]
+                kmin, kmax = box[2]
                 polys.append(
                     np.array(
                         [

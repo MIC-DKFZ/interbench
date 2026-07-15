@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-import os
-from copy import deepcopy
-from pathlib import Path
-
 import numpy as np
 import torch
-from skimage.morphology import binary_dilation
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
@@ -17,19 +12,35 @@ from interbench.prompts.prompt_types import Prompt
 from nnInteractive.inference.inference_session import nnInteractiveInferenceSession
 
 
+def iter_boxes_from_ends(boxes_2d):
+    items = sorted(boxes_2d.items())
+    left = 0
+    right = len(items) - 1
+
+    while left <= right:
+        yield items[left]
+
+        if left != right:
+            yield items[right]
+
+        left += 1
+        right -= 1
+
+
 @register_model
 class nnInteractiveModel(InteractiveModel):
     name = "nninteractive"
     dim = 3
-    supported_prompt_types = {"points", "boxes_2d", "mask"}
+    supported_prompt_types = {"points", "boxes", "mask"}
 
     def _load_model(self) -> None:
         session = nnInteractiveInferenceSession(
             device=torch.device(self.device),
-            use_torch_compile=False,
+            use_torch_compile=True,
+            torch_n_threads=8,
             verbose=False,
-            torch_n_threads=16,
-            do_autozoom=True,  # Enables AutoZoom for better patching
+            do_autozoom=True,
+            interactions_storage="tensor",
         )
         session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
@@ -40,7 +51,7 @@ class nnInteractiveModel(InteractiveModel):
         self._image = image
         self._affine = affine if affine is not None else np.eye(4)
         self._n_points_added = 0
-        self._box_added = False
+        self._n_boxes_added = 0
 
         img_data = image
         if img_data.ndim == 3:
@@ -49,42 +60,47 @@ class nnInteractiveModel(InteractiveModel):
         self.model.set_image(img_data, {"spacing": spacing.tolist()})
         self.model.set_target_buffer(np.zeros(image.shape, dtype=np.uint8))
 
+    def _predict_point(self, prompt: Prompt):
+        n_points = len(prompt.points)
+        new_points = prompt.points[self._n_points_added :]
+        new_labels = prompt.point_labels[self._n_points_added :]
+
+        # Regular point interactions — only add new ones
+        for pt, lbl in zip(new_points, new_labels):
+            self.model.add_point_interaction(
+                pt.astype(int), include_interaction=(lbl == 1), run_prediction=False
+            )
+        self.model._predict()
+        self._n_points_added = n_points
+
+    def _predict_box(self, prompt: Prompt):
+        n_boxes = len(prompt.boxes)
+
+        new_boxes = prompt.boxes[self._n_boxes_added :]
+        new_labels = prompt.box_labels[self._n_boxes_added :]
+
+        for box, lbl in zip(new_boxes, new_labels):
+            # assert box[0][0] == box[0][1] # 2D box is expected, but this is not
+            box_prompt = [
+                [box[0][0], box[0][1] + 1],
+                [box[1][0], box[1][1] + 1],
+                [box[2][0], box[2][1] + 1],
+            ]
+
+            self.model.add_bbox_interaction(
+                box_prompt, include_interaction=(lbl == 1), run_prediction=False
+            )
+        self.model._predict()
+        self._n_boxes_added = n_boxes
+
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
-        # 3D box
-        if prompt.has_boxes_3d and not self._box_added:
-            bb_min, bb_max = prompt.boxes_3d
-            box_prompt = [
-                [int(bb_min[0]), int(bb_max[0]) + 1],
-                [int(bb_min[1]), int(bb_max[1]) + 1],
-                [int(bb_min[2]), int(bb_max[2]) + 1],
-            ]
-            self.model.add_bbox_interaction(box_prompt, include_interaction=True)
-            self._box_added = True
-
-        # 2D box → 1-slice-thick 3D box
-        if prompt.has_boxes_2d and not self._box_added:
-            s, b = next(iter(prompt.boxes_2d.items()))
-            jmin, kmin, jmax, kmax = (int(v) for v in b)
-            box_prompt = [
-                [s, s + 1],
-                [jmin, jmax + 1],
-                [kmin, kmax + 1],
-            ]
-            self.model.add_bbox_interaction(box_prompt, include_interaction=True)
-            self._box_added = True
-
+        if prompt.has_boxes:
+            self._predict_box(prompt)
         if prompt.has_points:
-            n_points = len(prompt.points)
-            new_points = prompt.points[self._n_points_added :]
-            new_labels = prompt.point_labels[self._n_points_added :]
+            self._predict_point(prompt)
 
-            # Regular point interactions — only add new ones
-            for pt, lbl in zip(new_points, new_labels):
-                self.model.add_point_interaction(pt.astype(int), include_interaction=(lbl == 1))
-            self._n_points_added = n_points
-
-        seg = np.copy(self.model.target_buffer).astype(np.uint8)
+        seg = self.model.target_buffer  # np.copy(self.model.target_buffer).astype(np.uint8)
         # Quick local debug viewer: uncomment when needed.
         # self._debug_napari(prompt=prompt, seg=seg)
         return seg, None
@@ -98,7 +114,7 @@ class nnInteractiveModel(InteractiveModel):
                 "napari is required for debug visualization. Install with `pip install napari pyqt5`."
             ) from exc
 
-        viewer = napari.Viewer(title="interbench.nninteractive debug")
+        viewer = napari.Viewer(title="interbench.nninteractivev2 debug")
         viewer.add_image(self._image.astype(np.float32), name="image", colormap="gray")
         viewer.add_labels(seg.astype(np.uint8), name="seg")
 
@@ -164,3 +180,10 @@ class nnInteractiveModel(InteractiveModel):
             viewer.dims.set_point(0, box_center_slice)
 
         napari.run()
+
+
+@register_model
+class nnInteractiveModel3DBBox(nnInteractiveModel):
+    name = "nninteractive_3dbbox"
+    dim = 3
+    supported_prompt_types = {"points", "boxes", "mask"}

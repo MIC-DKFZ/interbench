@@ -45,7 +45,7 @@ class _ResizeLongestSide:
 class SAMModel(InteractiveModel):
     name = "sam"
     dim = 2
-    supported_prompt_types = {"points", "boxes_2d"}
+    supported_prompt_types = {"points", "boxes"}
 
     def _load_model(self) -> None:
         from interbench.models.utils.SAMMed3D_segment_anything import sam_model_registry  # type: ignore
@@ -100,10 +100,14 @@ class SAMModel(InteractiveModel):
             if len(bg) > 0:
                 viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
 
-        if prompt.has_boxes_2d:
+        if prompt.has_boxes:
             polys = []
-            for s, box in sorted(prompt.boxes_2d.items()):
-                jmin, kmin, jmax, kmax = np.asarray(box, dtype=float)
+            for box in np.asarray(prompt.boxes, dtype=float):
+                if box[0, 0] != box[0, 1]:
+                    continue
+                s = int(box[0, 0])
+                jmin, jmax = box[1]
+                kmin, kmax = box[2]
                 polys.append(
                     np.array(
                         [
@@ -209,19 +213,50 @@ class SAMModel(InteractiveModel):
                     )[None]
                     pt_arg = (coords_t, labels_t)
 
-            if prompt.has_boxes_2d and s in prompt.boxes_2d:
-                box = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
-                # SAM boxes: (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
-                jk_pts = np.array([[box[0], box[1]], [box[2], box[3]]], dtype=float)
-                jk_resized = self._resize.apply_coords(jk_pts, orig_hw)
-                box_arr = np.array(
-                    [jk_resized[0, 1], jk_resized[0, 0], jk_resized[1, 1], jk_resized[1, 0]]
-                )
-                box_t = torch.as_tensor(box_arr, dtype=torch.float, device=self.device)[None, None]
-                box_arg = box_t
+            if prompt.has_boxes:
+                slice_boxes = []
+                for box in np.asarray(prompt.boxes):
+                    if box[0, 0] != box[0, 1]:
+                        continue
+                    if int(box[0, 0]) != s:
+                        continue
+                    slice_boxes.append(box)
 
-            if pt_arg is None and box_arg is None:
-                continue
+                if slice_boxes:
+                    # Preserve the old one-box-per-slice behavior by using the
+                    # newest box on this slice.
+                    box = np.asarray(slice_boxes[-1], dtype=float)
+                    jmin, jmax = box[1]
+                    kmin, kmax = box[2]
+                    corners_jk = np.array([[jmin, kmin], [jmax, kmax]], dtype=float)
+                    corners_resized = self._resize.apply_coords(corners_jk, orig_hw)
+                    # SAM expects (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
+                    box_arg = torch.as_tensor(
+                        [
+                            corners_resized[0, 1],
+                            corners_resized[0, 0],
+                            corners_resized[1, 1],
+                            corners_resized[1, 0],
+                        ],
+                        dtype=torch.float,
+                        device=self.device,
+                    )[None]
+
+                # mask = prompt.boxes[:, 0, 0].astype(int) == s
+                #
+                # if prompt.has_boxes_2d and s in prompt.boxes_2d:
+                #     box = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
+                #     # SAM boxes: (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
+                #     jk_pts = np.array([[box[0], box[1]], [box[2], box[3]]], dtype=float)
+                #     jk_resized = self._resize.apply_coords(jk_pts, orig_hw)
+                #     box_arr = np.array(
+                #         [jk_resized[0, 1], jk_resized[0, 0], jk_resized[1, 1], jk_resized[1, 0]]
+                #     )
+                #     box_t = torch.as_tensor(box_arr, dtype=torch.float, device=self.device)[None, None]
+                #     box_arg = box_t
+                #
+                # if pt_arg is None and box_arg is None:
+                #     continue
 
             # ---- segment ----
             emb = self._embeddings[s].to(self.device) if s in self._embeddings else embedding
