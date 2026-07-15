@@ -31,7 +31,7 @@ from interbench.io.datasets import (
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import save_case_meta, save_prediction_nifti, save_prompt
 from interbench.models.registry import get_model
-from interbench.strategies import get_strategy, InteractivePointStrategy
+from interbench.strategies import get_strategy, InteractivePromptStrategy
 from interbench.prompts.prompt_types import merge_prompts
 from interbench.evaluation.metrics import dice_score
 
@@ -215,7 +215,7 @@ def run_case_interactive(
     gt_path: Path,
     label_id: int | list[int],
     label_name: str,
-    strategy: InteractivePointStrategy,
+    strategy: InteractivePromptStrategy,
     seed: int,
     out_dir: Path,
     overwrite: bool,
@@ -250,6 +250,11 @@ def run_case_interactive(
     prev_pred, prev_logits = model.predict(initial_prompt)
     t_pred_end = _sync_time(model.device)
     predict_t = round(t_pred_end - t_pred_start, 6)
+
+    if isinstance(prev_pred, torch.Tensor):
+        prev_pred = prev_pred.cpu().numpy().astype(np.uint8)
+    if isinstance(prev_logits, torch.Tensor):
+        prev_pred = prev_logits.cpu().numpy()
 
     accumulated_prompt = initial_prompt
     _save_iter(
@@ -464,16 +469,15 @@ def _cmd_evaluate(args) -> None:
 
 
 def _cmd_pool(args) -> None:
-    from interbench.evaluation.pool_plot_results import pool_and_save
+    from interbench.evaluation.collect_results import process_results
 
-    cfg = load_config(args.config) if args.config else None
     results_root = Path(args.results_dir) if args.results_dir else get_results_root()
-    pool_and_save(results_root, cfg=cfg)
+    process_results(results_root, overwrite=args.overwrite)
 
 
 def _cmd_all(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
-    from interbench.evaluation.pool_plot_results import pool_and_save
+    from interbench.evaluation.collect_results import process_results
 
     cfg = load_config(args.config)
     results_root = get_results_root()
@@ -482,7 +486,7 @@ def _cmd_all(args) -> None:
     logger.info("=== Phase 2: Evaluation ===")
     evaluate_all(results_root, n_workers=args.workers, cfg=cfg)
     logger.info("=== Phase 3: Pooling ===")
-    pool_and_save(results_root, cfg=cfg)
+    process_results(results_root, overwrite=args.overwrite_summaries)
 
 
 def main() -> None:
@@ -499,14 +503,25 @@ def main() -> None:
     p_eval.add_argument("--workers", type=int, default=4)
     p_eval.set_defaults(func=_cmd_evaluate)
 
-    p_pool = sub.add_parser("pool", help="Aggregate results into summary JSONs")
-    p_pool.add_argument("-c", "--config", default=None, help="Config to scope pooling (optional)")
+    p_pool = sub.add_parser("pool", help="Aggregate results into summary CSVs")
+    p_pool.add_argument(
+        "-c",
+        "--config",
+        default=None,
+        help="Accepted for compatibility; CSV collection scans the result root",
+    )
     p_pool.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
+    p_pool.add_argument("--overwrite", action="store_true", help="Overwrite existing summary CSVs")
     p_pool.set_defaults(func=_cmd_pool)
 
     p_all = sub.add_parser("all", help="Run inference + evaluate + pool")
     p_all.add_argument("-c", "--config", default="configs/sam.yaml")
     p_all.add_argument("--workers", type=int, default=4)
+    p_all.add_argument(
+        "--overwrite-summaries",
+        action="store_true",
+        help="Overwrite existing summary CSVs during the pooling phase",
+    )
     p_all.set_defaults(func=_cmd_all)
 
     args = parser.parse_args()

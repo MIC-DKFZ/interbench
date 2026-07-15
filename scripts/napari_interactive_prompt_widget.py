@@ -10,11 +10,20 @@ from typing import Any
 import napari
 import numpy as np
 from magicgui import magicgui
-from magicgui.widgets import CheckBox, Container, PushButton
+from magicgui.widgets import CheckBox, ComboBox, Container, PushButton
 from napari.layers import Labels
 from scipy import ndimage as ndi
 
-from interbench.strategies import STRATEGY_REGISTRY, get_strategy
+from interbench.strategies import get_strategy
+from interbench.strategies.registry import INTERACTIVE_STRATEGIES
+
+# import interbench.strategies.boxes  # noqa: F401
+#
+# # import interbench.strategies.boxes_interactive  # noqa: F401
+# import interbench.strategies.boxes_interpolation  # noqa: F401
+# import interbench.strategies.box_points_interactions  # noqa: F401
+# import interbench.strategies.points  # noqa: F401
+# import interbench.strategies.points_interactive  # noqa: F401
 
 
 def format_metadata(meta_org):
@@ -29,6 +38,63 @@ def format_metadata(meta_org):
         meta_new["rotate"] = meta_org["direction"]
     meta_new["metadata"] = meta_org
     return meta_new
+
+
+def _legacy_2d_box_to_unified(s: int, box: np.ndarray) -> np.ndarray:
+    """Convert legacy ``(j_min, k_min, j_max, k_max)`` boxes to the unified format."""
+    j_min, k_min, j_max, k_max = np.asarray(box, dtype=int)
+    return np.array([[s, s], [j_min, j_max], [k_min, k_max]], dtype=int)
+
+
+def _legacy_3d_box_to_unified(boxes_3d) -> np.ndarray:
+    """Convert legacy 3D box tuples to the unified format."""
+    bb_min, bb_max = boxes_3d
+    bb_min = np.asarray(bb_min, dtype=int)
+    bb_max = np.asarray(bb_max, dtype=int)
+    return np.array(
+        [[bb_min[0], bb_max[0]], [bb_min[1], bb_max[1]], [bb_min[2], bb_max[2]]],
+        dtype=int,
+    )
+
+
+def _iter_unified_boxes(prompt: Any) -> list[tuple[np.ndarray, int]]:
+    """Return unified boxes and labels from either the new or legacy prompt schema."""
+    if getattr(prompt, "boxes", None) is not None:
+        boxes = np.asarray(prompt.boxes, dtype=int)
+        if boxes.ndim == 2 and boxes.shape == (3, 2):
+            boxes = boxes[None, ...]
+        if boxes.ndim != 3 or boxes.shape[1:] != (3, 2):
+            raise ValueError(f"Expected boxes with shape (N, 3, 2), got {boxes.shape}")
+        labels = getattr(prompt, "box_labels", None)
+        if labels is None:
+            labels = np.ones(len(boxes), dtype=int)
+        else:
+            labels = np.asarray(labels, dtype=int)
+        if len(labels) != len(boxes):
+            raise ValueError("box_labels length does not match boxes")
+        return [(boxes[i], int(labels[i])) for i in range(len(boxes))]
+
+    records: list[tuple[np.ndarray, int]] = []
+    boxes_3d = getattr(prompt, "boxes_3d", None)
+    if boxes_3d is not None:
+        records.append(
+            (
+                _legacy_3d_box_to_unified(boxes_3d),
+                int(getattr(prompt, "boxes_3d_label", 1) or 1),
+            )
+        )
+
+    boxes_2d = getattr(prompt, "boxes_2d", None)
+    if boxes_2d is not None:
+        labels_2d = getattr(prompt, "boxes_2d_labels", None) or {}
+        for s, box in sorted(boxes_2d.items()):
+            records.append(
+                (
+                    _legacy_2d_box_to_unified(int(s), box),
+                    int(labels_2d.get(int(s), 1)),
+                )
+            )
+    return records
 
 
 def _set_prompt_points_layer(
@@ -98,22 +164,30 @@ def _reset_prompt_layers(viewer: napari.Viewer) -> None:
         viewer.layers["prompt_correction_boxes_2d"].data = []
 
 
-def _boxes2d_polygons(boxes_2d: dict[int, np.ndarray]) -> list[np.ndarray]:
-    polys: list[np.ndarray] = []
-    for s, box in sorted(boxes_2d.items()):
-        jmin, kmin, jmax, kmax = np.asarray(box, dtype=float)
-        polys.append(
-            np.array(
-                [
-                    [s, jmin, kmin],
-                    [s, jmin, kmax],
-                    [s, jmax, kmax],
-                    [s, jmax, kmin],
-                ],
-                dtype=float,
-            )
-        )
-    return polys
+def _box_to_polygon(box: np.ndarray) -> np.ndarray:
+    box = np.asarray(box, dtype=float)
+    s = float((box[0, 0] + box[0, 1]) / 2.0)
+    jmin, jmax = box[1]
+    kmin, kmax = box[2]
+    return np.array(
+        [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]], dtype=float
+    )
+
+
+def _boxes_to_polygons(boxes: list[tuple[np.ndarray, int]]) -> list[np.ndarray]:
+    return [_box_to_polygon(box) for box, _label in boxes]
+
+
+def _boxes_to_mask(boxes: list[tuple[np.ndarray, int]], gt_shape: tuple[int, ...]) -> np.ndarray:
+    mask = np.zeros(gt_shape, dtype=np.uint8)
+    for box, _label in boxes:
+        box = np.asarray(box, dtype=int)
+        lo = np.minimum(box[:, 0], box[:, 1])
+        hi = np.maximum(box[:, 0], box[:, 1])
+        lo = np.clip(lo, 0, np.array(gt_shape) - 1)
+        hi = np.clip(hi, 0, np.array(gt_shape) - 1)
+        mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
+    return mask
 
 
 def _box_label_to_color(label: int | None) -> str:
@@ -121,15 +195,11 @@ def _box_label_to_color(label: int | None) -> str:
 
 
 def _prompt_box_3d_mask(prompt: Any, shape: tuple[int, int, int]) -> np.ndarray:
-    mask = np.zeros(shape, dtype=np.uint8)
-
-    if prompt.has_boxes_3d:
-        bb_min, bb_max = prompt.boxes_3d
-        lo = np.maximum(np.minimum(bb_min, bb_max).astype(int), 0)
-        hi = np.minimum(np.maximum(bb_min, bb_max).astype(int), np.array(shape) - 1)
-        mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
-
-    return mask
+    boxes = _iter_unified_boxes(prompt)
+    volume_boxes = [(box, label) for box, label in boxes if int(box[0, 0]) != int(box[0, 1])]
+    if not volume_boxes:
+        return np.zeros(shape, dtype=np.uint8)
+    return _boxes_to_mask(volume_boxes, shape)
 
 
 def _set_prompt_box_3d_layer(
@@ -138,10 +208,19 @@ def _set_prompt_box_3d_layer(
     prompt: Any,
     gt_layer: Labels,
 ) -> None:
-    if not prompt.has_boxes_3d and layer_name not in viewer.layers:
+    volume_boxes = [
+        (box, label)
+        for box, label in _iter_unified_boxes(prompt)
+        if int(box[0, 0]) != int(box[0, 1])
+    ]
+    if not volume_boxes and layer_name not in viewer.layers:
         return
-    data = _prompt_box_3d_mask(prompt, tuple(gt_layer.data.shape))
-    color_name = _box_label_to_color(getattr(prompt, "boxes_3d_label", 1))
+    data = (
+        _boxes_to_mask(volume_boxes, tuple(gt_layer.data.shape))
+        if volume_boxes
+        else np.zeros(tuple(gt_layer.data.shape), dtype=np.uint8)
+    )
+    color_name = _box_label_to_color(volume_boxes[0][1] if volume_boxes else 1)
     _set_or_add_labels_layer(
         viewer,
         layer_name,
@@ -167,14 +246,9 @@ def _set_prompt_boxes_2d_layer(
         "affine": gt_layer.affine,
         "units": gt_layer.units,
     }
-    if prompt.has_boxes_2d:
-        sorted_items = sorted(prompt.boxes_2d.items())
-        polys = _boxes2d_polygons(dict(sorted_items))
-        labels = getattr(prompt, "boxes_2d_labels", None) or {}
-        edge_colors = [_box_label_to_color(labels.get(int(s), 1)) for s, _ in sorted_items]
-    else:
-        polys = []
-        edge_colors = []
+    boxes = _iter_unified_boxes(prompt)
+    polys = _boxes_to_polygons(boxes)
+    edge_colors = [_box_label_to_color(label) for _, label in boxes]
     if layer_name in viewer.layers:
         layer = viewer.layers[layer_name]
         layer.data = polys
@@ -354,14 +428,18 @@ def _dummy_prediction(
 
 def main(label_layer: str | None = None) -> None:
     viewer = napari.Viewer(title="interbench interactive prompt simulator")
-    strategy_names = sorted(name for name, cls in STRATEGY_REGISTRY.items() if cls.is_interactive)
+    strategy_names = sorted(INTERACTIVE_STRATEGIES.keys())
 
     @magicgui(
         call_button="Generate Interactions",
         gt_layer={"label": "GT labels layer"},
         pred_layer={"label": "Prediction layer"},
         label_value={"label": "GT label ID", "min": 0, "step": 1},
-        strategy_name={"choices": strategy_names, "label": "Interactive strategy"},
+        strategy_name={
+            "widget_type": ComboBox,
+            "choices": strategy_names,
+            "label": "Interactive strategy",
+        },
         use_seed={"label": "Use seed"},
         seed={"label": "Seed", "step": 1},
     )
