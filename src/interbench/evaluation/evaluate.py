@@ -6,6 +6,7 @@ import json
 import multiprocessing as mp
 from pathlib import Path
 from typing import TYPE_CHECKING
+import pandas as pd
 
 import numpy as np
 from loguru import logger
@@ -17,10 +18,52 @@ from interbench.evaluation.metrics import dice_score
 from interbench.io.datasets import binarize_gt
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import load_json
+from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, DATASET_NUM_CASES
 
 # ---------------------------------------------------------------------- #
 # Single setting
 # ---------------------------------------------------------------------- #
+
+
+def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float | int]:
+
+    df = pd.DataFrame(cases)
+    if dataset_name is not None and dataset_name in DATASET_NUM_OBJECTS and strict:
+        assert (
+            len(df) == DATASET_NUM_OBJECTS[dataset_name]
+        ), f"Expected {DATASET_NUM_OBJECTS[dataset_name]} cases, got {len(df)}"
+    mean_obj_dice = df["dice"].mean()
+    mean_obj_time = df["predict_time_s"].mean()
+    mean_obj_n_x = df["n_x"].mean()
+    mean_obj_n_y = df["n_y"].mean()
+    mean_obj_n_z = df["n_z"].mean()
+
+    df_case = df.groupby("case", sort=False)[["dice", "predict_time_s", "n_x", "n_y", "n_z"]].mean()
+    if dataset_name in DATASET_NUM_CASES and strict:
+        assert (
+            len(df_case) == DATASET_NUM_CASES[dataset_name]
+        ), f"Expected {DATASET_NUM_CASES[dataset_name]} cases, got {len(df_case)}"
+
+    mean_img_dice = df_case["dice"].mean()
+    mean_img_time = df_case["predict_time_s"].mean()
+    mean_n_x = df_case["n_x"].mean()
+    mean_n_y = df_case["n_y"].mean()
+    mean_n_z = df_case["n_z"].mean()
+
+    return {
+        "n_cases": len(df_case),
+        "mean_dice": mean_img_dice,
+        "mean_time": mean_img_time,
+        "mean_n_x": mean_n_x,
+        "mean_n_y": mean_n_y,
+        "mean_n_z": mean_n_z,
+        "n_objects": len(df),
+        "mean_obj_dice": mean_obj_dice,
+        "mean_obj_time": mean_obj_time,
+        "mean_obj_n_x": mean_obj_n_x,
+        "mean_obj_n_y": mean_obj_n_y,
+        "mean_obj_n_z": mean_obj_n_z,
+    }
 
 
 def evaluate_setting(setting_dir: Path, overwrite: bool = False) -> Path | None:
@@ -46,7 +89,7 @@ def _parse_label_id(raw_id: int | list[int]) -> int | list[int]:
     return [int(v) for v in raw_id] if isinstance(raw_id, list) else int(raw_id)
 
 
-def _infer_model_dataset(directory: Path) -> tuple[str, str, str]:
+def _infer_model_dataset(directory: Path) -> tuple[str, str, str, str | None]:
     """Infer (model, dataset) from setting directory layout."""
     parts = directory.parts
     for i, part in enumerate(parts):
@@ -54,28 +97,49 @@ def _infer_model_dataset(directory: Path) -> tuple[str, str, str]:
             dataset = part
             model = parts[i - 1] if i > 0 else "unknown_model"
             strategy = parts[i + 1] if i + 1 < len(parts) else "unknown_strategy"
-            return model, dataset, strategy
-    return "unknown_model", "unknown_dataset", "unknown_strategy"
+            iteration = parts[i + 3] if i + 3 < len(parts) else None
+            return model, dataset, strategy, iteration
+    return "unknown_model", "unknown_dataset", "unknown_strategy", None
 
 
 def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
     if not results:
         return None
-
     results_path = directory / "results.json"
-    mean_dice = float(np.nanmean([r["dice"] for r in results]))
-    payload = {
-        "mean_dice": mean_dice,
+    results_summary_path = directory / "results_summary.json"
+
+    model_name, dataset_name, strategy_name, iteration = _infer_model_dataset(directory)
+
+    payload_results = {
         "cases": results,
     }
+    _summary = _case_means(results, None, strict=False)
+    if iteration is not None:
+        payload_summary = {
+            "model": model_name,
+            "dataset": dataset_name,
+            "strategy": strategy_name,
+            "iter": iteration,
+            **_summary,
+        }
+    else:
+        payload_summary = {
+            "model": model_name,
+            "dataset": dataset_name,
+            "strategy": strategy_name,
+            **_summary,
+        }
 
     results_path.parent.mkdir(parents=True, exist_ok=True)
     with open(results_path, "w") as f:
-        json.dump(payload, f, indent=2)
+        json.dump(payload_results, f, indent=2)
 
-    model_name, dataset_name, strategy_name = _infer_model_dataset(directory)
+    with open(results_summary_path, "w") as f:
+        json.dump(payload_summary, f, indent=2)
+
+    iter_str = f" ({iteration})" if iteration is not None else ""
     logger.info(
-        f"  Evaluated {model_name} on {dataset_name} with {strategy_name} ({len(results)}) cases:  DICE: {mean_dice*100:.4f}%"
+        f"  Evaluated {model_name} on {dataset_name} with {strategy_name}{iter_str} ({len(results)} cases):  DICE: {payload_summary["mean_dice"]*100:.4f}%"
     )
     return results_path
 
@@ -114,6 +178,10 @@ def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> 
         pred_data, _, _, _ = load_nifti_canonical(pred_path)
         pred_binary = pred_data.astype(np.uint8)
 
+        n_x = gt_binary.any(axis=(1, 2)).sum()
+        n_y = gt_binary.any(axis=(0, 2)).sum()
+        n_z = gt_binary.any(axis=(0, 1)).sum()
+
         # Metrics
         dsc = dice_score(pred_binary, gt_binary)
         # nsd = normalized_surface_distance(pred_binary, gt_binary, spacing, tolerance_mm=2.0)
@@ -123,6 +191,9 @@ def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> 
             "label_id": label_id,
             "label_name": meta.get("label_name", ""),
             "dice": dsc,
+            "n_x": int(n_x),
+            "n_y": int(n_y),
+            "n_z": int(n_z),
             # "nsd": nsd,
         }
         # Pass through timing fields if present in meta
@@ -210,11 +281,17 @@ def _evaluate_interactive_setting(
             pred_binary = pred_data.astype(np.uint8)
 
             dsc = dice_score(pred_binary, gt_binary)
+            n_x = gt_binary.any(axis=(1, 2)).sum()
+            n_y = gt_binary.any(axis=(0, 2)).sum()
+            n_z = gt_binary.any(axis=(0, 1)).sum()
             entry = {
                 "case": meta.get("case", stem),
                 "label_id": label_id,
                 "label_name": meta.get("label_name", ""),
                 "dice": dsc,
+                "n_x": int(n_x),
+                "n_y": int(n_y),
+                "n_z": int(n_z),
             }
             for tkey in ("set_image_time_s", "predict_time_s"):
                 if tkey in meta:

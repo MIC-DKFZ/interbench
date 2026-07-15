@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import re
 from pathlib import Path
-from interbench.evaluation.mappings import DATASET_LEN, MODELS
+from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, MODELS
 
 _DATASET_RE = re.compile(r"^Dataset\d+$")
 _SEED_RE = re.compile(r"^seed\d+$")
@@ -31,13 +31,13 @@ def _status_line(folder: Path, dataset: str) -> str:
     meta_f, pred_f, prom_f = _count_outputs(folder)
     has_results = (folder / "results.json").is_file()
 
-    if dataset not in DATASET_LEN:
+    if dataset not in DATASET_NUM_OBJECTS:
         return (
             f"results.json: {'✅' if has_results else '❌'} | "
             f"meta={meta_f}, pred={pred_f}, prompt={prom_f} (dataset length unknown)"
         )
 
-    exp_len = DATASET_LEN[dataset]
+    exp_len = DATASET_NUM_OBJECTS[dataset]
     st_json = "✅" if has_results else "❌"
     st_meta = "✅" if meta_f == exp_len else "❌"
     st_pred = "✅" if pred_f == exp_len else "❌"

@@ -6,17 +6,17 @@ import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
-
+from typing import Any
 import numpy as np
 import pandas as pd
 from loguru import logger
-
-from interbench.evaluation.mappings import DATASET_LEN
+from natsort import natsorted
+from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, DATASET_NUM_CASES
 
 _DATASET_RE = re.compile(r"^Dataset\d+$")
 _SEED_RE = re.compile(r"^seed\d+$")
 _ITER_RE = re.compile(r"^iter[_-]?\d+$")
-_RESULT_FILENAME = "results.json"
+_RESULT_FILENAME = "results_summary.json"
 
 
 def load_json(path: Path) -> dict:
@@ -29,11 +29,22 @@ def load_json(path: Path) -> dict:
         raise
 
 
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    try:
+        with open(path, "w") as f:
+            json.dump(data, f, indent=2)
+    except Exception as e:
+        print(f"Failed to write JSON: {path}")
+        print(f"Error: {e}")
+        raise
+
+
 def _iter_dirs(path: Path):
     with os.scandir(path) as it:
         entries = [entry for entry in it if entry.is_dir()]
-    entries.sort(key=lambda e: e.name)
-    return entries
+    return natsorted(entries, key=lambda e: e.name)
+    # entries.sort(key=lambda e: e.name)
+    # return entries
 
 
 def _iter_result_jsons(
@@ -77,72 +88,72 @@ def _iter_result_jsons(
                         yield (result_json, model, dataset, strategy, seed, None)
 
 
-def _case_means(cases: list[dict]) -> tuple[float, float]:
-    n_cases = len(cases)
-    if n_cases == 0:
-        return np.nan, np.nan
-    dice_sum = 0.0
-    time_sum = 0.0
-    for case in cases:
-        dice_sum += case["dice"]
-        time_sum += case["predict_time_s"]
-    return dice_sum / n_cases, time_sum / n_cases
+def _interactive_wide_summary(df_summary_inter: pd.DataFrame, value_col: str) -> pd.DataFrame:
+    """Pivot interactive results into one row per dataset/strategy with iter columns."""
+    iter_cols = [f"iter_{i}" for i in range(11)]
+    base_cols = ["model", "dataset", "strategy", "n_cases"]
+
+    if df_summary_inter.empty:
+        return pd.DataFrame(columns=base_cols + iter_cols)
+
+    grouped = df_summary_inter.groupby(
+        ["model", "dataset", "strategy", "n_cases", "iter"], as_index=False
+    )[value_col].mean()
+
+    wide = grouped.pivot_table(
+        index=base_cols,
+        columns="iter",
+        values=value_col,
+        aggfunc="mean",
+    ).reset_index()
+
+    wide.columns.name = None
+    wide = wide.rename(columns={f"iter_{i}": f"iter_{i}" for i in range(11)})
+    for col in iter_cols:
+        if col not in wide.columns:
+            wide[col] = np.nan
+
+    wide = wide[base_cols + iter_cols]
+    return wide.round(4)
 
 
-def collect_results(results_root: Path) -> pd.DataFrame:
-    records = []
-    for result_json, model, dataset, strategy, _seed, _iter_name in _iter_result_jsons(
-        results_root, include_iter=False
-    ):
+def _interactive_model_summary(df_summary_inter: pd.DataFrame, value_col: str) -> pd.DataFrame:
+    """Aggregate interactive results across datasets for each model/strategy/iteration."""
+    iter_cols = [f"iter_{i}" for i in range(11)]
+    base_cols = ["model", "strategy", "n_datasets"]
 
-        result = load_json(result_json)
-        n_cases = len(result["cases"])
-        if dataset in DATASET_LEN and n_cases != DATASET_LEN[dataset]:
-            logger.warning(
-                f"{model} | {dataset} | {strategy}: expected {DATASET_LEN[dataset]}, got {n_cases}"
-            )
+    if df_summary_inter.empty:
+        return pd.DataFrame(columns=base_cols + iter_cols)
 
-        mean_dice, mean_time = _case_means(result["cases"])
-        records.append(
-            {
-                "model": model,
-                "dataset": dataset,
-                "strategy": strategy,
-                "n_cases": n_cases,
-                "mean_dice": mean_dice,
-                "mean_time": mean_time,
-            }
-        )
-    return pd.DataFrame(records)
+    per_dataset = df_summary_inter.groupby(
+        ["model", "dataset", "strategy", "iter"], as_index=False
+    )[value_col].mean()
 
+    n_datasets = (
+        per_dataset.groupby(["model", "strategy"], as_index=False)["dataset"]
+        .nunique()
+        .rename(columns={"dataset": "n_datasets"})
+    )
 
-def collect_inter_results(results_root: Path) -> pd.DataFrame:
-    records = []
-    for result_json, model, dataset, strategy, _seed, iter_name in _iter_result_jsons(
-        results_root, include_iter=True
-    ):
+    aggregated = (
+        per_dataset.groupby(["model", "strategy", "iter"], as_index=False)[value_col]
+        .mean()
+        .merge(n_datasets, on=["model", "strategy"], how="left")
+    )
 
-        result = load_json(result_json)
-        n_cases = len(result["cases"])
-        if dataset in DATASET_LEN and n_cases != DATASET_LEN[dataset]:
-            logger.warning(
-                f"{model} | {dataset} | {strategy} | {iter_name}: expected {DATASET_LEN[dataset]}, got {n_cases}"
-            )
-            continue
+    wide = aggregated.pivot_table(
+        index=base_cols,
+        columns="iter",
+        values=value_col,
+        aggfunc="mean",
+    ).reset_index()
+    wide.columns.name = None
+    for col in iter_cols:
+        if col not in wide.columns:
+            wide[col] = np.nan
 
-        mean_dice, mean_time = _case_means(result["cases"])
-        records.append(
-            {
-                "model": model,
-                "dataset": dataset,
-                "strategy": strategy,
-                "iter": iter_name,
-                "n_cases": n_cases,
-                "mean_dice": mean_dice,
-                "mean_time": mean_time,
-            }
-        )
-    return pd.DataFrame(records)
+    wide = wide[base_cols + iter_cols]
+    return wide.round(4)
 
 
 def collect_results_pair(results_root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -151,44 +162,11 @@ def collect_results_pair(results_root: Path) -> tuple[pd.DataFrame, pd.DataFrame
     for result_json, model, dataset, strategy, _seed, iter_name in _iter_result_jsons(
         results_root, include_iter=None
     ):
-        result = load_json(result_json)
-        n_cases = len(result["cases"])
-        expected_len = DATASET_LEN.get(dataset)
-        if expected_len is not None and n_cases != expected_len:
-            if iter_name is None:
-                logger.warning(
-                    f"{model} | {dataset} | {strategy}: expected {expected_len}, got {n_cases}"
-                )
-            else:
-                logger.warning(
-                    f"{model} | {dataset} | {strategy} | {iter_name}: expected {expected_len}, got {n_cases}"
-                )
-                continue
-
-        mean_dice, mean_time = _case_means(result["cases"])
-        if iter_name is None:
-            records_single.append(
-                {
-                    "model": model,
-                    "dataset": dataset,
-                    "strategy": strategy,
-                    "n_cases": n_cases,
-                    "mean_dice": mean_dice,
-                    "mean_time": mean_time,
-                }
-            )
+        record_i = load_json(result_json)
+        if "iter" in record_i:
+            records_inter.append(record_i)
         else:
-            records_inter.append(
-                {
-                    "model": model,
-                    "dataset": dataset,
-                    "strategy": strategy,
-                    "iter": iter_name,
-                    "n_cases": n_cases,
-                    "mean_dice": mean_dice,
-                    "mean_time": mean_time,
-                }
-            )
+            records_single.append(record_i)
     return pd.DataFrame(records_single), pd.DataFrame(records_inter)
 
 
@@ -197,11 +175,12 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
     output_dir.mkdir(parents=True, exist_ok=True)
     output_files = [
         output_dir / "summary.csv",
-        output_dir / "summary_interactive.csv",
         output_dir / "dice_summary.csv",
         output_dir / "time_summary.csv",
         output_dir / "dice_summary_interactive.csv",
         output_dir / "time_summary_interactive.csv",
+        output_dir / "dice_summary_interactive_dense.csv",
+        output_dir / "time_summary_interactive_dense.csv",
     ]
     existing = [p for p in output_files if p.exists()]
     if existing and not overwrite:
@@ -214,8 +193,6 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
     df_summary, df_summary_inter = collect_results_pair(results_root)
     logger.info("-- Save Collected Single Prompt Results --")
     df_summary.to_csv(output_dir / "summary.csv", index=False)
-    logger.info("-- Save Collected Interactive Prompt Results --")
-    df_summary_inter.to_csv(output_dir / "summary_interactive.csv", index=False)
 
     if df_summary.empty:
         logger.info("-- No Single Prompt Results Found: writing empty summaries --")
@@ -257,29 +234,41 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
 
     if df_summary_inter.empty:
         logger.info("-- No Interactive Prompt Results Found: writing empty summaries --")
-        pd.DataFrame(columns=["model", "strategy", "dataset"]).to_csv(
+        empty_cols = ["model", "dataset", "strategy", "n_cases"] + [f"iter_{i}" for i in range(6)]
+        pd.DataFrame(columns=empty_cols).to_csv(
             output_dir / "dice_summary_interactive.csv", index=False
         )
-        pd.DataFrame(columns=["model", "strategy", "dataset"]).to_csv(
+        pd.DataFrame(columns=empty_cols).to_csv(
             output_dir / "time_summary_interactive.csv", index=False
+        )
+        dense_cols = ["model", "strategy", "n_datasets"] + [f"iter_{i}" for i in range(6)]
+        pd.DataFrame(columns=dense_cols).to_csv(
+            output_dir / "dice_summary_interactive_dense.csv", index=False
+        )
+        pd.DataFrame(columns=dense_cols).to_csv(
+            output_dir / "time_summary_interactive_dense.csv", index=False
         )
     else:
         logger.info("-- Process Interactive Prompt Results --")
-        pivot_df_inter_dice = df_summary_inter.pivot_table(
-            index=["model", "strategy", "dataset"],
-            columns="iter",
-            values="mean_dice",
-        ).reset_index()
-        logger.info("-- Save Interactive Prompt Dice Summary --")
+        pivot_df_inter_dice = _interactive_wide_summary(df_summary_inter, "mean_dice")
+        logger.info("-- Save Interactive Prompt Dice Summary (per dataset) --")
         pivot_df_inter_dice.to_csv(output_dir / "dice_summary_interactive.csv", index=False)
 
-        pivot_df_inter_time = df_summary_inter.pivot_table(
-            index=["model", "strategy", "dataset"],
-            columns="iter",
-            values="mean_time",
-        ).reset_index()
-        logger.info("-- Save Interactive Prompt Time Summary --")
+        pivot_df_inter_time = _interactive_wide_summary(df_summary_inter, "mean_time")
+        logger.info("-- Save Interactive Prompt Time Summary (per dataset) --")
         pivot_df_inter_time.to_csv(output_dir / "time_summary_interactive.csv", index=False)
+
+        pivot_df_inter_dice_dense = _interactive_model_summary(df_summary_inter, "mean_dice")
+        logger.info("-- Save Interactive Prompt Dice Summary (dense) --")
+        pivot_df_inter_dice_dense.to_csv(
+            output_dir / "dice_summary_interactive_dense.csv", index=False
+        )
+
+        pivot_df_inter_time_dense = _interactive_model_summary(df_summary_inter, "mean_time")
+        logger.info("-- Save Interactive Prompt Time Summary (dense) --")
+        pivot_df_inter_time_dense.to_csv(
+            output_dir / "time_summary_interactive_dense.csv", index=False
+        )
 
 
 if __name__ == "__main__":
