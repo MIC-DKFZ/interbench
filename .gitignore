@@ -15,7 +15,9 @@ build
 *.sh
 *.bashrc*
 src/interbench.egg-info/
-/models/
+configs/temp/
+configs/reruns/
+
 
 # Local tooling folders
 .agents/
@@ -25,3 +27,4 @@ src/interbench.egg-info/
 **/archive/
 **/playground
 **/plotting
+**/paper_plots
