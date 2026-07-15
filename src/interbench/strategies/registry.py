@@ -39,6 +39,10 @@ def _register_static() -> None:
         boxes,
         boxes_interactive,
         boxes_points_interactive,
+        lasso,
+        lasso_interactive,
+        scribble,
+        scribble_interactive,
     )
 
 

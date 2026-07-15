@@ -98,6 +98,19 @@ nninteractive - box_point__interactive__3d_single_slice__all_axes__all_axes_erro
 | Box   | 3D Single Slice | Sagittal | box__static__3d_single_slice__sagittal |
 | Box   | 3D Single Slice | All Axes | box__static__3d_single_slice__all_axes |
 | Box   | 2D Slice Wise   | Axial    | box__static__2d_slice_wise__axial      |
+| Lasso    | 3D Single Slice | Axial    | lasso__static__3d_single_slice__axial       |
+| Lasso    | 3D Single Slice | Coronal  | lasso__static__3d_single_slice__coronal     |
+| Lasso    | 3D Single Slice | Sagittal | lasso__static__3d_single_slice__sagittal    |
+| Lasso    | 3D Single Slice | All Axes | lasso__static__3d_single_slice__all_axes    |
+| Scribble | 3D Single Slice | Axial    | scribble__static__3d_single_slice__axial    |
+| Scribble | 3D Single Slice | Coronal  | scribble__static__3d_single_slice__coronal  |
+| Scribble | 3D Single Slice | Sagittal | scribble__static__3d_single_slice__sagittal |
+| Scribble | 3D Single Slice | All Axes | scribble__static__3d_single_slice__all_axes |
+
+`lasso` and `scribble` are **image-based** prompts (a 0/1 mask on one axis-aligned
+slice) and are only supported by `nnInteractive`.  A lasso is the filled 2D
+segmentation of the (error) region on the selected slice; a scribble is the width-2
+skeleton (centerline) of that region.
 
 # Interactive Strategies
 
@@ -135,6 +148,22 @@ nninteractive - box_point__interactive__3d_single_slice__all_axes__all_axes_erro
 | Box Point | 3D Single Slice | All Axes | All Axes FN  | box_point__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps |
 | Box Point | 2D Slice Wise   | Axial    | Axial        | box_point__interactive__2d_slice_wise__axial__axial_error__nsteps            |
 | Box Point | 2D Slice Wise   | Axial    | Axial FN     | box_point__interactive__2d_slice_wise__axial__axial_fn_error__nsteps         |
+| Lasso     | 3D Single Slice | All Axes | 3D           | lasso__interactive__3d_single_slice__all_axes__3d_error__nsteps              |
+| Lasso     | 3D Single Slice | All Axes | 3D FN        | lasso__interactive__3d_single_slice__all_axes__3d_fn_error__nsteps           |
+| Lasso     | 3D Single Slice | Axial    | Axial        | lasso__interactive__3d_single_slice__axial__axial_error__nsteps              |
+| Lasso     | 3D Single Slice | Axial    | Axial FN     | lasso__interactive__3d_single_slice__axial__axial_fn_error__nsteps           |
+| Lasso     | 3D Single Slice | Coronal  | Coronal      | lasso__interactive__3d_single_slice__coronal__coronal_error__nsteps          |
+| Lasso     | 3D Single Slice | Sagittal | Sagittal     | lasso__interactive__3d_single_slice__sagittal__sagittal_error__nsteps        |
+| Lasso     | 3D Single Slice | All Axes | All Axes     | lasso__interactive__3d_single_slice__all_axes__all_axes_error__nsteps        |
+| Lasso     | 3D Single Slice | All Axes | All Axes FN  | lasso__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps     |
+| Scribble  | 3D Single Slice | All Axes | 3D           | scribble__interactive__3d_single_slice__all_axes__3d_error__nsteps           |
+| Scribble  | 3D Single Slice | All Axes | 3D FN        | scribble__interactive__3d_single_slice__all_axes__3d_fn_error__nsteps        |
+| Scribble  | 3D Single Slice | Axial    | Axial        | scribble__interactive__3d_single_slice__axial__axial_error__nsteps           |
+| Scribble  | 3D Single Slice | Axial    | Axial FN     | scribble__interactive__3d_single_slice__axial__axial_fn_error__nsteps        |
+| Scribble  | 3D Single Slice | Coronal  | Coronal      | scribble__interactive__3d_single_slice__coronal__coronal_error__nsteps       |
+| Scribble  | 3D Single Slice | Sagittal | Sagittal     | scribble__interactive__3d_single_slice__sagittal__sagittal_error__nsteps     |
+| Scribble  | 3D Single Slice | All Axes | All Axes     | scribble__interactive__3d_single_slice__all_axes__all_axes_error__nsteps     |
+| Scribble  | 3D Single Slice | All Axes | All Axes FN  | scribble__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps  |
 
 # Interpolation Strategies
 

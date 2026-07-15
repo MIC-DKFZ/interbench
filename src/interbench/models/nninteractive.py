@@ -33,7 +33,7 @@ def iter_boxes_from_ends(boxes_2d):
 class nnInteractiveModel(InteractiveModel):
     name = "nninteractive"
     dim = 3
-    supported_prompt_types = {"points", "boxes", "mask"}
+    supported_prompt_types = {"points", "boxes", "mask", "lasso", "scribble"}
 
     def _load_model(self) -> None:
         # Undo state is saved on every interaction, partly inside the timed calls; the benchmark never undoes.
@@ -62,6 +62,7 @@ class nnInteractiveModel(InteractiveModel):
         self._affine = affine if affine is not None else np.eye(4)
         self._n_points_added = 0
         self._n_boxes_added = 0
+        self._n_masks_added = 0
 
         img_data = image
         if img_data.ndim == 3:
@@ -110,12 +111,43 @@ class nnInteractiveModel(InteractiveModel):
         self.model._predict()
         self._n_boxes_added = n_boxes
 
+    def _predict_mask(self, prompt: Prompt):
+        """Submit new lasso/scribble image interactions.
+
+        Each ``ImagePrompt`` carries a small binary crop plus a half-open
+        ``interaction_bbox`` locating it in the image; one bbox axis has size 1 (the
+        interaction's slice plane).  ``label == 1`` (FN) adds foreground, ``0`` (FP)
+        removes it.  Only interactions not yet submitted are sent, matching the
+        points/boxes accumulation logic.  The generators guarantee every ImagePrompt
+        is non-empty (empty lasso/scribble yields an empty ``Prompt``).
+        """
+        n_masks = len(prompt.image_prompts)
+        new_masks = prompt.image_prompts[self._n_masks_added :]
+        new_labels = prompt.image_prompt_labels[self._n_masks_added :]
+
+        for ip, lbl in zip(new_masks, new_labels):
+            add_fn = (
+                self.model.add_lasso_interaction
+                if ip.kind == "lasso"
+                else self.model.add_scribble_interaction
+            )
+            add_fn(
+                ip.image,
+                include_interaction=(lbl == 1),
+                run_prediction=False,
+                interaction_bbox=ip.bbox,
+            )
+        self.model._predict()
+        self._n_masks_added = n_masks
+
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
         if prompt.has_boxes:
             self._predict_box(prompt)
         if prompt.has_points:
             self._predict_point(prompt)
+        if prompt.has_image_prompts:
+            self._predict_mask(prompt)
 
         seg = self.model.target_buffer  # np.copy(self.model.target_buffer).astype(np.uint8)
         # Quick local debug viewer: uncomment when needed.
@@ -203,4 +235,4 @@ class nnInteractiveModel(InteractiveModel):
 class nnInteractiveModel3DBBox(nnInteractiveModel):
     name = "nninteractive_3dbbox"
     dim = 3
-    supported_prompt_types = {"points", "boxes", "mask"}
+    supported_prompt_types = {"points", "boxes", "mask", "lasso", "scribble"}

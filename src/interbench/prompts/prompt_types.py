@@ -15,11 +15,28 @@ from pathlib import Path
 import numpy as np
 
 
+@dataclass
+class ImagePrompt:
+    """A single image-based (lasso / scribble) interaction.
+
+    ``image`` is a small binary crop (values 0/1) of the interaction and ``bbox``
+    localises it in canonical voxel space as half-open ``[[i0, i1], [j0, j1],
+    [k0, k1]]`` intervals whose sizes match ``image.shape``.  Because lasso and
+    scribble live on a single axis-aligned slice, exactly one of the three bbox
+    dimensions has size 1 (the through-plane axis of the interaction).
+    """
+
+    kind: str  # "lasso" | "scribble"
+    image: np.ndarray  # uint8 crop, one axis size 1, values 0/1
+    bbox: list[list[int]]  # [[i0, i1], [j0, j1], [k0, k1]] half-open
+
+
 def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
     """Merge an accumulated prompt with a newer corrective prompt.
 
     Points are concatenated.  2D boxes and their labels are merged by slice,
-    with newer boxes replacing older boxes on the same slice.  Singleton fields
+    with newer boxes replacing older boxes on the same slice.  Image prompts
+    (lasso / scribble) and their labels are concatenated.  Singleton fields
     such as a 3D box, its label, and mask prefer the newer prompt when present.
     """
     if not a.prompt_types and not b.prompt_types:
@@ -48,12 +65,26 @@ def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
         boxes = b.boxes
         box_labels = b.box_labels
 
+    image_prompts = None
+    image_prompt_labels = None
+    if a.has_image_prompts and b.has_image_prompts:
+        image_prompts = a.image_prompts + b.image_prompts
+        image_prompt_labels = np.concatenate([a.image_prompt_labels, b.image_prompt_labels], axis=0)
+    elif a.has_image_prompts:
+        image_prompts = a.image_prompts
+        image_prompt_labels = a.image_prompt_labels
+    elif b.has_image_prompts:
+        image_prompts = b.image_prompts
+        image_prompt_labels = b.image_prompt_labels
+
     return Prompt(
         points=points,
         point_labels=point_labels,
         boxes=boxes,
         box_labels=box_labels,
         mask=b.mask if b.has_mask else a.mask,
+        image_prompts=image_prompts,
+        image_prompt_labels=image_prompt_labels,
     )
 
 
@@ -69,6 +100,8 @@ class Prompt:
         boxes:        Nx3x2 array of box coordinates [[i_min, i_max], [j_min, j_max], [k_min, k_max]].
         box_labels:   N array, 1 = foreground, 0 = background.
         mask:         3D binary array, same shape as image.
+        image_prompts:       list of ImagePrompt (lasso / scribble interactions).
+        image_prompt_labels: N array, 1 = foreground/include, 0 = background/exclude.
     """
 
     points: np.ndarray | None = None
@@ -76,6 +109,8 @@ class Prompt:
     boxes: np.ndarray | None = None
     box_labels: np.ndarray | None = None
     mask: np.ndarray | None = None
+    image_prompts: list[ImagePrompt] | None = None
+    image_prompt_labels: np.ndarray | None = None
 
     # ------------------------------------------------------------------
     # Convenience queries
@@ -92,6 +127,10 @@ class Prompt:
     @property
     def has_mask(self) -> bool:
         return self.mask is not None
+
+    @property
+    def has_image_prompts(self) -> bool:
+        return self.image_prompts is not None and len(self.image_prompts) > 0
 
     def slices_with_prompts(self) -> np.ndarray:
         """Return sorted array of slice indices that have at least one prompt."""
@@ -113,6 +152,8 @@ class Prompt:
             types.add("boxes")
         if self.has_mask:
             types.add("mask")
+        if self.has_image_prompts:
+            types.update(ip.kind for ip in self.image_prompts)
         return types
 
     # ------------------------------------------------------------------
@@ -127,7 +168,7 @@ class Prompt:
         if self.has_boxes:
             d["boxes"] = self.boxes.tolist()
             d["box_labels"] = self.box_labels.tolist()
-        # mask is intentionally not serialised (too large)
+        # mask and image_prompts (lasso/scribble) are intentionally not serialised
         return d
 
     @classmethod

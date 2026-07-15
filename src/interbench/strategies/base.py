@@ -31,7 +31,7 @@ class InteractivePromptStrategy(PromptStrategy, ABC):
     _initial_cls: ClassVar[type[PromptStrategy]]
     _correction_cls: ClassVar[type[PromptStrategy | Protocol]]
     _error_cls: ClassVar[Callable]
-    label_property: ClassVar[str]  # point_labels or box_labels
+    label_property: ClassVar[str]  # point_labels, box_labels or image_prompt_labels
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
         return self._initial_cls().generate(gt, seed=seed)
