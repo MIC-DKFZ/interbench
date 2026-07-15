@@ -1,13 +1,16 @@
 """Public strategy API."""
 
-from interbench.strategies.base import PromptStrategy
-
-from interbench.archive.interactive import InteractivePointStrategy
+from interbench.strategies.base import PromptStrategy, InteractivePromptStrategy
+from interbench.strategies.boxes import *
+from interbench.strategies.points import *
+from interbench.strategies.points_interactive import *
+from interbench.strategies.boxes_interactive import *
+from interbench.strategies.boxes_points_interactive import *
 from interbench.strategies.registry import STRATEGY_REGISTRY, get_strategy
 
 __all__ = [
     "PromptStrategy",
-    "InteractivePointStrategy",
+    "InteractivePromptStrategy",
     "STRATEGY_REGISTRY",
     "get_strategy",
 ]

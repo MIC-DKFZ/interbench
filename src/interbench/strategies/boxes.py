@@ -1,54 +1,77 @@
-"""Box-based non-interactive strategy classes."""
-
-from __future__ import annotations
-
-import numpy as np
-
-from interbench.prompts.prompt_types import Prompt
-from interbench.prompts import boxes as bx
+from interbench.prompts.boxes.box_prompts import (
+    Box3DPrompt,
+    Box2DSingleSlicePrompt,
+    Boxes2DSliceWisePrompt,
+)
 from interbench.strategies.base import PromptStrategy
+from interbench.prompts.prompt_types import Prompt
+import numpy as np
+from interbench.strategies.registry import register_static_strategy
+
+# --- Box 3D  --- #
 
 
-class Box3D(PromptStrategy):
-    name = "box_3d"
+@register_static_strategy
+class BoxStatic3D3D(PromptStrategy):
+    name = "box__static__3d__3d"
     prompt_dim = 3
-    required_prompt_types = {"boxes_3d"}
+    required_prompt_types = {"boxes"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.box_3d(gt, seed=seed)
+        return Box3DPrompt._generate(gt)
 
 
-class Boxes2DPerSlice(PromptStrategy):
-    name = "boxes_2d_per_slice"
+# --- Box 3D Single Slice --- #
+
+
+@register_static_strategy
+class BoxStatic3DSingleSliceAxial(PromptStrategy):
+    name = "box__static__3d_single_slice__axial"
+    prompt_dim = 3
+    required_prompt_types = {"boxes"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Box2DSingleSlicePrompt._generate(gt, axis=0)
+
+
+@register_static_strategy
+class BoxStatic3DSingleSliceCoronal(PromptStrategy):
+    name = "box__static__3d_single_slice__coronal"
+    prompt_dim = 3
+    required_prompt_types = {"boxes"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Box2DSingleSlicePrompt._generate(gt, axis=1)
+
+
+@register_static_strategy
+class BoxStatic3DSingleSliceSagittal(PromptStrategy):
+    name = "box__static__3d_single_slice__sagittal"
+    prompt_dim = 3
+    required_prompt_types = {"boxes"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Box2DSingleSlicePrompt._generate(gt, axis=2)
+
+
+@register_static_strategy
+class BoxStatic3DSingleSliceAllAxes(PromptStrategy):
+    name = "box__static__3d_single_slice__all_axes"
+    prompt_dim = 3
+    required_prompt_types = {"boxes"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Box2DSingleSlicePrompt._generate(gt, axis=None)
+
+
+# --- Box 2D Slice Wise --- #
+
+
+@register_static_strategy
+class BoxStatic2DSliceWiseAxial(PromptStrategy):
+    name = "box__static__2d_slice_wise__axial"
     prompt_dim = 2
-    required_prompt_types = {"boxes_2d"}
+    required_prompt_types = {"boxes"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.boxes_2d_per_slice(gt, seed=seed)
-
-
-class Boxes2DPerSliceFrom3D(PromptStrategy):
-    name = "boxes_2d_per_slice_from_3d"
-    prompt_dim = 2
-    required_prompt_types = {"boxes_2d"}
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.boxes_2d_per_slice_from_3d(gt, seed=seed)
-
-
-class Box2DMiddleSlice(PromptStrategy):
-    name = "box_2d_middle_slice"
-    prompt_dim = 3
-    required_prompt_types = {"boxes_2d"}
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.box_2d_middle_slice(gt, seed=seed)
-
-
-class Box2DMiddleSliceFrom3D(PromptStrategy):
-    name = "box_2d_middle_slice_from_3d"
-    prompt_dim = 3
-    required_prompt_types = {"boxes_2d"}
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return bx.box_2d_middle_slice_from_3d(gt, seed=seed)
+        return Boxes2DSliceWisePrompt._generate(gt, axis=0)

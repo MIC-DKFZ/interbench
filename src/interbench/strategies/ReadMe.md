@@ -1,0 +1,151 @@
+# Model Mapping
+
+Behaviour:
+- Slice Selection: Slice with Maximum Foreground
+- Point Selection: EDT Center (2D Per Slice or 3D for volume)
+- Error Selection: Largest Connected Error Component (2D Per Slice or 3D for volume)
+- User Symulation:
+  - 3D
+  - 2D only Axial
+  - 2D All Axes
+
+
+PreExperiments:
+- nninteractive
+  - Points Axes
+    - point__static__3d__axial
+    - point__static__3d__coronal
+    - point__static__3d__sagittal
+  - Boxes Axes
+    - box__static__3d_single_slice__axial
+    - box__static__3d_single_slice__coronal
+    - box__static__3d_single_slice__sagittal
+  - Point Interactive
+    - point__interactive__3d__3d__3d_error__nsteps
+    - point__interactive__3d__all_axes__all_axes_error__nsteps
+    - point__interactive__3d__axial__axial_error__nsteps
+  - Box Interactive
+    - box__interactive__3d_single_slice__all_axes__3d_error__nsteps
+    - box__interactive__3d_single_slice__all_axes__all_axes_error__nsteps
+    - box__interactive__3d_single_slice__axial__axial_error__nsteps
+    - box_point__interactive__3d_single_slice__all_axes__3d_error__nsteps
+    - box_point__interactive__3d_single_slice__all_axes__all_axes_error__nsteps
+    - box_point__interactive__3d_single_slice__axial__axial_error__nsteps
+  - Box 3D
+    - box__static__3d__3d
+
+
+Fig 2a)
+Fig 2b)
+Fig 2c
+
+Fig 3a)
+Fig 3b)
+Fig 3c)
+Fig 3d)
+
+### Point
+
+sam2video -     point__interactive__3d__all_axes__all_axes_error__10steps
+medsam2 -       point__interactive__3d__axial__axial_fn_error__10steps
+sammed3d -      point__interactive__3d__3d__3d_error__10steps
+segvol -        point__interactive__3d__3d__3d_fn_error__10steps
+vista3d -       point__interactive__3d__all_axes__3d_error__10steps
+nninteractive - point__interactive__3d__all_axes__3d_error__10steps
+
+### Box 
+sam2video -     box_point__interactive__3d_single_slice__axial__axial_error__10steps
+medsam2 -       box_point__interactive__3d_single_slice__axial__axial_fn_error__10steps
+nninteractive - box__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+nninteractive - box_point__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+
+## 2D Models
+
+| Model           | Config Name    | Point Scope   | Point Interaction | Box Scope     | Box Interaction |
+|-----------------|----------------|---------------|-------------------|---------------|-----------------|
+| SAM             | sam            | 2D Per Slice  | Mixed Error       | 2D Per Slice  | Box + Point     |
+| SAM2            | sam2           | 2D Per Slice  | Mixed Error       | 2D Per Slice  | Box + Point     |
+| MedSam          | medsam         | ---           | ---               | 2D Per Slice  | ---             |
+| SamMed 2D       | sammed2d       | 2D Per Slice  | Mixed Error       | 2D Per Slice  | Box + Point     |
+| Scribble Prompt | scribbleprompt | 2D Per Slice  | Mixed Error       | 2D Per Slice  | Box + Point     |
+
+## 3D Models
+
+| Model          | Name           | Point Scope | Point Interaction | Box Scope       | Box Interaction  |
+|----------------|----------------|-------------|-------------------|-----------------|------------------|
+| SAM2 Video     | sam2video      | 3D          | Mixed Error       | 3D Single Slice | Box + Point      |
+| MedSam2        | medsam2        | 3D          | FN Error          | 3D Single Slice | Box + Point      |
+| Sammed3d       | sammed3d       | 3D          | Mixed Error       | ---             | ---              |
+| Segvol         | segvol         | 3D          | FN Error          | 3D              | ---              |
+| Vista3D        | vista3d        | 3D          | Mixed Error       | ---             | ---              |
+| nnInteractive  | nninteractive  | 3D          | Mixed Error       | 3D Single Slice | Box, Box + Point |
+
+# Static Strategies
+
+`{type}__static__{scope}__{source}`
+
+| Type  | Scope           | Source   | Name                                   |
+|-------|-----------------|----------|----------------------------------------|
+| Point | 3D              | 3D       | point__static__3d__3d                  |
+| Point | 3D              | Axial    | point__static__3d__axial               |
+| Point | 3D              | Coronal  | point__static__3d__coronal             |
+| Point | 3D              | Sagittal | point__static__3d__sagittal            |
+| Point | 3D              | All Axes | point__static__3d__all_axes            |
+| Point | 2D Slice Wise   | Axial    | point__static__2d_slice_wise__axial    |
+| Box   | 3D              | 3D       | box__static__3d__3d                    |
+| Box   | 3D Single Slice | Axial    | box__static__3d_single_slice__axial    |
+| Box   | 3D Single Slice | Coronal  | box__static__3d_single_slice__coronal  |
+| Box   | 3D Single Slice | Sagittal | box__static__3d_single_slice__sagittal |
+| Box   | 3D Single Slice | All Axes | box__static__3d_single_slice__all_axes |
+| Box   | 2D Slice Wise   | Axial    | box__static__2d_slice_wise__axial      |
+
+# Interactive Strategies
+
+`{type}__interactive__{scope}__{source}__{error_region}_error__{n}steps`
+
+| Type      | Scope           | Source   | Error Region | Name                                                                         |
+|-----------|-----------------|----------|--------------|------------------------------------------------------------------------------|
+| Point     | 3D              | 3D       | 3D           | point__interactive__3d__3d__3d_error__nsteps                                 |
+| Point     | 3D              | 3D       | 3D FN        | point__interactive__3d__3d__3d_fn_error__nsteps                              |
+| Point     | 3D              | All Axes | 3D           | point__interactive__3d__all_axes__3d_error__nsteps                           |
+| Point     | 3D              | All Axes | 3D FN        | point__interactive__3d__all_axes__3d_fn_error__nsteps                        |
+| Point     | 3D              | Axial    | Axial        | point__interactive__3d__axial__axial_error__nsteps                           |
+| Point     | 3D              | Axial    | Axial FN     | point__interactive__3d__axial__axial_fn_error__nsteps                        |
+| Point     | 3D              | All Axes | All Axes     | point__interactive__3d__all_axes__all_axes_error__nsteps                     |
+| Point     | 3D              | All Axes | All Axes FN  | point__interactive__3d__all_axes__all_axes_fn_error__nsteps                  |
+| Point     | 2D Slice Wise   | Axial    | Axial        | point__interactive__2d_slice_wise__axial__axial_error__nsteps                |
+| Point     | 2D Slice Wise   | Axial    | Axial FN     | point__interactive__2d_slice_wise__axial__axial_fn_error__nsteps             |
+| Box       | 3D              | 3D       | 3D           | box__interactive__3d__3d__3d_error__nsteps                                   |
+| Box       | 3D              | 3D       | 3D FN        | box__interactive__3d__3d__3d_fn_error__nsteps                                |
+| Box       | 3D Single Slice | All Axes | 3D           | box__interactive__3d_single_slice__all_axes__3d_error__nsteps                |
+| Box       | 3D Single Slice | All Axes | 3D FN        | box__interactive__3d_single_slice__all_axes__3d_fn_error__nsteps             |
+| Box       | 3D Single Slice | Axial    | Axial        | box__interactive__3d_single_slice__axial__axial_error__nsteps                |
+| Box       | 3D Single Slice | Axial    | Axial FN     | box__interactive__3d_single_slice__axial__axial_fn_error__nsteps             |
+| Box       | 3D Single Slice | All Axes | All Axes     | box__interactive__3d_single_slice__all_axes__all_axes_error__nsteps          |
+| Box       | 3D Single Slice | All Axes | All Axes FN  | box__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps       |
+| Box       | 2D Slice Wise   | Axial    | Axial        | box__interactive__2d_slice_wise__axial__axial_error__nsteps                  |
+| Box       | 2D Slice Wise   | Axial    | Axial FN     | box__interactive__2d_slice_wise__axial__axial_fn_error__nsteps               |
+| Box Point | 3D              | 3D       | 3D           | box_point__interactive__3d__3d__3d_error__nsteps                             |
+| Box Point | 3D              | 3D       | 3DFN         | box_point__interactive__3d__3d__3d_fn_error__nsteps                          |
+| Box Point | 3D Single Slice | All Axes | 3D           | box_point__interactive__3d_single_slice__all_axes__3d_error__nsteps          |
+| Box Point | 3D Single Slice | All Axes | 3D FN        | box_point__interactive__3d_single_slice__all_axes__3d_fn_error__nsteps       |
+| Box Point | 3D Single Slice | Axial    | Axial        | box_point__interactive__3d_single_slice__axial__axial_error__nsteps          |
+| Box Point | 3D Single Slice | Axial    | Axial FN     | box_point__interactive__3d_single_slice__axial__axial_fn_error__nsteps       |
+| Box Point | 3D Single Slice | All Axes | All Axes     | box_point__interactive__3d_single_slice__all_axes__all_axes_error__nsteps    |
+| Box Point | 3D Single Slice | All Axes | All Axes FN  | box_point__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps |
+| Box Point | 2D Slice Wise   | Axial    | Axial        | box_point__interactive__2d_slice_wise__axial__axial_error__nsteps            |
+| Box Point | 2D Slice Wise   | Axial    | Axial FN     | box_point__interactive__2d_slice_wise__axial__axial_fn_error__nsteps         |
+
+# Interpolation Strategies
+
+`box__static__{scope}__{source}__interpolation_{n}parts`
+
+| Type  | Scope         | Source | Steps | Name                                                 |
+|-------|---------------|--------|-------|------------------------------------------------------|
+| Box   | 2D Slice Wise | 3D     | 1     | box__static__2d_per_slice__3d__interpolation_1parts  | 
+| Box   | 2D Slice Wise | 3D     | 2     | box__static__2d_per_slice__3d__interpolation_2parts  | 
+| Box   | 2D Slice Wise | 3D     | 4     | box__static__2d_per_slice__3d__interpolation_4parts  | 
+| Box   | 2D Slice Wise | 3D     | 8     | box__static__2d_per_slice__3d__interpolation_8parts  | 
+| Box   | 2D Slice Wise | 3D     | 16    | box__static__2d_per_slice__3d__interpolation_16parts | 
+| Box   | 2D Slice Wise | 3D     | 32    | box__static__2d_per_slice__3d__interpolation_32parts | 
+| Box   | 2D Slice Wise | 3D     | 64    | box__static__2d_per_slice__3d__interpolation_64parts | 

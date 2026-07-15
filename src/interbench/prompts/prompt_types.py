@@ -36,27 +36,23 @@ def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
         points = b.points
         point_labels = b.point_labels
 
-    boxes_2d = None
-    boxes_2d_labels = None
-    if a.has_boxes_2d or b.has_boxes_2d:
-        boxes_2d = {}
-        boxes_2d_labels = {}
-        if a.has_boxes_2d:
-            boxes_2d.update(a.boxes_2d)
-            if a.boxes_2d_labels is not None:
-                boxes_2d_labels.update(a.boxes_2d_labels)
-        if b.has_boxes_2d:
-            boxes_2d.update(b.boxes_2d)
-            if b.boxes_2d_labels is not None:
-                boxes_2d_labels.update(b.boxes_2d_labels)
+    boxes = None
+    box_labels = None
+    if a.has_boxes and b.has_boxes:
+        boxes = np.concatenate([a.boxes, b.boxes], axis=0)
+        box_labels = np.concatenate([a.box_labels, b.box_labels], axis=0)
+    elif a.has_boxes:
+        boxes = a.boxes
+        box_labels = a.box_labels
+    elif b.has_boxes:
+        boxes = b.boxes
+        box_labels = b.box_labels
 
     return Prompt(
         points=points,
         point_labels=point_labels,
-        boxes_3d=b.boxes_3d if b.has_boxes_3d else a.boxes_3d,
-        boxes_3d_label=b.boxes_3d_label if b.has_boxes_3d else a.boxes_3d_label,
-        boxes_2d=boxes_2d,
-        boxes_2d_labels=boxes_2d_labels,
+        boxes=boxes,
+        box_labels=box_labels,
         mask=b.mask if b.has_mask else a.mask,
     )
 
@@ -70,19 +66,15 @@ class Prompt:
     Attributes:
         points:       Nx3 array of voxel coordinates (i, j, k).
         point_labels: N array, 1 = foreground, 0 = background.
-        boxes_3d:     Pair (min_ijk, max_ijk), each shape (3,).
-        boxes_3d_label: Label for the 3D box, 1 = foreground, 0 = background.
-        boxes_2d:     Dict mapping slice index → (imin, jmin, imax, jmax).
-        boxes_2d_labels: Dict mapping slice index → box label.
+        boxes:        Nx3x2 array of box coordinates [[i_min, i_max], [j_min, j_max], [k_min, k_max]].
+        box_labels:   N array, 1 = foreground, 0 = background.
         mask:         3D binary array, same shape as image.
     """
 
     points: np.ndarray | None = None
     point_labels: np.ndarray | None = None
-    boxes_3d: tuple[np.ndarray, np.ndarray] | None = None
-    boxes_3d_label: int | None = None
-    boxes_2d: dict[int, np.ndarray] | None = None
-    boxes_2d_labels: dict[int, int] | None = None
+    boxes: np.ndarray | None = None
+    box_labels: np.ndarray | None = None
     mask: np.ndarray | None = None
 
     # ------------------------------------------------------------------
@@ -94,12 +86,8 @@ class Prompt:
         return self.points is not None and len(self.points) > 0
 
     @property
-    def has_boxes_3d(self) -> bool:
-        return self.boxes_3d is not None
-
-    @property
-    def has_boxes_2d(self) -> bool:
-        return self.boxes_2d is not None and len(self.boxes_2d) > 0
+    def has_boxes(self) -> bool:
+        return self.boxes is not None and len(self.boxes) > 0
 
     @property
     def has_mask(self) -> bool:
@@ -108,10 +96,11 @@ class Prompt:
     def slices_with_prompts(self) -> np.ndarray:
         """Return sorted array of slice indices that have at least one prompt."""
         slices: set[int] = set()
+        # TODO for all axis
         if self.has_points:
             slices.update(self.points[:, 0].astype(int).tolist())
-        if self.has_boxes_2d:
-            slices.update(self.boxes_2d.keys())
+        if self.has_boxes:
+            slices.update(self.boxes[:, 0, 0].astype(int).tolist())
         return np.sort(list(slices))
 
     @property
@@ -120,10 +109,8 @@ class Prompt:
         types: set[str] = set()
         if self.has_points:
             types.add("points")
-        if self.has_boxes_3d:
-            types.add("boxes_3d")
-        if self.has_boxes_2d:
-            types.add("boxes_2d")
+        if self.has_boxes:
+            types.add("boxes")
         if self.has_mask:
             types.add("mask")
         return types
@@ -137,16 +124,9 @@ class Prompt:
         if self.has_points:
             d["points"] = self.points.tolist()
             d["point_labels"] = self.point_labels.tolist()
-        if self.has_boxes_3d:
-            d["boxes_3d"] = [self.boxes_3d[0].tolist(), self.boxes_3d[1].tolist()]
-            if self.boxes_3d_label is not None:
-                d["boxes_3d_label"] = int(self.boxes_3d_label)
-        if self.has_boxes_2d:
-            d["boxes_2d"] = {str(k): v.tolist() for k, v in self.boxes_2d.items()}
-            if self.boxes_2d_labels is not None:
-                d["boxes_2d_labels"] = {
-                    str(k): int(v) for k, v in self.boxes_2d_labels.items()
-                }
+        if self.has_boxes:
+            d["boxes"] = self.boxes.tolist()
+            d["box_labels"] = self.box_labels.tolist()
         # mask is intentionally not serialised (too large)
         return d
 
@@ -154,23 +134,14 @@ class Prompt:
     def from_json(cls, data: dict) -> Prompt:
         points = np.array(data["points"]) if "points" in data else None
         point_labels = np.array(data["point_labels"]) if "point_labels" in data else None
-        boxes_3d = None
-        if "boxes_3d" in data:
-            boxes_3d = (np.array(data["boxes_3d"][0]), np.array(data["boxes_3d"][1]))
-        boxes_3d_label = data.get("boxes_3d_label")
-        boxes_2d = None
-        if "boxes_2d" in data:
-            boxes_2d = {int(k): np.array(v) for k, v in data["boxes_2d"].items()}
-        boxes_2d_labels = None
-        if "boxes_2d_labels" in data:
-            boxes_2d_labels = {int(k): int(v) for k, v in data["boxes_2d_labels"].items()}
+        boxes = np.array(data["boxes"]) if "boxes" in data else None
+        box_labels = np.array(data["box_labels"]) if "box_labels" in data else None
+
         return cls(
             points=points,
             point_labels=point_labels,
-            boxes_3d=boxes_3d,
-            boxes_3d_label=boxes_3d_label,
-            boxes_2d=boxes_2d,
-            boxes_2d_labels=boxes_2d_labels,
+            boxes=boxes,
+            box_labels=box_labels,
         )
 
     def save(self, path: Path) -> None:

@@ -1,126 +1,110 @@
-from __future__ import annotations
-
-from typing import ClassVar
-
-import numpy as np
-
-from interbench.prompts.prompt_types import Prompt
-from interbench.prompts import points_interactive as pt
-from interbench.strategies.base import PromptStrategy
-from interbench.strategies.points import (
-    Point3DEdtCenter,
-    Points2DEdtCenterPerSlice,
-    Points2DCentroidPerSlice,
-    Point3DCentroid,
+from interbench.strategies.registry import register_interactive_strategy
+from interbench.strategies.base import (
+    Interactive3DPromptStrategy3DError,
+    Interactive2DSliceWisePromptStrategyAxialError,
+    Interactive3DSingleSlicePromptStrategyAxialError,
+    Interactive3DSingleSlicePromptStrategyAllAxesError,
 )
+from interbench.strategies.points import (
+    PointStatic3D3D,
+    PointStatic3DAxial,
+    PointStatic3DAllAxes,
+    PointStatic2DSliceWiseAxial,
+)
+from interbench.prompts.error_regions import MixedErrorRegions, FNErrorRegions
+from interbench.prompts.points.point_prompts import Point2DSingleSlicePrompt
 
 
-class InteractivePointStrategy(PromptStrategy):
-    """Base for interactive refinement strategies (point prompts only).
-
-    Subclasses set ``_initial_cls`` (a static PromptStrategy class) and
-    ``n_steps``.  The runner calls ``generate()`` for step 0 and
-    ``generate_correction()`` for steps 1..n_steps.
-    """
-
+# --- Point - 3D - 3D Error --- #
+@register_interactive_strategy
+class PointInteractive3D3D3DError10Steps(Interactive3DPromptStrategy3DError):
+    name = "point__interactive__3d__3d__3d_error__10steps"
     required_prompt_types = {"points"}
-    is_interactive = True
-    n_steps: ClassVar[int] = 5
-    _initial_cls: ClassVar[type[PromptStrategy]]
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        """Initial prompt (step 0)."""
-        return self._initial_cls().generate(gt, seed)
-
-    def generate_correction(
-        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-    ) -> Prompt:
-        """Corrective prompt: one random misclassified voxel."""
-        return pt.sample_misclassified_point(pred, gt, seed)
-
-
-class InteractivePerSlicePointStrategy(InteractivePointStrategy):
-    """Interactive strategy that issues one corrective point per active slice."""
-
-    def generate_correction(
-        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-    ) -> Prompt:
-        return pt.sample_misclassified_point_per_slice(pred, gt, seed)
-
-
-class PositiveOnlyInteractiveStrategy(InteractivePointStrategy):
-    """Interactive strategy that only adds positive corrective points."""
-
-    def generate_correction(
-        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-    ) -> Prompt:
-        return pt.sample_false_negative_point(pred, gt, seed)
-
-
-class PositiveOnlyPerSliceInteractiveStrategy(InteractivePerSlicePointStrategy):
-    """Per-slice variant: one positive-only corrective point per active slice."""
-
-    def generate_correction(
-        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
-    ) -> Prompt:
-        return pt.sample_false_negative_point_per_slice(pred, gt, seed)
-
-
-####################
-
-
-class Point3DCentroidInteractive5steps(InteractivePointStrategy):
-    name = "point_3d_centroid_interactive_5steps"
     prompt_dim = 3
-    _initial_cls = Point3DCentroid
-    n_steps = 5
+    n_steps = 10
+    _initial_cls = PointStatic3D3D
+    _correction_cls = PointStatic3D3D
+    _error_cls = MixedErrorRegions.largest_error_from_3d
+    label_property = "point_labels"
 
 
-class Points2DCentroidPerSliceInteractive5steps(InteractivePerSlicePointStrategy):
-    name = "points_2d_centroid_per_slice_interactive_5steps"
-    prompt_dim = 2
-    _initial_cls = Points2DCentroidPerSlice
-    n_steps = 5
+@register_interactive_strategy
+class PointInteractive3D3D3DFNError10Steps(PointInteractive3D3D3DError10Steps):
+    name = "point__interactive__3d__3d__3d_fn_error__10steps"
+    _error_cls = FNErrorRegions.largest_error_from_3d
 
 
-class Point3DEdtCenterInteractive5steps(InteractivePointStrategy):
-    name = "point_3d_edt_center_interactive_5steps"
+# --- Point - 3D Single Slice - 3D Error --- #
+@register_interactive_strategy
+class PointInteractive3DAllAxes3DError10Steps(Interactive3DPromptStrategy3DError):
+    name = "point__interactive__3d__all_axes__3d_error__10steps"
+    required_prompt_types = {"points"}
     prompt_dim = 3
-    _initial_cls = Point3DEdtCenter
-    n_steps = 5
+    n_steps = 10
+    _initial_cls = PointStatic3DAllAxes
+    _correction_cls = PointStatic3DAllAxes
+    _error_cls = MixedErrorRegions.largest_error_from_3d
+    label_property = "point_labels"
 
 
-class Points2DEdtCenterPerSliceInteractive5steps(InteractivePerSlicePointStrategy):
-    name = "points_2d_edt_center_per_slice_interactive_5steps"
-    prompt_dim = 2
-    _initial_cls = Points2DEdtCenterPerSlice
-    n_steps = 5
+@register_interactive_strategy
+class PointInteractive3DAllAxes3DFNError10Steps(PointInteractive3DAllAxes3DError10Steps):
+    name = "point__interactive__3d__all_axes__3d_fn_error__10steps"
+    _error_cls = FNErrorRegions.largest_error_from_3d
 
 
-################################
-class Point3DCentroidPositiveInteractive5steps(PositiveOnlyInteractiveStrategy):
-    name = "point_3d_centroid_interactive_positiveonly_5steps"
+# --- Point - 3D Single Slice - Axial Error --- #
+@register_interactive_strategy
+class PointInteractive3DAxialAxialError10Steps(Interactive3DSingleSlicePromptStrategyAxialError):
+    name = "point__interactive__3d__axial__axial_error__10steps"
+    required_prompt_types = {"points"}
     prompt_dim = 3
-    _initial_cls = Point3DCentroid
-    n_steps = 5
+    n_steps = 10
+    _initial_cls = PointStatic3DAxial
+    _correction_cls = Point2DSingleSlicePrompt
+    _error_cls = MixedErrorRegions.largest_error_per_slice
+    label_property = "point_labels"
 
 
-class Points2DCentroidPerSlicePositiveInteractive5steps(PositiveOnlyPerSliceInteractiveStrategy):
-    name = "points_2d_centroid_per_slice_interactive_positiveonly_5steps"
-    prompt_dim = 2
-    _initial_cls = Points2DCentroidPerSlice
-    n_steps = 5
+@register_interactive_strategy
+class PointInteractive3DAxialAxialFNError10Steps(PointInteractive3DAxialAxialError10Steps):
+    name = "point__interactive__3d__axial__axial_fn_error__10steps"
+    _error_cls = FNErrorRegions.largest_error_per_slice
 
 
-class Point3DEdtCenterPositiveInteractive5steps(PositiveOnlyInteractiveStrategy):
-    name = "point_3d_edt_center_interactive_positiveonly_5steps"
+# --- Point - 3D Single Slice - All Axes Error --- #
+@register_interactive_strategy
+class PointInteractive3DAllAxesAllAxesError10Steps(Interactive3DSingleSlicePromptStrategyAllAxesError):
+    name = "point__interactive__3d__all_axes__all_axes_error__10steps"
+    required_prompt_types = {"points"}
     prompt_dim = 3
-    _initial_cls = Point3DEdtCenter
-    n_steps = 5
+    n_steps = 10
+    _initial_cls = PointStatic3DAllAxes
+    _correction_cls = Point2DSingleSlicePrompt
+    _error_cls = MixedErrorRegions.largest_error_per_slice
+    label_property = "point_labels"
 
 
-class Points2DEdtCenterPerSlicePositiveInteractive5steps(PositiveOnlyPerSliceInteractiveStrategy):
-    name = "points_2d_edt_center_per_slice_interactive_positiveonly_5steps"
+@register_interactive_strategy
+class PointInteractive3DAllAxesAllAxesFNError10Steps(PointInteractive3DAllAxesAllAxesError10Steps):
+    name = "point__interactive__3d__all_axes__all_axes_fn_error__10steps"
+    _error_cls = FNErrorRegions.largest_error_per_slice
+
+
+# --- Point - 2D Slice Wise - Axial Error --- #
+@register_interactive_strategy
+class PointInteractive2DSliceWiseAxialAxialError10Steps(Interactive2DSliceWisePromptStrategyAxialError):
+    name = "point__interactive__2d_slice_wise__axial__axial_error__10steps"
+    required_prompt_types = {"points"}
     prompt_dim = 2
-    _initial_cls = Points2DEdtCenterPerSlice
-    n_steps = 5
+    n_steps = 10
+    _initial_cls = PointStatic2DSliceWiseAxial
+    _correction_cls = PointStatic2DSliceWiseAxial
+    _error_cls = MixedErrorRegions.largest_error_per_slice
+    label_property = "point_labels"
+
+
+@register_interactive_strategy
+class PointInteractive2DSliceWiseAxialAxialFNError10Steps(PointInteractive2DSliceWiseAxialAxialError10Steps):
+    name = "point__interactive__2d_slice_wise__axial__axial_fn_error__10steps"
+    _error_cls = FNErrorRegions.largest_error_per_slice

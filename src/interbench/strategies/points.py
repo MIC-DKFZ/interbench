@@ -1,45 +1,77 @@
-"""Point-based non-interactive strategy classes."""
-
-from __future__ import annotations
-
-import numpy as np
-
-from interbench.prompts.prompt_types import Prompt
-from interbench.prompts import points as pt
+from interbench.prompts.points.point_prompts import (
+    Point3DPrompt,
+    Point2DSingleSlicePrompt,
+    Point2DSliceWisePrompt,
+)
 from interbench.strategies.base import PromptStrategy
+from interbench.prompts.prompt_types import Prompt
+import numpy as np
+from interbench.strategies.registry import register_static_strategy
+
+# --- Point 3D  --- #
 
 
-class Point3DCentroid(PromptStrategy):
-    name = "point_3d_centroid"
+@register_static_strategy
+class PointStatic3D3D(PromptStrategy):
+    name = "point__static__3d__3d"
     prompt_dim = 3
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return pt.point_3d_centroid(gt)
+        return Point3DPrompt._generate(gt)
 
 
-class Points2DCentroidPerSlice(PromptStrategy):
-    name = "points_2d_centroid_per_slice"
-    prompt_dim = 2
-    required_prompt_types = {"points"}
-
-    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return pt.points_2d_centroid_per_slice(gt)
+# --- Point 3D Single Slice --- #
 
 
-class Point3DEdtCenter(PromptStrategy):
-    name = "point_3d_edt_center"
+@register_static_strategy
+class PointStatic3DAxial(PromptStrategy):
+    name = "point__static__3d__axial"
     prompt_dim = 3
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return pt.point_3d_edt_center(gt, seed=seed)
+        return Point2DSingleSlicePrompt._generate(gt, axis=0)
 
 
-class Points2DEdtCenterPerSlice(PromptStrategy):
-    name = "points_2d_edt_center_per_slice"
+@register_static_strategy
+class PointStatic3DCoronal(PromptStrategy):
+    name = "point__static__3d__coronal"
+    prompt_dim = 3
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Point2DSingleSlicePrompt._generate(gt, axis=1)
+
+
+@register_static_strategy
+class PointStatic3DSagittal(PromptStrategy):
+    name = "point__static__3d__sagittal"
+    prompt_dim = 3
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Point2DSingleSlicePrompt._generate(gt, axis=2)
+
+
+@register_static_strategy
+class PointStatic3DAllAxes(PromptStrategy):
+    name = "point__static__3d__all_axes"
+    prompt_dim = 3
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Point2DSingleSlicePrompt._generate(gt, axis=None)
+
+
+# --- Point 2D Slice Wise --- #
+
+
+@register_static_strategy
+class PointStatic2DSliceWiseAxial(PromptStrategy):
+    name = "point__static__2d_slice_wise__axial"
     prompt_dim = 2
     required_prompt_types = {"points"}
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
-        return pt.points_2d_edt_center_per_slice(gt, seed=seed)
+        return Point2DSliceWisePrompt._generate(gt, axis=0)
