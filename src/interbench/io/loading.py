@@ -28,6 +28,69 @@ def load_nifti(path: str | Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return data, affine, spacing
 
 
+def load_labels_native(path: str | Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Load an integer label / prediction volume in *native* voxel order.
+
+    Returns ``(data, orientation, spacing)`` where ``data`` keeps its on-disk
+    dtype (no float32 upcast) and is **not** reoriented, ``orientation`` is
+    :func:`nibabel.orientations.io_orientation` of the affine, and ``spacing``
+    is the per-native-axis voxel size in mm (column norms of the affine, so it
+    is correct for rotated affines and ordered to match ``data``'s axes).
+
+    This is the fast path for metric computation: Dice only needs prediction
+    and GT in a *shared* space, and predictions are saved back in the GT's
+    original orientation (see ``runner.save_*``), so both native arrays already
+    live on the same voxel grid.  Reorientation to canonical (a full flip +
+    transpose copy) and the float upcast that :func:`load_nifti_canonical`
+    performs are pure overhead here.  Per-axis slice counts in canonical order
+    are recovered from ``orientation`` via :func:`canonical_slice_counts`
+    without touching the array data.
+
+    Note: ``np.asanyarray(img.dataobj)`` returns the *raw stored* values and
+    deliberately does **not** apply ``scl_slope``/``scl_inter`` (unlike
+    ``get_fdata``).  This is correct for the integer label / prediction maps
+    this function is meant for, which never carry intensity scaling; do not use
+    it for scaled intensity images.
+    """
+    img = nib.load(str(path))
+    affine = img.affine
+    spacing = np.linalg.norm(affine[:3, :3], axis=0)
+    return np.asanyarray(img.dataobj), io_orientation(affine), spacing
+
+
+def canonical_slice_counts(
+    mask: np.ndarray, orientation: np.ndarray
+) -> tuple[int, int, int]:
+    """Foreground slice counts ``(n_x, n_y, n_z)`` in *canonical* axis order.
+
+    Canonical order is through-plane-first ``(Z, Y, X)`` — the same ordering
+    :func:`load_nifti_canonical` produces.  The counts are permutation- and
+    flip-invariant (flips never change a count; a permutation only relabels
+    which axis is which), so they are computed on the *native* ``mask`` and
+    then reordered using ``orientation`` — no array reorientation needed.
+
+    ``orientation`` is :func:`nibabel.orientations.io_orientation` of the
+    affine; ``orientation[i, 0]`` is the native axis mapped to RAS axis ``i``.
+    """
+    # `any`/`sum` treat non-zero as foreground, so no bool cast (a full-volume
+    # copy) is needed — operate on the mask's native dtype directly.
+    b = np.asanyarray(mask)
+    nat = [
+        int(b.any(axis=(1, 2)).sum()),  # native axis 0
+        int(b.any(axis=(0, 2)).sum()),  # native axis 1
+        int(b.any(axis=(0, 1)).sum()),  # native axis 2
+    ]
+    axes = orientation[:, 0]
+    if np.isnan(axes).any() or {int(a) for a in axes} != {0, 1, 2}:
+        raise ValueError(
+            f"Cannot derive canonical axis order from degenerate orientation {axes!r}; "
+            "expected a permutation of (0, 1, 2)."
+        )
+    nat_for_ras = {int(axes[i]): i for i in range(3)}
+    # canonical axis 0 = RAS z, 1 = RAS y, 2 = RAS x
+    return nat[nat_for_ras[2]], nat[nat_for_ras[1]], nat[nat_for_ras[0]]
+
+
 def load_nifti_canonical(
     path: str | Path,
 ) -> tuple[np.ndarray, np.ndarray, Callable[[np.ndarray], nib.Nifti1Image], np.ndarray]:

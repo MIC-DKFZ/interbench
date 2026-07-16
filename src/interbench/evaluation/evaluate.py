@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 import pandas as pd
 
-import numpy as np
 from loguru import logger
 
 if TYPE_CHECKING:
     from interbench.config import BenchmarkConfig
 
-from interbench.evaluation.metrics import dice_score
+from interbench.evaluation.metrics import dice_score, normalized_surface_distance
 from interbench.io.datasets import binarize_gt
-from interbench.io.loading import load_nifti_canonical
+from interbench.io.loading import canonical_slice_counts, load_labels_native
 from interbench.io.saving import load_json
 from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, DATASET_NUM_CASES
 
@@ -38,7 +38,10 @@ def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float
     mean_obj_n_y = df["n_y"].mean()
     mean_obj_n_z = df["n_z"].mean()
 
-    df_case = df.groupby("case", sort=False)[["dice", "predict_time_s", "n_x", "n_y", "n_z"]].mean()
+    # NSD is optional (opt-in flag); only aggregate it when present.
+    has_nsd = "nsd" in df.columns
+    case_cols = ["dice", "predict_time_s", "n_x", "n_y", "n_z"] + (["nsd"] if has_nsd else [])
+    df_case = df.groupby("case", sort=False)[case_cols].mean()
     if dataset_name in DATASET_NUM_CASES and strict:
         assert (
             len(df_case) == DATASET_NUM_CASES[dataset_name]
@@ -50,6 +53,10 @@ def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float
     mean_n_y = df_case["n_y"].mean()
     mean_n_z = df_case["n_z"].mean()
 
+    nsd_summary = (
+        {"mean_nsd": df_case["nsd"].mean(), "mean_obj_nsd": df["nsd"].mean()} if has_nsd else {}
+    )
+
     return {
         "n_cases": len(df_case),
         "mean_dice": mean_img_dice,
@@ -57,6 +64,7 @@ def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float
         "mean_n_x": mean_n_x,
         "mean_n_y": mean_n_y,
         "mean_n_z": mean_n_z,
+        **nsd_summary,
         "n_objects": len(df),
         "mean_obj_dice": mean_obj_dice,
         "mean_obj_time": mean_obj_time,
@@ -67,22 +75,17 @@ def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float
 
 
 def evaluate_setting(setting_dir: Path, overwrite: bool = False) -> Path | None:
-    """Compute metrics for every prediction in *setting_dir*.
+    """Compute metrics for every prediction in *setting_dir* (sequential).
 
     Handles both static results (``*_pred.nii.gz`` directly in the dir)
-    and interactive results (``iter_N/*_pred.nii.gz`` subdirectories).
+    and interactive results (``iter_N/*_pred.nii.gz`` subdirectories) and
+    writes ``results.json`` into each evaluated directory.  This is the
+    single-process path; :func:`evaluate_all` parallelizes over cases.
 
-    Writes ``results.json`` into *setting_dir* (or ``iter_N/results.json``
-    for interactive runs).
-
-    Returns the path of the written JSON, or ``None`` if nothing was found.
+    Returns the last ``results.json`` written, or ``None`` if nothing was found.
     """
-    # Detect interactive iterations
-    iter_dirs = sorted(setting_dir.glob("iter_*"))
-    if iter_dirs:
-        return _evaluate_interactive_setting(setting_dir, iter_dirs, overwrite=overwrite)
-
-    return _evaluate_dir(setting_dir, overwrite=overwrite)
+    written = _run_setting(Path(setting_dir), overwrite, map)
+    return written[-1] if written else None
 
 
 def _parse_label_id(raw_id: int | list[int]) -> int | list[int]:
@@ -144,179 +147,182 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
     return results_path
 
 
-def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> Path | None:
-    """Evaluate all ``*_pred.nii.gz`` in a single directory."""
-    logger.info(f"Evaluating {directory}")
-    pred_files = sorted(directory.glob("*_pred.nii.gz"))
-    if not pred_files:
-        return None
+# ---------------------------------------------------------------------- #
+# Per-case evaluation
+# ---------------------------------------------------------------------- #
+#
+# The unit of parallel work is a *case file* (one ``gt_path``): a worker loads
+# that GT once and evaluates every object (label) and — for interactive runs —
+# every ``iter_N`` prediction that references it.  This bounds GT decompression
+# to once per case per setting instead of once per (object x iteration), and
+# uses native loading (no canonical reorient, no float upcast) throughout.
+#
+# A case task is ``(gt_path, [_Target, ...])``.
 
-    results_path = directory / "results.json"
-    if results_path.exists() and not overwrite:
-        logger.debug(f"  Skip eval {directory} (results.json exists)")
-        return results_path
-
-    results: list[dict] = []
-
-    for pred_path in pred_files:
-        stem = pred_path.name.replace("_pred.nii.gz", "")
-        meta_path = directory / f"{stem}_meta.json"
-        if not meta_path.exists():
-            logger.warning(f"  Missing meta for {pred_path.name}, skipping")
-            continue
-
-        meta = load_json(meta_path)
-        gt_path_str = meta["gt_path"]
-        raw_id = meta["label_id"]
-        label_id = _parse_label_id(raw_id)
-
-        # Static evaluation: avoid long-lived GT caches to keep worker memory bounded.
-        gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
-        gt_binary = binarize_gt(gt_data, label_id)
-
-        # Load prediction (saved in original orientation, reorient to canonical)
-        pred_data, _, _, _ = load_nifti_canonical(pred_path)
-        pred_binary = pred_data.astype(np.uint8)
-
-        n_x = gt_binary.any(axis=(1, 2)).sum()
-        n_y = gt_binary.any(axis=(0, 2)).sum()
-        n_z = gt_binary.any(axis=(0, 1)).sum()
-
-        # Metrics
-        dsc = dice_score(pred_binary, gt_binary)
-        # nsd = normalized_surface_distance(pred_binary, gt_binary, spacing, tolerance_mm=2.0)
-
-        entry = {
-            "case": meta.get("case", stem),
-            "label_id": label_id,
-            "label_name": meta.get("label_name", ""),
-            "dice": dsc,
-            "n_x": int(n_x),
-            "n_y": int(n_y),
-            "n_z": int(n_z),
-            # "nsd": nsd,
-        }
-        # Pass through timing fields if present in meta
-        for tkey in ("set_image_time_s", "predict_time_s"):
-            if tkey in meta:
-                entry[tkey] = meta[tkey]
-
-        results.append(entry)
-
-    if not results:
-        return None
-
-    return _write_results_json(directory, results)
+_TIMING_KEYS = ("set_image_time_s", "predict_time_s")
 
 
-def _evaluate_interactive_setting(
-    setting_dir: Path,
-    iter_dirs: list[Path],
-    overwrite: bool = False,
-) -> Path | None:
-    """Evaluate interactive runs while reusing each case GT across iterations only.
+class _Target(NamedTuple):
+    """One prediction to evaluate (pickled to the worker as-is across `spawn`)."""
 
-    This keeps memory bounded: one case GT is loaded, used for all ``iter_N``
-    predictions of that case, and then naturally released when moving on.
+    out_dir: str  # where this prediction's results.json is written
+    pred_path: str
+    stem: str
+    label_id: int | list[int]
+    case: str
+    label_name: str
+    times: dict  # only the timing fields carried through to the entry
+
+
+def _make_target(out_dir: Path, pred_path: Path, meta: dict, stem: str) -> _Target:
+    return _Target(
+        out_dir=str(out_dir),
+        pred_path=str(pred_path),
+        stem=stem,
+        label_id=_parse_label_id(meta["label_id"]),
+        case=meta.get("case", stem),
+        label_name=meta.get("label_name", ""),
+        times={k: meta[k] for k in _TIMING_KEYS if k in meta},
+    )
+
+
+def _group_dir_preds(pred_dir: Path, out_dir: Path, groups: dict[str, list]) -> None:
+    """Add every ``*_pred.nii.gz`` in *pred_dir* to *groups*, keyed by ``gt_path``.
+
+    Predictions are written to *out_dir*'s ``results.json`` (equal to *pred_dir*
+    for both static and interactive layouts).
     """
-    # Skip iterations that were already evaluated unless overwrite is enabled.
-    iter_to_eval: list[Path] = []
-    for d in iter_dirs:
-        results_path = d / "results.json"
-        if results_path.exists() and not overwrite:
-            logger.debug(f"  Skip eval {d} (results.json exists)")
-        else:
-            iter_to_eval.append(d)
-
-    if not iter_to_eval:
-        return (iter_dirs[-1] / "results.json") if iter_dirs else None
-
-    iter_pred_maps: dict[Path, dict[str, Path]] = {}
-    all_stems: set[str] = set()
-    for d in iter_to_eval:
-        stem_map: dict[str, Path] = {}
-        for p in sorted(d.glob("*_pred.nii.gz")):
-            stem = p.name.replace("_pred.nii.gz", "")
-            stem_map[stem] = p
-            all_stems.add(stem)
-        iter_pred_maps[d] = stem_map
-
-    iter_results: dict[Path, list[dict]] = {d: [] for d in iter_to_eval}
-
-    for stem in sorted(all_stems):
-        source_meta: dict | None = None
-        for d in iter_to_eval:
-            if stem not in iter_pred_maps[d]:
-                continue
-            meta_path = d / f"{stem}_meta.json"
-            if not meta_path.exists():
-                logger.warning(f"  Missing meta for {stem}_pred.nii.gz in {d.name}, skipping")
-                continue
-            source_meta = load_json(meta_path)
-            break
-
-        if source_meta is None:
+    for pred_path in sorted(pred_dir.glob("*_pred.nii.gz")):
+        stem = pred_path.name.replace("_pred.nii.gz", "")
+        meta_path = pred_dir / f"{stem}_meta.json"
+        if not meta_path.exists():
+            logger.warning(f"  Missing meta for {pred_path.name} in {pred_dir}, skipping")
             continue
+        meta = load_json(meta_path)
+        groups.setdefault(meta["gt_path"], []).append(
+            _make_target(out_dir, pred_path, meta, stem)
+        )
 
-        gt_path_str = source_meta["gt_path"]
-        gt_data, spacing, _, _ = load_nifti_canonical(gt_path_str)
 
-        for d in iter_to_eval:
-            pred_path = iter_pred_maps[d].get(stem)
-            if pred_path is None:
-                continue
+def _eval_case_worker(
+    task: tuple[str, list],
+    compute_nsd: bool = False,
+    nsd_tolerance_mm: float = 2.0,
+) -> list[tuple[str, str, dict]]:
+    """Evaluate one case file: GT loaded once; each label binarized once.
 
-            meta_path = d / f"{stem}_meta.json"
-            if not meta_path.exists():
-                logger.warning(f"  Missing meta for {pred_path.name}, skipping")
-                continue
+    Targets are processed grouped by label so a label's mask and canonical
+    slice counts are computed once and reused across its iterations, while only
+    a single label mask is held in memory at a time — a many-label case would
+    otherwise retain one full-volume mask per label simultaneously.
 
-            meta = load_json(meta_path)
-            raw_id = meta["label_id"]
-            label_id = _parse_label_id(raw_id)
-            gt_binary = binarize_gt(gt_data, label_id)
+    When *compute_nsd* is set, the Normalised Surface Distance is added to each
+    entry (opt-in: it runs two full-volume distance transforms per prediction).
 
-            # Load prediction (saved in original orientation, reorient to canonical)
-            pred_data, _, _, _ = load_nifti_canonical(pred_path)
-            pred_binary = pred_data.astype(np.uint8)
+    Returns ``[(out_dir, stem, entry), ...]``.
+    """
+    gt_path, targets = task
+    gt_data, gt_orient, gt_spacing = load_labels_native(gt_path)
 
-            dsc = dice_score(pred_binary, gt_binary)
-            n_x = gt_binary.any(axis=(1, 2)).sum()
-            n_y = gt_binary.any(axis=(0, 2)).sum()
-            n_z = gt_binary.any(axis=(0, 1)).sum()
+    # Group by label, preserving first-seen order, so each label is binarized
+    # once and its mask reused across iterations then released before the next.
+    by_label: dict = {}
+    for target in targets:
+        key = tuple(target.label_id) if isinstance(target.label_id, list) else target.label_id
+        by_label.setdefault(key, []).append(target)
+
+    out: list[tuple[str, str, dict]] = []
+    for label_targets in by_label.values():
+        label_id = label_targets[0].label_id
+        gt_binary = binarize_gt(gt_data, label_id)
+        n_x, n_y, n_z = canonical_slice_counts(gt_binary, gt_orient)
+        for t in label_targets:
+            pred_binary, _, _ = load_labels_native(t.pred_path)
             entry = {
-                "case": meta.get("case", stem),
+                "case": t.case,
                 "label_id": label_id,
-                "label_name": meta.get("label_name", ""),
-                "dice": dsc,
-                "n_x": int(n_x),
-                "n_y": int(n_y),
-                "n_z": int(n_z),
+                "label_name": t.label_name,
+                "dice": dice_score(pred_binary, gt_binary),
+                "n_x": n_x,
+                "n_y": n_y,
+                "n_z": n_z,
+                **t.times,
             }
-            for tkey in ("set_image_time_s", "predict_time_s"):
-                if tkey in meta:
-                    entry[tkey] = meta[tkey]
-
-            iter_results[d].append(entry)
-
-    paths: list[Path] = []
-    for d in iter_to_eval:
-        p = _write_results_json(d, iter_results[d])
-        if p is not None:
-            paths.append(p)
-
-    return paths[-1] if paths else None
+            if compute_nsd:
+                entry["nsd"] = normalized_surface_distance(
+                    pred_binary, gt_binary, gt_spacing, tolerance_mm=nsd_tolerance_mm
+                )
+            out.append((t.out_dir, t.stem, entry))
+    return out
 
 
-# ---------------------------------------------------------------------- #
-# Worker wrapper (picklable)
-# ---------------------------------------------------------------------- #
+def _plan_setting(setting_dir: Path, overwrite: bool) -> tuple[list[tuple], list[str]]:
+    """Return ``(case_tasks, out_dirs)`` for *setting_dir*.
+
+    ``out_dirs`` is the ordered list of directories that will receive a
+    ``results.json`` (the setting dir for static runs, each ``iter_N`` for
+    interactive runs).  Empty tasks means nothing to do (already evaluated).
+    """
+    iter_dirs = sorted(setting_dir.glob("iter_*"))
+    groups: dict[str, list] = {}
+
+    if iter_dirs:
+        to_eval = [d for d in iter_dirs if overwrite or not (d / "results.json").exists()]
+        for d in to_eval:
+            _group_dir_preds(d, d, groups)
+        out_dirs = [str(d) for d in to_eval]
+    else:
+        if (setting_dir / "results.json").exists() and not overwrite:
+            return [], []
+        _group_dir_preds(setting_dir, setting_dir, groups)
+        out_dirs = [str(setting_dir)]
+
+    return list(groups.items()), out_dirs
 
 
-def _eval_worker(args: tuple[str, bool]) -> str | None:
-    setting_dir_str, overwrite = args
-    path = evaluate_setting(Path(setting_dir_str), overwrite=overwrite)
-    return str(path) if path else None
+def _run_setting(
+    setting_dir: Path,
+    overwrite: bool,
+    map_fn,
+    compute_nsd: bool = False,
+    nsd_tolerance_mm: float = 2.0,
+) -> list[Path]:
+    """Evaluate one setting, fanning its case tasks out through *map_fn*.
+
+    Returns the ``results.json`` paths written (one per static setting, one per
+    ``iter_N`` for interactive runs); empty when nothing needed evaluating.
+    """
+    tasks, out_dirs = _plan_setting(setting_dir, overwrite)
+    if not tasks:
+        return []
+
+    worker = partial(
+        _eval_case_worker, compute_nsd=compute_nsd, nsd_tolerance_mm=nsd_tolerance_mm
+    )
+    logger.info(f"Evaluating {setting_dir} ({len(tasks)} cases)")
+    collected: dict[str, list[tuple[str, dict]]] = {od: [] for od in out_dirs}
+    for res in map_fn(worker, tasks):
+        for out_dir, stem, entry in res:
+            collected[out_dir].append((stem, entry))
+
+    written: list[Path] = []
+    for out_dir in out_dirs:
+        entries = sorted(collected[out_dir], key=lambda se: se[0])
+        path = _write_results_json(Path(out_dir), [entry for _, entry in entries])
+        if path is not None:
+            written.append(path)
+    return written
+
+
+def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> Path | None:
+    """Evaluate all ``*_pred.nii.gz`` in a single flat directory (sequential).
+
+    Retained for :mod:`interbench.evaluation.evaluate_dirs`, which parallelizes
+    across directories itself.  A flat directory has no ``iter_*`` subdirs, so
+    this is just :func:`_run_setting` on the static layout.
+    """
+    written = _run_setting(Path(directory), overwrite, map)
+    return written[-1] if written else None
 
 
 # ---------------------------------------------------------------------- #
@@ -364,19 +370,30 @@ def evaluate_all(
     """
     setting_dirs = discover_setting_dirs(results_root, cfg)
     overwrite = cfg.overwrite if cfg is not None else False
+    compute_nsd = cfg.compute_nsd if cfg is not None else False
+    nsd_tolerance_mm = cfg.nsd_tolerance_mm if cfg is not None else 2.0
     logger.info(f"Found {len(setting_dirs)} settings to evaluate")
+    if compute_nsd:
+        logger.info(f"NSD enabled (tolerance {nsd_tolerance_mm} mm)")
 
+    # Settings (and thus datasets) are processed sequentially; parallelism comes
+    # from fanning out the *cases* within each setting.  This keeps only one
+    # setting's data in flight and preserves the per-setting DICE logging, while
+    # still saturating workers on datasets with many cases.
     if n_workers <= 1:
         for sd in setting_dirs:
-            evaluate_setting(sd, overwrite=overwrite)
+            _run_setting(sd, overwrite, map, compute_nsd, nsd_tolerance_mm)
     else:
-        # Use 'spawn' so workers start as clean processes — avoids inheriting the
+        # 'spawn' so workers start as clean processes — avoids inheriting the
         # parent's numpy/BLAS thread pools (which would give n_workers × N_threads
-        # OS threads and duplicate copy-on-write memory pages via fork).
+        # OS threads and duplicate copy-on-write memory pages via fork).  The pool
+        # is created once and reused across settings; each setting drains its own
+        # imap_unordered, so results.json is written only after that setting's
+        # cases all finish.  maxtasksperchild recycles long-lived workers as a
+        # backstop against allocator fragmentation over a full run.
         ctx = mp.get_context("spawn")
-        with ctx.Pool(n_workers, maxtasksperchild=16) as pool:
-            tasks = [(str(d), overwrite) for d in setting_dirs]
-            for _ in pool.imap_unordered(_eval_worker, tasks):
-                pass
+        with ctx.Pool(n_workers, maxtasksperchild=128) as pool:
+            for sd in setting_dirs:
+                _run_setting(sd, overwrite, pool.imap_unordered, compute_nsd, nsd_tolerance_mm)
 
     logger.info("Evaluation complete")

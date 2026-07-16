@@ -11,12 +11,14 @@ def dice_score(pred: np.ndarray, gt: np.ndarray) -> float:
 
     Returns NaN when both pred and gt are empty.
     """
-    pred_bool = pred.astype(bool)
-    gt_bool = gt.astype(bool)
-    intersection = (pred_bool & gt_bool).sum()
-    total = pred_bool.sum() + gt_bool.sum()
+    # count_nonzero treats any non-zero as foreground, so no full-volume bool
+    # cast is needed for |pred| and |gt|; only the intersection needs a temp.
+    n_pred = np.count_nonzero(pred)
+    n_gt = np.count_nonzero(gt)
+    total = n_pred + n_gt
     if total == 0:
         return float("nan")
+    intersection = np.count_nonzero(np.logical_and(pred, gt))
     return float(2.0 * intersection / total)
 
 

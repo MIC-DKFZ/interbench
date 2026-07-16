@@ -53,6 +53,8 @@ class BenchmarkConfig:
     debug: bool = False
     overwrite: bool = False
     n_workers: int = 4
+    compute_nsd: bool = False
+    nsd_tolerance_mm: float = 2.0
 
 
 # ---------------------------------------------------------------------------
@@ -78,4 +80,6 @@ def load_config(path: str | Path) -> BenchmarkConfig:
         debug=raw.get("debug", False),
         overwrite=raw.get("overwrite", False),
         n_workers=raw.get("n_workers", 4),
+        compute_nsd=raw.get("compute_nsd", False),
+        nsd_tolerance_mm=raw.get("nsd_tolerance_mm", 2.0),
     )
