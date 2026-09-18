@@ -133,5 +133,4 @@ if __name__ == "__main__":
         help="Skip directories that already contain results.json.",
     )
     args = parser.parse_args()
-
     check_status(args.results_root, args.models, skip_complete=args.skip_complete)

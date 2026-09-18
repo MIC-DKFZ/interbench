@@ -1,5 +1,6 @@
 from interbench.prompts.points.point_prompts import (
     Point3DPrompt,
+    Point3DRandomPrompt,
     Point2DSingleSlicePrompt,
     Point2DSliceWisePrompt,
 )
@@ -19,6 +20,18 @@ class PointStatic3D3D(PromptStrategy):
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
         return Point3DPrompt._generate(gt)
+
+
+@register_static_strategy
+class PointStatic3DRandom(PromptStrategy):
+    """One seeded random foreground point in the full 3D mask."""
+
+    name = "point__static__3d__random"
+    prompt_dim = 3
+    required_prompt_types = {"points"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Point3DRandomPrompt._generate(gt, seed=seed)
 
 
 # --- Point 3D Single Slice --- #

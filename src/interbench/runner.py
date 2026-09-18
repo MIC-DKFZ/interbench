@@ -350,7 +350,19 @@ def run_case_interactive(
 # ---------------------------------------------------------------------- #
 
 
-def run_benchmark(cfg: BenchmarkConfig, results_root: Path | None = None) -> None:
+def run_benchmark(
+    cfg: BenchmarkConfig,
+    results_root: Path | None = None,
+    datasets: list[int] | None = None,
+    part: int = 0,
+    nparts: int = 1,
+) -> None:
+
+    if nparts < 1:
+        raise ValueError(f"nparts must be >= 1, got {nparts}")
+    if not (0 <= part < nparts):
+        raise ValueError(f"part must be in [0, {nparts}), got {part}")
+
     results_root = results_root if results_root is not None else get_results_root()
 
     for model_name in cfg.models:
@@ -358,11 +370,19 @@ def run_benchmark(cfg: BenchmarkConfig, results_root: Path | None = None) -> Non
         model = get_model(model_name)
 
         for ds_cfg in cfg.datasets:
+            if datasets is not None and ds_cfg.identifier not in datasets:
+                continue
+
             ds_path = get_dataset_path(ds_cfg.identifier)
             label_dict = get_label_dict(ds_path, ds_cfg.excluded_labels)
             pairs = get_image_gt_pairs(ds_path)
+            if nparts > 1:
+                pairs = sorted(pairs, key=lambda p: _case_stem(p[0]))[part::nparts]
+
             logger.info(
-                f"  Dataset {ds_cfg.identifier}: {len(pairs)} images, {len(label_dict)} labels"
+                f"  Dataset {ds_cfg.identifier}: {len(pairs)} images"
+                f"{f' (shard {part}/{nparts})' if nparts > 1 else ''}, "
+                f"{len(label_dict)} labels"
             )
 
             if cfg.debug:
@@ -457,7 +477,13 @@ def run_benchmark(cfg: BenchmarkConfig, results_root: Path | None = None) -> Non
 def _cmd_run(args) -> None:
     cfg = load_config(args.config)
     results_root = Path(args.results_dir) if args.results_dir else None
-    run_benchmark(cfg, results_root=results_root)
+    run_benchmark(
+        cfg,
+        results_root=results_root,
+        datasets=args.datasets,
+        part=args.part,
+        nparts=args.nparts,
+    )
 
 
 def _cmd_evaluate(args) -> None:
@@ -496,6 +522,27 @@ def main() -> None:
     p_run = sub.add_parser("run", help="Run inference (save predictions only)")
     p_run.add_argument("-c", "--config", default="configs/sam.yaml")
     p_run.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
+
+    p_run.add_argument(
+        "--datasets",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Restrict to these dataset identifiers (subset of the config). Default: all.",
+    )
+    p_run.add_argument(
+        "--part",
+        type=int,
+        default=0,
+        help="Case shard index in [0, nparts) for cluster splitting. Default: 0.",
+    )
+    p_run.add_argument(
+        "--nparts",
+        type=int,
+        default=1,
+        help="Split each dataset's cases into this many strided shards. Default: 1 (no split).",
+    )
+
     p_run.set_defaults(func=_cmd_run)
 
     p_eval = sub.add_parser("evaluate", help="Compute metrics from saved predictions")

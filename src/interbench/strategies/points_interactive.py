@@ -1,6 +1,7 @@
 from interbench.strategies.registry import register_interactive_strategy
 from interbench.strategies.base import (
     Interactive3DPromptStrategy3DError,
+    Interactive3DPromptStrategyAllErrors,
     Interactive2DSliceWisePromptStrategyAxialError,
     Interactive3DSingleSlicePromptStrategyAxialError,
     Interactive3DSingleSlicePromptStrategyAllAxesError,
@@ -9,6 +10,7 @@ from interbench.strategies.points import (
     PointStatic3D3D,
     PointStatic3DAxial,
     PointStatic3DAllAxes,
+    PointStatic3DRandom,
     PointStatic2DSliceWiseAxial,
 )
 from interbench.prompts.error_regions import MixedErrorRegions, FNErrorRegions
@@ -32,6 +34,27 @@ class PointInteractive3D3D3DError10Steps(Interactive3DPromptStrategy3DError):
 class PointInteractive3D3D3DFNError10Steps(PointInteractive3D3D3DError10Steps):
     name = "point__interactive__3d__3d__3d_fn_error__10steps"
     _error_cls = FNErrorRegions.largest_error_from_3d
+
+
+# --- Point - 3D Random - All Error Voxels --- #
+@register_interactive_strategy
+class PointInteractive3DRandom3DError10Steps(Interactive3DPromptStrategyAllErrors):
+    """Random initial 3D point, corrected by a random point out of all error voxels."""
+
+    name = "point__interactive__3d__random__3d_error__10steps"
+    required_prompt_types = {"points"}
+    prompt_dim = 3
+    n_steps = 10
+    _initial_cls = PointStatic3DRandom
+    _correction_cls = PointStatic3DRandom
+    _error_cls = MixedErrorRegions.all_errors_from_3d
+    label_property = "point_labels"
+
+
+@register_interactive_strategy
+class PointInteractive3DRandom3DFNError10Steps(PointInteractive3DRandom3DError10Steps):
+    name = "point__interactive__3d__random__3d_fn_error__10steps"
+    _error_cls = FNErrorRegions.all_errors_from_3d
 
 
 # --- Point - 3D Single Slice - 3D Error --- #

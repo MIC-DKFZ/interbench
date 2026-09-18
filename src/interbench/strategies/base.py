@@ -60,6 +60,31 @@ class Interactive3DPromptStrategy3DError(InteractivePromptStrategy):
         return prompt
 
 
+# --- Interactive - 3D - All Error Voxels --- #
+class Interactive3DPromptStrategyAllErrors(InteractivePromptStrategy):
+    """Correct from the full error mask instead of one connected component.
+
+    The prompt is drawn over every wrongly predicted voxel, so its label follows
+    the voxel that was picked: a missed voxel becomes a positive prompt, a
+    hallucinated one a negative prompt.
+    """
+
+    def generate_correction(
+        self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
+    ) -> Prompt:
+        error_reg = type(self)._error_cls(pred, gt)
+        if not np.any(error_reg):
+            return Prompt()
+
+        prompt = type(self)._correction_cls().generate(error_reg, seed=seed)
+
+        label_property = type(self).label_property
+        if getattr(prompt, label_property) is not None and prompt.points is not None:
+            labels = np.array([int(gt[tuple(point)]) for point in prompt.points], dtype=np.int8)
+            setattr(prompt, label_property, labels)
+        return prompt
+
+
 # --- Interactive - 3D Single Slice - Axial Error--- #
 class Interactive3DSingleSlicePromptStrategyOneAxisError(InteractivePromptStrategy):
     axis: ClassVar[int]

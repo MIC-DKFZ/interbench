@@ -89,15 +89,15 @@ def _iter_result_jsons(
 
 
 def _interactive_wide_summary(df_summary_inter: pd.DataFrame, value_col: str) -> pd.DataFrame:
-    """Pivot interactive results into one row per dataset/strategy with iter columns."""
+    """Pivot interactive results into one row per dataset/strategy/seed with iter columns."""
     iter_cols = [f"iter_{i}" for i in range(11)]
-    base_cols = ["model", "dataset", "strategy", "n_cases"]
+    base_cols = ["model", "dataset", "strategy", "seed", "n_cases"]
 
     if df_summary_inter.empty:
         return pd.DataFrame(columns=base_cols + iter_cols)
 
     grouped = df_summary_inter.groupby(
-        ["model", "dataset", "strategy", "n_cases", "iter"], as_index=False
+        ["model", "dataset", "strategy", "seed", "n_cases", "iter"], as_index=False
     )[value_col].mean()
 
     wide = grouped.pivot_table(
@@ -118,27 +118,27 @@ def _interactive_wide_summary(df_summary_inter: pd.DataFrame, value_col: str) ->
 
 
 def _interactive_model_summary(df_summary_inter: pd.DataFrame, value_col: str) -> pd.DataFrame:
-    """Aggregate interactive results across datasets for each model/strategy/iteration."""
+    """Aggregate interactive results across datasets for each model/strategy/seed/iteration."""
     iter_cols = [f"iter_{i}" for i in range(11)]
-    base_cols = ["model", "strategy", "n_datasets"]
+    base_cols = ["model", "strategy", "seed", "n_datasets"]
 
     if df_summary_inter.empty:
         return pd.DataFrame(columns=base_cols + iter_cols)
 
     per_dataset = df_summary_inter.groupby(
-        ["model", "dataset", "strategy", "iter"], as_index=False
+        ["model", "dataset", "strategy", "seed", "iter"], as_index=False
     )[value_col].mean()
 
     n_datasets = (
-        per_dataset.groupby(["model", "strategy"], as_index=False)["dataset"]
+        per_dataset.groupby(["model", "strategy", "seed"], as_index=False)["dataset"]
         .nunique()
         .rename(columns={"dataset": "n_datasets"})
     )
 
     aggregated = (
-        per_dataset.groupby(["model", "strategy", "iter"], as_index=False)[value_col]
+        per_dataset.groupby(["model", "strategy", "seed", "iter"], as_index=False)[value_col]
         .mean()
-        .merge(n_datasets, on=["model", "strategy"], how="left")
+        .merge(n_datasets, on=["model", "strategy", "seed"], how="left")
     )
 
     wide = aggregated.pivot_table(
@@ -159,10 +159,13 @@ def _interactive_model_summary(df_summary_inter: pd.DataFrame, value_col: str) -
 def collect_results_pair(results_root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     records_single = []
     records_inter = []
-    for result_json, model, dataset, strategy, _seed, iter_name in _iter_result_jsons(
+    for result_json, model, dataset, strategy, seed_dir, iter_name in _iter_result_jsons(
         results_root, include_iter=None
     ):
         record_i = load_json(result_json)
+        # The seed directory is the configured run seed. Keep it separate from
+        # any per-case derived seed that may be stored in metadata.
+        record_i["seed"] = int(seed_dir.removeprefix("seed"))
         if "iter" in record_i:
             records_inter.append(record_i)
         else:
@@ -196,16 +199,16 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
 
     if df_summary.empty:
         logger.info("-- No Single Prompt Results Found: writing empty summaries --")
-        pd.DataFrame(columns=["model", "strategy", "mean"]).to_csv(
+        pd.DataFrame(columns=["model", "strategy", "seed", "mean"]).to_csv(
             output_dir / "dice_summary.csv", index=False
         )
-        pd.DataFrame(columns=["model", "strategy", "mean"]).to_csv(
+        pd.DataFrame(columns=["model", "strategy", "seed", "mean"]).to_csv(
             output_dir / "time_summary.csv", index=False
         )
     else:
         logger.info("-- Process Single Prompt Results --")
         pivot_df_dice = df_summary.pivot_table(
-            index=["model", "strategy"],
+            index=["model", "strategy", "seed"],
             columns="dataset",
             values="mean_dice",
         ).reset_index()
@@ -219,7 +222,7 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
         pivot_df_dice.to_csv(output_dir / "dice_summary.csv", index=False)
 
         pivot_df_time = df_summary.pivot_table(
-            index=["model", "strategy"],
+            index=["model", "strategy", "seed"],
             columns="dataset",
             values="mean_time",
         ).reset_index()
@@ -234,14 +237,14 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
 
     if df_summary_inter.empty:
         logger.info("-- No Interactive Prompt Results Found: writing empty summaries --")
-        empty_cols = ["model", "dataset", "strategy", "n_cases"] + [f"iter_{i}" for i in range(6)]
+        empty_cols = ["model", "dataset", "strategy", "seed", "n_cases"] + [f"iter_{i}" for i in range(6)]
         pd.DataFrame(columns=empty_cols).to_csv(
             output_dir / "dice_summary_interactive.csv", index=False
         )
         pd.DataFrame(columns=empty_cols).to_csv(
             output_dir / "time_summary_interactive.csv", index=False
         )
-        dense_cols = ["model", "strategy", "n_datasets"] + [f"iter_{i}" for i in range(6)]
+        dense_cols = ["model", "strategy", "seed", "n_datasets"] + [f"iter_{i}" for i in range(6)]
         pd.DataFrame(columns=dense_cols).to_csv(
             output_dir / "dice_summary_interactive_dense.csv", index=False
         )

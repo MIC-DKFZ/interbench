@@ -5,6 +5,7 @@ from interbench.strategies.boxes import *
 from interbench.strategies.points import *
 from interbench.strategies.points_interactive import *
 from interbench.strategies.boxes_interactive import *
+from interbench.strategies.boxes_interpolation import *
 from interbench.strategies.boxes_points_interactive import *
 from interbench.strategies.registry import STRATEGY_REGISTRY, get_strategy
 

@@ -1,6 +1,7 @@
 from interbench.prompts.boxes.box_prompts import (
     Box3DPrompt,
     Box2DSingleSlicePrompt,
+    Box2DRandomAxialSlicePrompt,
     Boxes2DSliceWisePrompt,
 )
 from interbench.strategies.base import PromptStrategy
@@ -32,6 +33,18 @@ class BoxStatic3DSingleSliceAxial(PromptStrategy):
 
     def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
         return Box2DSingleSlicePrompt._generate(gt, axis=0)
+
+
+@register_static_strategy
+class BoxStatic3DSingleSliceRandomAxial(PromptStrategy):
+    """A seeded-random axial foreground slice with its tight 2D box."""
+
+    name = "box__static__3d_single_slice__random_axial"
+    prompt_dim = 3
+    required_prompt_types = {"boxes"}
+
+    def generate(self, gt: np.ndarray, seed: int | None = None) -> Prompt:
+        return Box2DRandomAxialSlicePrompt._generate(gt, seed=seed)
 
 
 @register_static_strategy

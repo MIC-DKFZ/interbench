@@ -13,6 +13,22 @@ class Point3DPrompt:
         return Prompt(points=pnt[np.newaxis], point_labels=np.array([1], dtype=np.int8))
 
 
+class Point3DRandomPrompt:
+    @staticmethod
+    def _generate(mask: np.ndarray, seed: int | None = None) -> Prompt:
+        """Select one foreground voxel using a local, reproducible RNG."""
+        if mask.ndim != 3:
+            raise ValueError(f"Expected 3D mask, got shape {mask.shape}")
+
+        foreground = np.argwhere(mask)
+        if len(foreground) == 0:
+            return Prompt()
+
+        rng = np.random.default_rng(seed)
+        point = foreground[rng.integers(len(foreground))]
+        return Prompt(points=point[np.newaxis], point_labels=np.array([1], dtype=np.int8))
+
+
 class Point2DSingleSlicePrompt:
     @staticmethod
     def _generate(

@@ -96,6 +96,17 @@ class MixedErrorRegions(ErrorRegionStrategy):
     """Shared helpers for interactive error-region masks."""
 
     @staticmethod
+    def all_errors_from_3d(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
+        """Every mis-predicted voxel, FN and FP alike.
+
+        Unlike the ``largest_error_*`` helpers this keeps all components, so the
+        prompt label cannot be decided here: it depends on which voxel is picked.
+        """
+        ErrorRegionStrategy._validate_3d(pred, gt)
+        ErrorRegionStrategy._validate_shapes(pred, gt)
+        return ((gt == 1) & (pred == 0)) | ((gt == 0) & (pred == 1))
+
+    @staticmethod
     def largest_error_from_3d(pred: np.ndarray, gt: np.ndarray):
         ErrorRegionStrategy._validate_3d(pred, gt)
         ErrorRegionStrategy._validate_shapes(pred, gt)
@@ -124,6 +135,13 @@ class MixedErrorRegions(ErrorRegionStrategy):
 
 class FNErrorRegions(ErrorRegionStrategy):
     """Shared helpers for interactive error-region masks."""
+
+    @staticmethod
+    def all_errors_from_3d(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
+        """Every missed voxel, across all components."""
+        ErrorRegionStrategy._validate_3d(pred, gt)
+        ErrorRegionStrategy._validate_shapes(pred, gt)
+        return (gt == 1) & (pred == 0)
 
     @staticmethod
     def largest_error_from_3d(pred: np.ndarray, gt: np.ndarray):
