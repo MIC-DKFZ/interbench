@@ -8,6 +8,8 @@ scales them at the end.
 
 from __future__ import annotations
 
+from typing import Collection
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -40,9 +42,36 @@ INTERACTION_TICKS = [1, 10, 25, 50, 100, 200, 300, 400, 500, 600]
 # --- Box plots -----------------------------------------------------------
 BOX_WIDTH = 0.74
 BOX_LINEWIDTH = 2.1
+BOX_FACE_ALPHA = 0.18
 DOT_JITTER = 0.21
+# Footnote marker on a single column, set just above its topmost point.
+FOOTNOTE_MARK = "*"
+FOOTNOTE_MARK_FONTSIZE = 14.0
+# Off to the upper right of the column: clear of the dots, and off the gridlines
+# that a centred marker at the top of the panel would sit on.
+FOOTNOTE_MARK_DX = 0.30
+FOOTNOTE_MARK_PAD = 1.0
+FOOTNOTE_MARK_CEILING = 96.0
 WHISKER_LINEWIDTH = 1.9
 MEDIAN_LINEWIDTH = 2.1
+# Mean drawn alongside the median: same colour, dashed, and wider than the box.
+# The overhang is what keeps it readable - in 5 of the 20 boxes the mean and the
+# median are within 1 Dice point, where a same-width dashed line would simply
+# disappear into the solid median.
+# "diamond" draws the mean as a white diamond, "line" as a wide dashed rule.
+MEAN_MARK = "diamond"
+MEAN_LINEWIDTH = 1.8
+MEAN_LINESTYLE = (0, (2.6, 1.7))
+MEAN_WIDTH = 0.98
+MEAN_MARKER_SIZE = 7.6
+MEAN_MARKER_EDGEWIDTH = 1.7
+# Neutral fill for the legend key, which stands for no single model.
+MEAN_LEGEND_FACE = "#EAEAEA"
+# Shorter handle than LEGEND_STYLE's default: this key needs only a stub of the
+# median line, and the stub is what sets the box's width.
+BOX_STAT_HANDLELENGTH = 1.3
+# Darker than the box so the dashes still read where they land on the median.
+MEAN_DARKEN = 0.55
 GROUP_LABEL_FONTSIZE = 12.5
 
 LEGEND_STYLE = dict(
@@ -51,6 +80,7 @@ LEGEND_STYLE = dict(
     labelspacing=0.35, borderpad=0.45,
 )
 LEGEND_INK = "#333333"
+BODY_INK_MARK = "#222222"
 
 
 def draw_boxplot_panel(
@@ -61,6 +91,7 @@ def draw_boxplot_panel(
     group_spans: list[tuple[str, int, int]],
     show_ylabel: bool,
     x_axis_slots: int,
+    marked_models: Collection[str] = (),
 ) -> None:
     positions = np.arange(1, len(models) + 1)
     data = [
@@ -74,13 +105,16 @@ def draw_boxplot_panel(
         widths=BOX_WIDTH,
         patch_artist=True,
         showfliers=False,
+        showmeans=True,
+        meanline=MEAN_MARK == "line",
         medianprops={"linewidth": MEDIAN_LINEWIDTH},
+        meanprops={"linewidth": MEAN_LINEWIDTH, "linestyle": MEAN_LINESTYLE},
         whiskerprops={"linewidth": WHISKER_LINEWIDTH},
         capprops={"linewidth": WHISKER_LINEWIDTH},
     )
     for idx, (patch, model) in enumerate(zip(box["boxes"], models)):
         color = MODEL_COLORS[model]
-        patch.set_facecolor(to_rgba(color, 0.18))
+        patch.set_facecolor(to_rgba(color, BOX_FACE_ALPHA))
         patch.set_edgecolor(color)
         patch.set_linewidth(BOX_LINEWIDTH)
 
@@ -92,6 +126,26 @@ def draw_boxplot_panel(
             cap.set_linewidth(WHISKER_LINEWIDTH)
         box["medians"][idx].set_color(color)
         box["medians"][idx].set_linewidth(MEDIAN_LINEWIDTH)
+        mean_mark = box["means"][idx]
+        if MEAN_MARK == "line":
+            mean_mark.set_color(darken(color, MEAN_DARKEN))
+            mean_mark.set_linewidth(MEAN_LINEWIDTH)
+            mean_mark.set_linestyle(MEAN_LINESTYLE)
+            mean_mark.set_xdata(
+                [positions[idx] - MEAN_WIDTH / 2, positions[idx] + MEAN_WIDTH / 2]
+            )
+        else:
+            # The box's own colours: its edge, and an opaque match of its fill so
+            # the dots behind do not show through the diamond.
+            mean_mark.set_marker("D")
+            mean_mark.set_markerfacecolor(fade(color, BOX_FACE_ALPHA))
+            mean_mark.set_markeredgecolor(color)
+            mean_mark.set_markeredgewidth(MEAN_MARKER_EDGEWIDTH)
+            mean_mark.set_markersize(MEAN_MARKER_SIZE)
+            mean_mark.set_linestyle("None")
+        # Above the jittered dots, or the mean is broken up by them.
+        mean_mark.set_zorder(5)
+        box["medians"][idx].set_zorder(4)
 
     rng = np.random.default_rng(42)
     for pos, model, values in zip(positions, models, data):
@@ -120,6 +174,18 @@ def draw_boxplot_panel(
     else:
         ax.set_ylabel("")
 
+    # Inside the panel, clear of the column's topmost point, so the marker sits
+    # with the box it annotates.
+    for pos, model, values in zip(positions, models, data):
+        if model not in marked_models or len(values) == 0:
+            continue
+        ax.text(
+            pos + FOOTNOTE_MARK_DX,
+            min(float(np.max(values)) + FOOTNOTE_MARK_PAD, FOOTNOTE_MARK_CEILING),
+            FOOTNOTE_MARK, ha="center", va="center",
+            fontsize=FOOTNOTE_MARK_FONTSIZE, color=BODY_INK_MARK, zorder=6,
+        )
+
     for label, start, end in group_spans:
         center = (start + end) / 2
         ax.text(
@@ -135,6 +201,10 @@ def draw_boxplot_panel(
 
     for _, _, end in group_spans[:-1]:
         ax.axvline(end + 0.5, color="#555555", linewidth=1.0, linestyle=(0, (7, 6)))
+
+def darken(color: str, factor: float) -> tuple[float, float, float]:
+    """Blend ``color`` toward black, keeping its hue."""
+    return tuple(c * factor for c in to_rgb(color))
 
 def fade(color: str, alpha: float, background: str = PANEL_BACKGROUND) -> tuple[float, float, float]:
     """Blend ``color`` toward ``background``, matching how ``alpha`` would look."""
@@ -281,6 +351,25 @@ def line_handle(style: str, marker: str | None = None) -> Line2D:
         [0], [0], color=LEGEND_INK, linewidth=2.8, linestyle=style,
         marker=marker or "None", markersize=7.8,
         markeredgecolor="white", markeredgewidth=0.8,
+    )
+
+def draw_box_stat_legend(ax: plt.Axes, loc: str = "upper left") -> None:
+    """Key for the two summary statistics every box carries.
+
+    Neutral ink, because it stands for all of the models at once.
+    """
+    ax.legend(
+        handles=[
+            Line2D([0], [0], color=LEGEND_INK, linewidth=MEDIAN_LINEWIDTH),
+            Line2D(
+                [0], [0], linestyle="None", marker="D",
+                markerfacecolor=MEAN_LEGEND_FACE, markeredgecolor=LEGEND_INK,
+                markeredgewidth=MEAN_MARKER_EDGEWIDTH, markersize=MEAN_MARKER_SIZE,
+            ),
+        ],
+        labels=["Median", "Mean"],
+        loc=loc,
+        **{**LEGEND_STYLE, "handlelength": BOX_STAT_HANDLELENGTH},
     )
 
 def draw_point_legend(ax: plt.Axes, loc: str) -> None:

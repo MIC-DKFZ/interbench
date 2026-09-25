@@ -1,7 +1,7 @@
 """Supplementary figure 2 - Interaction Time Sensitivity.
 
-Six panels over the same data as figure 3, from 0.3 s to 5 s per human
-interaction, on shared axes. 1 s is the assumption used by figure 3 in the main
+Four panels over the same data as figure 4, from 0.5 s to 5 s per human
+interaction, on shared axes. 1 s is the assumption used by figure 4 in the main
 text; 3.9 s is the median interaction time reported in the literature, included
 to show the main-text choice is if anything generous to the 2D methods. Both are
 named in the caption rather than on the panels.
@@ -16,7 +16,7 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 import style
-import figure3_annotation_time as annotation_time
+import figure4_annotation_time as annotation_time
 from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import POINT_MARKER, TWO_D_POINT_LINESTYLE
 from tables import build_total_time_table, dense_n_datasets, total_time_dense
@@ -24,13 +24,13 @@ from tables import build_total_time_table, dense_n_datasets, total_time_dense
 FILENAME_PREFIX = "FigureSup2 - Interaction Time Sensitivity"
 EXPORT_SUBDIR = FILENAME_PREFIX
 
-SECONDS_PER_INTERACTION = [0.3, 0.5, 1.0, 2.0, 3.9, 5.0]
-PANEL_COLUMNS, PANEL_ROWS = 3, 2
-FIGURE_HEIGHT_MM = 135.0
+SECONDS_PER_INTERACTION = [0.5, 1.0, 3.9, 5.0]
+PANEL_COLUMNS, PANEL_ROWS = 2, 2
+FIGURE_HEIGHT_MM = 145.0
 FIGURE_HEIGHT_IN = FIGURE_HEIGHT_MM / style.MM_PER_INCH
-# Six small panels carrying ten curves each: thinner marks than the other
-# figures, still well above the journal's 0.25 pt floor.
-MARK_SCALE = 0.75
+# Four panels carrying ten curves each: thinner marks than the other figures,
+# still well above the journal's 0.25 pt floor.
+MARK_SCALE = 0.88
 # The shared point-style legend is centred between the model band (0.925) and
 # the top of the panel titles (~0.861).
 STYLE_LEGEND_Y = 0.893
@@ -42,7 +42,7 @@ def panel_title(cost: float) -> str:
 
 PANEL_LETTERS = {
     f"(A) {panel_title(cost)}": (letter, panel_title(cost))
-    for letter, cost in zip("abcdef", SECONDS_PER_INTERACTION)
+    for letter, cost in zip("abcd", SECONDS_PER_INTERACTION)
 }
 
 
@@ -75,7 +75,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
             ax.tick_params(labelbottom=False)
 
     style.apply_journal_style(fig, PANEL_LETTERS, mirror_static_ylabel=False)
-    # One figure-level style legend: with six panels no corner is free in all.
+    # One figure-level style legend: no corner is free in every panel.
     fig.legend(
         handles=[
             Line2D([0], [0], color="#333333", linewidth=1.32,
@@ -92,7 +92,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     )
     style.draw_model_legend(
         fig, legend_gs[0], frame_full_width=True,
-        dimmed_models=annotation_time.DIMMED_MODELS,
+        hidden_models=annotation_time.HIDDEN_MODELS,
     )
 
     n_datasets = dense_n_datasets(INPUT_DIR)

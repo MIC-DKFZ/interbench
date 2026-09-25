@@ -1,4 +1,4 @@
-"""Figure 3 - Annotation Time.
+"""Figure 4 - Annotation Time.
 
 Dice against total annotation time, where total time = cumulative model
 inference time + a fixed cost per human interaction. A 3D method places one
@@ -18,7 +18,7 @@ from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import draw_point_curve_panel, draw_point_legend
 from tables import build_total_time_table, dense_n_datasets, total_time_dense, with_total_time
 
-FILENAME_PREFIX = "Figure3 - Annotation Time"
+FILENAME_PREFIX = "Figure4 - Annotation Time"
 EXPORT_SUBDIR = FILENAME_PREFIX
 
 SECONDS_PER_INTERACTION = 1.0
@@ -30,7 +30,7 @@ FIGURE_HEIGHT_IN = FIGURE_HEIGHT_MM / style.MM_PER_INCH
 X_LIMITS = (0.4, 5000)
 X_MARGIN = (0.8, 1.3)  # multiplicative padding on a log axis
 # MedSAM has no point strategy, so it appears in neither figure.
-DIMMED_MODELS = {"medsam"}
+HIDDEN_MODELS = {"medsam"}
 
 
 def draw_panel(
@@ -62,13 +62,13 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
 
     draw_panel(ax, table, SECONDS_PER_INTERACTION, x_limits=None)
     ax.set_ylabel("Mean Dice score (%)", fontsize=11.5, labelpad=10)
-    ax.set_xlabel("Total annotation time (s, log scale)", fontsize=11.5, labelpad=8)
+    ax.set_xlabel("Estimated annotation time (s, log scale)", fontsize=11.5, labelpad=8)
     draw_point_legend(ax, "lower right")
 
     # Single panel, so no panel letter: only multi-panel figures get letters.
     style.apply_journal_style(fig, {}, mirror_static_ylabel=False)
     style.draw_model_legend(
-        fig, legend_gs[0], frame_full_width=True, dimmed_models=DIMMED_MODELS
+        fig, legend_gs[0], frame_full_width=True, hidden_models=HIDDEN_MODELS
     )
 
     tables = {

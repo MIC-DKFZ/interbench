@@ -33,7 +33,7 @@ PANEL_LETTERS = {
     f"(A) {INTERACTION_PANEL_TITLE}": ("a", INTERACTION_PANEL_TITLE),
     f"(B) {TIME_PANEL_TITLE}": ("b", TIME_PANEL_TITLE),
 }
-DIMMED_MODELS = {"medsam"}
+HIDDEN_MODELS = {"medsam"}
 
 
 def plot(
@@ -70,7 +70,7 @@ def plot(
 
     style.apply_journal_style(fig, PANEL_LETTERS, mirror_static_ylabel=False)
     style.draw_model_legend(
-        fig, legend_gs[0], frame_full_width=True, dimmed_models=DIMMED_MODELS
+        fig, legend_gs[0], frame_full_width=True, hidden_models=HIDDEN_MODELS
     )
 
     n_datasets = dense_n_datasets(INPUT_DIR)

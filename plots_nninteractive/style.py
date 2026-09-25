@@ -59,9 +59,6 @@ LEGEND_GROUP_GAP = 0.030
 LEGEND_FRAME_PAD_X = 0.008
 LEGEND_FRAME_PAD_Y = 0.10
 LEGEND_NCOL = 3
-# Models listed but not shown in a given figure.
-DIMMED_LEGEND_ALPHA = 0.3
-DIMMED_LEGEND_INK = "#A0A0A0"
 
 PANEL_LETTER_RE = re.compile(r"^\(([A-Z])\)\s*")
 # A grouping heading above sub-panels, dropped in favour of per-panel letters.
@@ -294,14 +291,16 @@ def draw_model_legend(
     frame_pad_x: float = LEGEND_FRAME_PAD_X,
     frame_pad_y: float = LEGEND_FRAME_PAD_Y,
     frame_full_width: bool = False,
-    dimmed_models: Collection[str] = (),
+    hidden_models: Collection[str] = (),
 ) -> None:
     """One legend band across the top: each group is a two-row block of swatches
     with its name set to the left, and the two blocks sit together, centred.
 
     The sizes are parameters so a differently scaled variant of this figure can
-    reuse the measured layout instead of duplicating it. ``dimmed_models`` are
-    still listed but greyed back, for models a given figure does not show.
+    reuse the measured layout instead of duplicating it. ``hidden_models`` are
+    left out, for models a given figure does not show - but each block is still
+    laid out at the width it would have with every model listed, so dropping one
+    does not shift the block beside it.
     """
     ax = fig.add_subplot(cell)
     ax.axis("off")
@@ -310,26 +309,19 @@ def draw_model_legend(
         ("3D models", in_legend_order(THREE_D_POINT_MODELS)),
     ]
 
-    drawn = []
-    for title, models in groups:
-        entries = [
-            (
-                Line2D(
-                    [0], [0],
-                    linestyle="None",
-                    marker="s",
-                    markersize=swatch_size,
-                    color=MODEL_COLORS[model],
-                    label=MODEL_DISPLAY[model],
-                    alpha=DIMMED_LEGEND_ALPHA if model in dimmed_models else 1.0,
-                ),
-                model,
-            )
-            for model in models
-        ]
-        ordered = column_major(entries, LEGEND_NCOL)
-        legend = ax.legend(
-            handles=[handle for handle, _model in ordered],
+    def swatch(model: str) -> Line2D:
+        return Line2D(
+            [0], [0],
+            linestyle="None",
+            marker="s",
+            markersize=swatch_size,
+            color=MODEL_COLORS[model],
+            label=MODEL_DISPLAY[model],
+        )
+
+    def block(models: list[str]):
+        return ax.legend(
+            handles=column_major([swatch(model) for model in models], LEGEND_NCOL),
             loc="center left",
             bbox_to_anchor=(0.0, 0.5),
             ncol=LEGEND_NCOL,
@@ -341,10 +333,17 @@ def draw_model_legend(
             borderaxespad=0.0,
             borderpad=0.0,
         )
-        for text, (_handle, model) in zip(legend.get_texts(), ordered):
-            if model in dimmed_models:
-                text.set_color(DIMMED_LEGEND_INK)
+
+    drawn, reserved = [], []
+    for title, models in groups:
+        legend = block([m for m in models if m not in hidden_models])
         ax.add_artist(legend)
+        # An off-screen copy listing every model, measured only to reserve the
+        # block's full width.
+        probe = block(models)
+        probe.set_visible(False)
+        ax.add_artist(probe)
+        reserved.append(probe)
         label = ax.text(
             0.0, 0.5, title,
             transform=ax.transAxes,
@@ -362,7 +361,12 @@ def draw_model_legend(
         bbox = artist.get_window_extent(renderer)
         return to_axes.transform((bbox.x1, 0))[0] - to_axes.transform((bbox.x0, 0))[0]
 
-    widths = [(width(label), width(legend)) for label, legend in drawn]
+    widths = [
+        (width(label), width(probe))
+        for (label, _legend), probe in zip(drawn, reserved)
+    ]
+    for probe in reserved:
+        probe.remove()
     total = sum(lw + label_gap + gw for lw, gw in widths) + group_gap * (len(drawn) - 1)
 
     x = max(0.0, (1.0 - total) / 2.0)

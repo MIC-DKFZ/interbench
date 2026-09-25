@@ -1,4 +1,4 @@
-"""Figure 2 - Quantitative Results.
+"""Figure 3 - Quantitative Results.
 
 Four panels: static point and static box Dice per dataset (a, b), the point
 refinement curves (c), and nnInteractive's interaction types (d).
@@ -17,15 +17,25 @@ from config import (
     THREE_D_POINT_MODELS, TWO_D_BOX_MODELS, TWO_D_MODELS, FigurePaths, model_palette,
 )
 from panels import (
-    draw_boxplot_panel, draw_point_legend, draw_prompting_style_panel,
-    draw_refinement_panel,
+    draw_box_stat_legend, draw_boxplot_panel, draw_point_legend,
+    draw_prompting_style_panel, draw_refinement_panel,
 )
 from tables import build_table, curve_dense_table, dense_n_datasets, static_dense_table
 
-FILENAME_PREFIX = "Figure2 - Quantitative Results"
+FILENAME_PREFIX = "Figure3 - Quantitative Results"
 EXPORT_SUBDIR = FILENAME_PREFIX
-FIGURE_HEIGHT_MM = 165.0
+# The panel block keeps the geometry it had on a 165 mm page; the extra height
+# is a strip at the foot of the figure for the note below panel b.
+PANEL_BLOCK_MM = 165.0
+FOOTNOTE_STRIP_MM = 7.5
+FIGURE_HEIGHT_MM = PANEL_BLOCK_MM + FOOTNOTE_STRIP_MM
 FIGURE_HEIGHT_IN = FIGURE_HEIGHT_MM / style.MM_PER_INCH
+
+# nninteractive_3dbbox loads a different checkpoint from nninteractive
+# (see models/registry.py), so the 3D box column is a different model.
+FOOTNOTE_MODELS = {"nninteractive_3dbbox"}
+FOOTNOTE = "*  A separate nnInteractive variant trained to accept a 3D box."
+FOOTNOTE_FONTSIZE = 9.5
 PANEL_COLUMN_WSPACE = 0.18
 
 PANEL_LETTERS = {
@@ -62,7 +72,9 @@ def _draw_static_panels(fig: plt.Figure, cell, table: pd.DataFrame) -> None:
             ("3D box", len(TWO_D_BOX_MODELS) + len(SINGLE_SLICE_BOX_MODELS) + 1, len(box_models)),
         ],
         show_ylabel=False, x_axis_slots=len(point_models),
+        marked_models=FOOTNOTE_MODELS,
     )
+    draw_box_stat_legend(point_ax, loc="upper left")
     point_ax.set_title("Static point", fontsize=14, fontweight="bold", pad=8)
     box_ax.set_title("Static box", fontsize=14, fontweight="bold", pad=8)
     bbox = point_ax.get_position(fig)
@@ -70,16 +82,24 @@ def _draw_static_panels(fig: plt.Figure, cell, table: pd.DataFrame) -> None:
     fig.text((bbox.x0 + right_bbox.x1) / 2, bbox.y1 + 0.025, "(A) Static Prompt Performance", ha="center", va="bottom", fontsize=14, fontweight="bold")
 
 
+def _from_top(fraction: float) -> float:
+    """A fraction measured on the 165 mm panel block, placed on the taller page."""
+    return 1.0 - (1.0 - fraction) * PANEL_BLOCK_MM / FIGURE_HEIGHT_MM
+
+
 def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     plt.rcParams.update(style.rcparams())
 
     fig = plt.figure(figsize=(style.FIGURE_WIDTH_IN, FIGURE_HEIGHT_IN), dpi=style.FIGURE_DPI)
     legend_gs = fig.add_gridspec(
-        1, 1, left=style.MARGIN_LEFT, right=style.MARGIN_RIGHT, top=0.985, bottom=0.945,
+        1, 1, left=style.MARGIN_LEFT, right=style.MARGIN_RIGHT,
+        top=_from_top(0.985), bottom=_from_top(0.945),
     )
     outer = fig.add_gridspec(
         2, 1, height_ratios=[1.0, 1.15],
-        left=style.MARGIN_LEFT, right=style.MARGIN_RIGHT, top=0.885, bottom=0.07,
+        left=style.MARGIN_LEFT, right=style.MARGIN_RIGHT,
+        top=_from_top(0.885),
+        bottom=(0.07 * PANEL_BLOCK_MM + FOOTNOTE_STRIP_MM) / FIGURE_HEIGHT_MM,
         hspace=0.30,
     )
     _draw_static_panels(fig, outer[0], table)
@@ -89,6 +109,11 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     draw_refinement_panel(point_ax, table[table["panel"] == "point_interactive"])
     draw_prompting_style_panel(style_ax, table[table["panel"] == "prompting_style_comparison"])
     style_ax.set_title("(C) Interaction types", fontsize=14, fontweight="bold", pad=10)
+
+    fig.text(
+        style.MARGIN_LEFT, 2.5 / FIGURE_HEIGHT_MM, FOOTNOTE,
+        ha="left", va="bottom", fontsize=FOOTNOTE_FONTSIZE, color="#555555",
+    )
 
     style.apply_journal_style(fig, PANEL_LETTERS, mirror_static_ylabel=True)
     style.draw_model_legend(fig, legend_gs[0], frame_full_width=True)

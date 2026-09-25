@@ -9,16 +9,18 @@ OUTPUT_DIR. See README.md for the layout and HANDOVER.md for how to add another.
 from __future__ import annotations
 
 from config import INPUT_DIR, OUTPUT_DIR
-import figure2_quantitative
-import figure3_annotation_time
+import figure3_quantitative
+import figure4_annotation_time
 import figure_sup1_costs
 import figure_sup2_sensitivity
+import table_sup1_overview
 
 FIGURES = [
-    figure2_quantitative,
-    figure3_annotation_time,
+    figure3_quantitative,
+    figure4_annotation_time,
     figure_sup1_costs,
     figure_sup2_sensitivity,
+    table_sup1_overview,
 ]
 
 
