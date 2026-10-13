@@ -88,13 +88,34 @@ def _iter_result_jsons(
                         yield (result_json, model, dataset, strategy, seed, None)
 
 
-def _interactive_wide_summary(df_summary_inter: pd.DataFrame, value_col: str) -> pd.DataFrame:
+def _add_auc(wide: pd.DataFrame, iter_cols: list[str]) -> pd.DataFrame:
+    """Area under the refinement curve: the mean Dice over the initial prediction
+    and the ten corrections (iter_0 ... iter_10), all steps weighted equally.
+
+    A curve missing any step gets NaN rather than a mean over the steps that are
+    there, so an incomplete run cannot pass for a finished one.
+
+    Also used by ``import_iteration_types``, which writes the four imported
+    interaction-type curves to ``dice_summary_interactive_dense_iteration_types.csv``.
+    That file is a one-off copy: after changing this function, re-run
+    ``python -m interbench.evaluation.import_iteration_types --overwrite`` or its
+    AUC will disagree with the collected summaries.
+    """
+    wide = wide.copy()
+    wide["auc"] = wide[iter_cols].mean(axis=1, skipna=False)
+    return wide
+
+
+def _interactive_wide_summary(
+    df_summary_inter: pd.DataFrame, value_col: str, with_auc: bool = False
+) -> pd.DataFrame:
     """Pivot interactive results into one row per dataset/strategy/seed with iter columns."""
     iter_cols = [f"iter_{i}" for i in range(11)]
     base_cols = ["model", "dataset", "strategy", "seed", "n_cases"]
+    extra_cols = ["auc"] if with_auc else []
 
     if df_summary_inter.empty:
-        return pd.DataFrame(columns=base_cols + iter_cols)
+        return pd.DataFrame(columns=base_cols + iter_cols + extra_cols)
 
     grouped = df_summary_inter.groupby(
         ["model", "dataset", "strategy", "seed", "n_cases", "iter"], as_index=False
@@ -114,16 +135,22 @@ def _interactive_wide_summary(df_summary_inter: pd.DataFrame, value_col: str) ->
             wide[col] = np.nan
 
     wide = wide[base_cols + iter_cols]
+    # Before rounding, so the AUC is taken from the unrounded curve.
+    if with_auc:
+        wide = _add_auc(wide, iter_cols)
     return wide.round(4)
 
 
-def _interactive_model_summary(df_summary_inter: pd.DataFrame, value_col: str) -> pd.DataFrame:
+def _interactive_model_summary(
+    df_summary_inter: pd.DataFrame, value_col: str, with_auc: bool = False
+) -> pd.DataFrame:
     """Aggregate interactive results across datasets for each model/strategy/seed/iteration."""
     iter_cols = [f"iter_{i}" for i in range(11)]
     base_cols = ["model", "strategy", "seed", "n_datasets"]
+    extra_cols = ["auc"] if with_auc else []
 
     if df_summary_inter.empty:
-        return pd.DataFrame(columns=base_cols + iter_cols)
+        return pd.DataFrame(columns=base_cols + iter_cols + extra_cols)
 
     per_dataset = df_summary_inter.groupby(
         ["model", "dataset", "strategy", "seed", "iter"], as_index=False
@@ -153,6 +180,10 @@ def _interactive_model_summary(df_summary_inter: pd.DataFrame, value_col: str) -
             wide[col] = np.nan
 
     wide = wide[base_cols + iter_cols]
+    # The mean over steps commutes with the mean over datasets, so for complete
+    # curves this equals the mean of the per-dataset AUCs.
+    if with_auc:
+        wide = _add_auc(wide, iter_cols)
     return wide.round(4)
 
 
@@ -238,14 +269,14 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
     if df_summary_inter.empty:
         logger.info("-- No Interactive Prompt Results Found: writing empty summaries --")
         empty_cols = ["model", "dataset", "strategy", "seed", "n_cases"] + [f"iter_{i}" for i in range(6)]
-        pd.DataFrame(columns=empty_cols).to_csv(
+        pd.DataFrame(columns=empty_cols + ["auc"]).to_csv(
             output_dir / "dice_summary_interactive.csv", index=False
         )
         pd.DataFrame(columns=empty_cols).to_csv(
             output_dir / "time_summary_interactive.csv", index=False
         )
         dense_cols = ["model", "strategy", "seed", "n_datasets"] + [f"iter_{i}" for i in range(6)]
-        pd.DataFrame(columns=dense_cols).to_csv(
+        pd.DataFrame(columns=dense_cols + ["auc"]).to_csv(
             output_dir / "dice_summary_interactive_dense.csv", index=False
         )
         pd.DataFrame(columns=dense_cols).to_csv(
@@ -253,7 +284,7 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
         )
     else:
         logger.info("-- Process Interactive Prompt Results --")
-        pivot_df_inter_dice = _interactive_wide_summary(df_summary_inter, "mean_dice")
+        pivot_df_inter_dice = _interactive_wide_summary(df_summary_inter, "mean_dice", with_auc=True)
         logger.info("-- Save Interactive Prompt Dice Summary (per dataset) --")
         pivot_df_inter_dice.to_csv(output_dir / "dice_summary_interactive.csv", index=False)
 
@@ -261,7 +292,9 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
         logger.info("-- Save Interactive Prompt Time Summary (per dataset) --")
         pivot_df_inter_time.to_csv(output_dir / "time_summary_interactive.csv", index=False)
 
-        pivot_df_inter_dice_dense = _interactive_model_summary(df_summary_inter, "mean_dice")
+        pivot_df_inter_dice_dense = _interactive_model_summary(
+            df_summary_inter, "mean_dice", with_auc=True
+        )
         logger.info("-- Save Interactive Prompt Dice Summary (dense) --")
         pivot_df_inter_dice_dense.to_csv(
             output_dir / "dice_summary_interactive_dense.csv", index=False
