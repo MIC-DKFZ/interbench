@@ -19,7 +19,7 @@ import style
 import figure4_annotation_time as annotation_time
 from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import POINT_MARKER, TWO_D_POINT_LINESTYLE
-from tables import build_total_time_table, dense_n_datasets, total_time_dense
+from tables import build_total_time_table, dense_auc, dense_n_datasets, total_time_dense
 
 FILENAME_PREFIX = "FigureSup2 - Interaction Time Sensitivity"
 EXPORT_SUBDIR = FILENAME_PREFIX
@@ -96,8 +96,9 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     )
 
     n_datasets = dense_n_datasets(INPUT_DIR)
+    auc = dense_auc(INPUT_DIR)
     combined = pd.concat(
-        [total_time_dense(table, cost, n_datasets) for cost in SECONDS_PER_INTERACTION],
+        [total_time_dense(table, cost, n_datasets, auc) for cost in SECONDS_PER_INTERACTION],
         ignore_index=True,
     )
     return style.export(fig, {"_data": combined}, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)

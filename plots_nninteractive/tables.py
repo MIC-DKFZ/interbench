@@ -13,8 +13,8 @@ import numpy as np
 import pandas as pd
 
 from config import (
-    BOX_3D_MODELS, BOX_3D_STRATEGY, INPUT_DIR, INTERPOLATION_INPUT_DIR,
-    BOX_CURVES, ITERATIONS_FABIAN_INPUT, ITER_COLS, MODEL_DISPLAY, POINT_CURVES,
+    BOX_3D_MODELS, BOX_3D_STRATEGY, INPUT_DIR,
+    BOX_CURVES, ITERATION_TYPES_INPUT, ITER_COLS, MODEL_DISPLAY, POINT_CURVES,
     POINT_STRATEGIES_BY_MODEL, PROMPTING_STYLE_MAIN_RESULT_OVERRIDES,
     PROMPTING_STYLE_STRATEGIES, PROMPTING_STYLE_SUBPLOT_B_OVERRIDES,
     RANDOM_PROMPT_LABEL, RANDOM_PROMPT_INTERACTION_INDEX, RANDOM_PROMPT_MODEL,
@@ -275,7 +275,7 @@ def _build_prompting_style_record(
     }
 
 def build_prompting_style_table(
-    input_path: Path = ITERATIONS_FABIAN_INPUT,
+    input_path: Path = ITERATION_TYPES_INPUT,
     subplot_b_table: pd.DataFrame | None = None,
     main_results_dense_table: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
@@ -374,7 +374,10 @@ def build_prompting_style_table(
                 records.append(
                     _build_prompting_style_record(
                         type_index=type_index,
-                        interaction_type=strategy,
+                        # The strategy the curve was actually taken from, not the
+                        # configured one it stands in for - the export labels the
+                        # row with this, and n_datasets and auc are looked up by it.
+                        interaction_type=row["strategy"],
                         interaction_label=interaction_label,
                         iteration=int(row["iteration"]),
                         dice=float(dice),
@@ -421,7 +424,7 @@ def _one_box_records(df: pd.DataFrame) -> list[dict[str, object]]:
                         "strategy": strategy,
                         "dice": float(dice),
                         "dice_percent": float(dice) * 100,
-                        "source": "results_interpolation/dice_summary.csv:dataset_columns",
+                        "source": "dice_summary.csv:dataset_columns",
                     }
                 )
     return records
@@ -429,7 +432,8 @@ def _one_box_records(df: pd.DataFrame) -> list[dict[str, object]]:
 def _build_static_table(input_dir: Path) -> pd.DataFrame:
     interactive_df = read_csv(input_dir / "dice_summary_interactive.csv")
     static_df = read_csv(input_dir / "dice_summary.csv")
-    interpolation_df = read_csv(INTERPOLATION_INPUT_DIR / "dice_summary.csv")
+    # The interpolation runs are collected into the same dice_summary.csv.
+    interpolation_df = static_df
     required_interactive = {"model", "dataset", "strategy", "n_cases", "iter_0"}
     if missing := required_interactive.difference(interactive_df.columns):
         raise ValueError(f"dice_summary_interactive.csv is missing required column(s): {', '.join(sorted(missing))}")
@@ -510,7 +514,7 @@ def _build_point_curve_table(input_dir: Path) -> pd.DataFrame:
                 )
     return pd.DataFrame.from_records(records)
 
-def _build_random_prompt_table(input_path: Path = ITERATIONS_FABIAN_INPUT) -> pd.DataFrame:
+def _build_random_prompt_table(input_path: Path = ITERATION_TYPES_INPUT) -> pd.DataFrame:
     df = read_csv(input_path)
     if missing := {"model", "strategy", *ITER_COLS}.difference(df.columns):
         raise ValueError(f"{input_path} is missing required column(s): {', '.join(sorted(missing))}")
@@ -635,7 +639,9 @@ def static_dense_table(table: pd.DataFrame) -> pd.DataFrame:
     wide["median"] = wide[dataset_cols].median(axis=1)
     return wide.sort_values(["panel", "group", "display_name"]).round(4)
 
-def curve_dense_table(table: pd.DataFrame, n_datasets: dict | None = None) -> pd.DataFrame:
+def curve_dense_table(
+    table: pd.DataFrame, n_datasets: dict | None = None, auc: dict | None = None
+) -> pd.DataFrame:
     """Panels c and d: one row per curve, one column per refinement step."""
     rows = table[table["panel"].isin(CURVE_PANEL_LETTERS)].copy()
     rows["panel_name"] = rows["panel"]
@@ -657,13 +663,14 @@ def curve_dense_table(table: pd.DataFrame, n_datasets: dict | None = None) -> pd
         6, "n_datasets",
         [lookup.get((m, s)) for m, s in zip(wide["model"], wide["strategy"])],
     )
+    wide = _append_auc(wide, auc)
     return wide.sort_values(["panel", "group", "display_name"]).round(4)
 
 def dense_n_datasets(input_dir: Path) -> dict[tuple[str, str], int]:
     """(model, strategy) -> n_datasets, from every dense summary a figure reads."""
     sources = [
         input_dir / "dice_summary_interactive_dense.csv",
-        ITERATIONS_FABIAN_INPUT,
+        ITERATION_TYPES_INPUT,
     ]
     lookup: dict[tuple[str, str], int] = {}
     for source in sources:
@@ -675,6 +682,46 @@ def dense_n_datasets(input_dir: Path) -> dict[tuple[str, str], int]:
         for row in frame.itertuples():
             lookup[(row.model, row.strategy)] = int(row.n_datasets)
     return lookup
+
+def dense_auc(input_dir: Path) -> dict[tuple[str, str], float]:
+    """(model, strategy) -> refinement AUC in Dice %, from the dense summaries.
+
+    The AUC is read, never recomputed: ``_add_auc`` in ``collect_results`` (and
+    ``import_iteration_types``, which calls it) is the one definition, and the
+    figure exports carry exactly the number it produced. Scaled by 100 only to
+    match the Dice % of the exported curve columns.
+    """
+    sources = [
+        input_dir / "dice_summary_interactive_dense.csv",
+        ITERATION_TYPES_INPUT,
+    ]
+    lookup: dict[tuple[str, str], float] = {}
+    for source in sources:
+        frame = read_csv(source)
+        if "auc" not in frame.columns:
+            raise ValueError(
+                f"{source.name} has no auc column - re-run collect_results (or, for the "
+                "iteration-types file, import_iteration_types --overwrite)."
+            )
+        for row in frame.itertuples():
+            lookup[(row.model, row.strategy)] = float(row.auc) * 100.0
+    return lookup
+
+
+def _append_auc(wide: pd.DataFrame, auc: dict | None) -> pd.DataFrame:
+    """Add the ``auc`` column, refusing to export a curve without one.
+
+    These CSVs are the source the paper's numbers are quoted from, so a missing
+    AUC is an error rather than a blank cell.
+    """
+    if auc is None:
+        return wide
+    values = [auc.get((m, s)) for m, s in zip(wide["model"], wide["strategy"])]
+    missing = sorted({(m, s) for (m, s), v in zip(zip(wide["model"], wide["strategy"]), values) if v is None})
+    if missing:
+        raise ValueError(f"no AUC for {len(missing)} exported curve(s): {missing}")
+    return wide.assign(auc=values)
+
 
 def build_interaction_table(input_dir: Path) -> pd.DataFrame:
     """Figure 1 panel c's curves, re-expressed against human interactions.
@@ -697,6 +744,7 @@ def curve_x_dense(
     x_column: str,
     x_name: str,
     n_datasets: dict | None = None,
+    auc: dict | None = None,
 ) -> pd.DataFrame:
     """One row per curve, in the same shape as the figure 1 exports.
 
@@ -728,6 +776,7 @@ def curve_x_dense(
         6, "n_datasets",
         [lookup.get((m, st)) for m, st in zip(wide["model"], wide["strategy"])],
     )
+    wide = _append_auc(wide, auc)
     return wide.sort_values(["group", "display_name"]).round(4)
 
 def build_total_time_table(input_dir: Path) -> pd.DataFrame:
@@ -749,6 +798,7 @@ def total_time_dense(
     table: pd.DataFrame,
     seconds_per_interaction: float,
     n_datasets: dict | None = None,
+    auc: dict | None = None,
 ) -> pd.DataFrame:
     """Wide export in the same shape as the figure 1 and 2 tables."""
     rows = with_total_time(table, seconds_per_interaction)
@@ -772,4 +822,5 @@ def total_time_dense(
         5, "n_datasets",
         [lookup.get((m, s)) for m, s in zip(wide["model"], wide["strategy"])],
     )
+    wide = _append_auc(wide, auc)
     return wide.sort_values(["seconds_per_interaction", "group", "display_name"]).round(4)

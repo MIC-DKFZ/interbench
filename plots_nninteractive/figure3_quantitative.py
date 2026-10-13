@@ -20,7 +20,7 @@ from panels import (
     draw_box_stat_legend, draw_boxplot_panel, draw_point_legend,
     draw_prompting_style_panel, draw_refinement_panel,
 )
-from tables import build_table, curve_dense_table, dense_n_datasets, static_dense_table
+from tables import build_table, curve_dense_table, dense_auc, dense_n_datasets, static_dense_table
 
 FILENAME_PREFIX = "Figure3 - Quantitative Results"
 EXPORT_SUBDIR = FILENAME_PREFIX
@@ -120,7 +120,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
 
     tables = {
         "_data": static_dense_table(table),
-        "_curves": curve_dense_table(table, dense_n_datasets(INPUT_DIR)),
+        "_curves": curve_dense_table(table, dense_n_datasets(INPUT_DIR), dense_auc(INPUT_DIR)),
     }
     return style.export(fig, tables, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)
 

@@ -20,11 +20,11 @@ import pandas as pd
 # Per-model results: dice_summary*, time_summary*
 INPUT_DIR = Path("/path/to/results/interbench_final/results_only")
 
-# Prompting-style curves (lasso, scribble, random)
-ITERATIONS_FABIAN_INPUT = Path("/path/to/results/interbench_final/iterations_Fabian/dice_summary_interactive_dense.csv")
+# Interaction-type curves (lasso, lasso then scribble, scribble, random). These
+# were run outside this repository, so collect_results cannot produce them; they
+# are imported into results_only by interbench.evaluation.import_iteration_types.
+ITERATION_TYPES_INPUT = INPUT_DIR / "dice_summary_interactive_dense_iteration_types.csv"
 
-# 2D box-per-slice interpolation results
-INTERPOLATION_INPUT_DIR = Path("/path/to/results/interbench_final/results_interpolation")
 
 OUTPUT_DIR = Path("/path/to/plots/interbench_plots_final")
 
@@ -185,11 +185,12 @@ BOX_3D_STRATEGY = 'box__static__3d__3d'
 
 TWO_D_POINT_STRATEGY = 'point__interactive__2d_slice_wise__axial__axial_error__10steps'
 
-TWO_D_ONE_BOX_STRATEGIES = {'sam': 'box__static__2d_per_slice__interpolation_1parts__from_3d',
- 'sam2': 'box__static__2d_per_slice__interpolation_1parts__from_3d',
- 'medsam': 'box__static__2d_per_slice__3d__interpolation_1parts',
- 'sammed2d': 'box__static__2d_per_slice__3d__interpolation_1parts',
- 'scribbleprompt': 'box__static__2d_per_slice__3d__interpolation_1parts'}
+# One-box interpolation, one box per slice. SAM and SAM2 ran under an earlier name
+# for the same strategy (...interpolation_1parts__from_3d, identical prompts); they
+# were renamed when copied into results_only, so every model now shares this one.
+TWO_D_ONE_BOX_STRATEGY = 'box__static__2d_per_slice__3d__interpolation_1parts'
+TWO_D_ONE_BOX_STRATEGIES = {model: TWO_D_ONE_BOX_STRATEGY
+                            for model in ['sam', 'sam2', 'medsam', 'sammed2d', 'scribbleprompt']}
 
 PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__stochastic__3d_error__10steps', '2D box'),
  ('box_point__interactive__3d_single_slice__stochastic__3d_error__10steps', '2D box + point'),

@@ -16,7 +16,7 @@ import pandas as pd
 import style
 from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import draw_point_curve_panel, draw_point_legend
-from tables import build_total_time_table, dense_n_datasets, total_time_dense, with_total_time
+from tables import build_total_time_table, dense_auc, dense_n_datasets, total_time_dense, with_total_time
 
 FILENAME_PREFIX = "Figure4 - Annotation Time"
 EXPORT_SUBDIR = FILENAME_PREFIX
@@ -72,7 +72,9 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     )
 
     tables = {
-        "_data": total_time_dense(table, SECONDS_PER_INTERACTION, dense_n_datasets(INPUT_DIR))
+        "_data": total_time_dense(
+            table, SECONDS_PER_INTERACTION, dense_n_datasets(INPUT_DIR), dense_auc(INPUT_DIR)
+        )
     }
     return style.export(fig, tables, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)
 

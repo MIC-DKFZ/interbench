@@ -15,7 +15,7 @@ import pandas as pd
 import style
 from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import draw_point_curve_panel, draw_point_legend
-from tables import build_interaction_table, build_time_table, curve_x_dense, dense_n_datasets
+from tables import build_interaction_table, build_time_table, curve_x_dense, dense_auc, dense_n_datasets
 
 FILENAME_PREFIX = "FigureSup1 - Interaction Count and Inference Time"
 EXPORT_SUBDIR = FILENAME_PREFIX
@@ -74,14 +74,15 @@ def plot(
     )
 
     n_datasets = dense_n_datasets(INPUT_DIR)
+    auc = dense_auc(INPUT_DIR)
     tables = {
         "_data": curve_x_dense(
             interaction_table, "a", INTERACTION_PANEL_TITLE,
-            "n_interactions", "interactions", n_datasets,
+            "n_interactions", "interactions", n_datasets, auc,
         ),
         "_time": curve_x_dense(
             time_table, "b", TIME_PANEL_TITLE,
-            "cumulative_time_seconds", "seconds", n_datasets,
+            "cumulative_time_seconds", "seconds", n_datasets, auc,
         ),
     }
     return style.export(fig, tables, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)
