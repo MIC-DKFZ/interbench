@@ -8,6 +8,7 @@ wide CSV exported alongside the figure.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Collection
 
 import numpy as np
 import pandas as pd
@@ -15,13 +16,14 @@ import pandas as pd
 from config import (
     BOX_3D_MODELS, BOX_3D_STRATEGY, INPUT_DIR,
     BOX_CURVES, ITERATION_TYPES_INPUT, ITER_COLS, MODEL_DISPLAY, POINT_CURVES,
-    POINT_STRATEGIES_BY_MODEL, PROMPTING_STYLE_MAIN_RESULT_OVERRIDES,
+    POINT_SAMPLING_FN_ONLY_MODELS, POINT_SAMPLING_SCHEMES, POINT_STRATEGIES_BY_MODEL,
+    PROMPTING_STYLE_MAIN_RESULT_OVERRIDES,
     PROMPTING_STYLE_STRATEGIES, PROMPTING_STYLE_SUBPLOT_B_OVERRIDES,
     RANDOM_PROMPT_LABEL, RANDOM_PROMPT_INTERACTION_INDEX, RANDOM_PROMPT_MODEL,
     RANDOM_PROMPT_STRATEGY, SINGLE_SLICE_BOX_MODELS,
-    SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL, THREE_D_POINT_MODELS,
+    SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL, THREE_D_POINT_MODELS, TIME_STRATEGY_OVERRIDES,
     TWO_D_BOX_MODELS, TWO_D_INTERACTION_X, TWO_D_MODELS, TWO_D_ONE_BOX_STRATEGIES,
-    TWO_D_POINT_MODELS, TWO_D_POINT_STRATEGY, read_csv,
+    TWO_D_POINT_MODELS, TWO_D_POINT_STRATEGY, point_sampling_strategy, read_csv,
 )
 
 # The dense time summary has been written under both names.
@@ -218,7 +220,8 @@ def build_3d_time_table(input_dir: Path) -> pd.DataFrame:
     records = []
     for model, strategy, prompt_type in POINT_CURVES + BOX_CURVES:
         dice_rows = dice_df[(dice_df["model"] == model) & (dice_df["strategy"] == strategy)]
-        time_rows = time_df[(time_df["model"] == model) & (time_df["strategy"] == strategy)]
+        time_strategy = TIME_STRATEGY_OVERRIDES.get((model, strategy), strategy)
+        time_rows = time_df[(time_df["model"] == model) & (time_df["strategy"] == time_strategy)]
         row_count = min(len(dice_rows), len(time_rows))
         if row_count == 0:
             continue
@@ -246,7 +249,7 @@ def build_3d_time_table(input_dir: Path) -> pd.DataFrame:
                         "dice": float(dice),
                         "dice_percent": float(dice) * 100,
                         "dice_source": f"dice_summary_interactive_dense.csv:{col}",
-                        "time_source": f"{time_source}:{col}",
+                        "time_source": f"{time_source}:{time_strategy}:{col}",
                     }
                 )
 
@@ -824,3 +827,87 @@ def total_time_dense(
     )
     wide = _append_auc(wide, auc)
     return wide.sort_values(["seconds_per_interaction", "group", "display_name"]).round(4)
+
+
+def build_point_sampling_table(
+    input_dir: Path, both_error_modes: Collection[str] = ()
+) -> pd.DataFrame:
+    """Every 3D point model under each sampling scheme, one row per refinement step.
+
+    A model in POINT_SAMPLING_FN_ONLY_MODELS is shown with its four
+    false-negative-only runs, every other model with its four mixed-error runs;
+    a model in ``both_error_modes`` gets both sets. ``main_text`` flags the
+    curve the main text reports. A missing run raises: the figure must show the
+    full comparison.
+    """
+    df = read_csv(input_dir / "dice_summary_interactive_dense.csv")
+    records: list[dict[str, object]] = []
+    for model in THREE_D_POINT_MODELS:
+        if model in both_error_modes:
+            modes = [False, True]
+        else:
+            modes = [model in POINT_SAMPLING_FN_ONLY_MODELS]
+        for scheme, label in POINT_SAMPLING_SCHEMES:
+            for fn_only in modes:
+                strategy = point_sampling_strategy(scheme, fn_only)
+                rows = df[(df["model"] == model) & (df["strategy"] == strategy)]
+                if len(rows) != 1:
+                    raise ValueError(f"expected one dense row for {model} / {strategy}, found {len(rows)}")
+                row = rows.iloc[0]
+                for iteration, column in enumerate(ITER_COLS):
+                    records.append(
+                        {
+                            "model": model,
+                            "display_name": MODEL_DISPLAY[model],
+                            "scheme": scheme,
+                            "scheme_label": label,
+                            "fn_only": fn_only,
+                            "main_text": strategy == POINT_STRATEGIES_BY_MODEL[model],
+                            "strategy": strategy,
+                            "iteration": iteration,
+                            "dice_percent": float(row[column]) * 100,
+                        }
+                    )
+    return pd.DataFrame(records)
+
+
+def build_point_sampling_dataset_auc(input_dir: Path, table: pd.DataFrame) -> pd.DataFrame:
+    """Per-dataset refinement AUC (Dice %) of every curve in ``table``.
+
+    Read from the ``auc`` column of the per-dataset summary, never recomputed, so
+    ``_add_auc`` stays the one definition. Raises unless every curve has the
+    same, complete set of datasets: the differences taken from this are paired.
+    """
+    df = read_csv(input_dir / "dice_summary_interactive.csv")
+    if "auc" not in df.columns:
+        raise ValueError("dice_summary_interactive.csv has no auc column - re-run collect_results.")
+    curves = table[["model", "scheme", "scheme_label", "main_text", "strategy"]].drop_duplicates()
+    rows = curves.merge(df[["model", "strategy", "dataset", "auc"]], on=["model", "strategy"])
+    rows = rows.assign(auc=rows["auc"] * 100.0)
+    datasets = rows.groupby(["model", "strategy"])["dataset"].apply(frozenset)
+    if datasets.nunique() != 1 or len(datasets) != len(curves):
+        raise ValueError("point sampling curves do not share one complete set of datasets")
+    return rows
+
+
+def point_sampling_dense(
+    table: pd.DataFrame, n_datasets: dict | None = None, auc: dict | None = None
+) -> pd.DataFrame:
+    """One row per model and strategy, one column per refinement step."""
+    index = ["model", "display_name", "scheme_label", "fn_only", "main_text", "strategy"]
+    wide = (
+        table.pivot_table(index=index, columns="iteration", values="dice_percent", aggfunc="mean")
+        .rename(columns=lambda i: f"iter_{int(i)}")
+        .rename_axis(columns=None)
+        .reset_index()
+    )
+    lookup = n_datasets or {}
+    wide.insert(
+        6, "n_datasets",
+        [lookup.get((m, st)) for m, st in zip(wide["model"], wide["strategy"])],
+    )
+    wide = _append_auc(wide, auc)
+    order = {model: i for i, model in enumerate(THREE_D_POINT_MODELS)}
+    return wide.sort_values(
+        ["model", "scheme_label"], key=lambda c: c.map(order) if c.name == "model" else c
+    ).round(4)

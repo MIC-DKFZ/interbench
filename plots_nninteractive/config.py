@@ -153,10 +153,10 @@ ITER_COLS = ['iter_0',
 
 # 3D interactive point curves: (model, strategy, prompt type)
 POINT_CURVES = [('sam2video', 'point__interactive__3d__all_axes__all_axes_error__10steps', 'Point'),
- ('medsam2', 'point__interactive__3d__axial__axial_fn_error__10steps', 'Point'),
+ ('medsam2', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('sammed3d', 'point__interactive__3d__3d__3d_error__10steps', 'Point'),
  ('segvol', 'point__interactive__3d__3d__3d_fn_error__10steps', 'Point'),
- ('vista3d', 'point__interactive__3d__all_axes__3d_error__10steps', 'Point'),
+ ('vista3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('nninteractive', 'point__interactive__3d__all_axes__3d_error__10steps', 'Point')]
 
 # Box + point curves, used when building the prompting-style reference table
@@ -171,11 +171,18 @@ BOX_CURVES = [('sam2video',
   'Box + point')]
 
 POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__all_axes__all_axes_error__10steps',
- 'medsam2': 'point__interactive__3d__axial__axial_fn_error__10steps',
+ 'medsam2': 'point__interactive__3d__axial__axial_error__10steps',
  'sammed3d': 'point__interactive__3d__3d__3d_error__10steps',
  'segvol': 'point__interactive__3d__3d__3d_fn_error__10steps',
- 'vista3d': 'point__interactive__3d__all_axes__3d_error__10steps',
+ 'vista3d': 'point__interactive__3d__axial__axial_error__10steps',
  'nninteractive': 'point__interactive__3d__all_axes__3d_error__10steps'}
+
+# (model, strategy) -> strategy whose inference time stands in for it. MedSAM2's
+# mixed-error run was timed on a different device than every other model, so its
+# time comes from the false-negative-only run of the same scheme, which shares
+# the hardware of the rest; its Dice still comes from the mixed-error run.
+TIME_STRATEGY_OVERRIDES = {('medsam2', 'point__interactive__3d__axial__axial_error__10steps'):
+ 'point__interactive__3d__axial__axial_fn_error__10steps'}
 
 SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL = {'sam2video': 'box_point__interactive__3d_single_slice__axial__axial_error__10steps',
  'medsam2': 'box_point__interactive__3d_single_slice__axial__axial_fn_error__10steps',
@@ -212,6 +219,42 @@ RANDOM_PROMPT_LABEL = 'Random interaction'
 
 # Free slot left by the dropped '2D box + point' style
 RANDOM_PROMPT_INTERACTION_INDEX = 1
+
+# 3D point sampling schemes, compared per model in supplementary figure 3:
+# (scheme, label). The scheme is the strategy name between "3d__" and the error
+# suffix - where the initial point is placed / which error a correction targets.
+POINT_SAMPLING_SCHEMES = [('3d__3d', '3D / 3D'),
+ ('all_axes__3d', 'All axes / 3D'),
+ ('all_axes__all_axes', 'All axes / all axes'),
+ ('axial__axial', 'Axial / axial')]
+
+# Each panel is drawn in its model's colour, so a scheme is told apart by its
+# line style. Dash lengths are in line widths, so they stay long enough to read
+# once the figure is scaled down.
+POINT_SAMPLING_STYLES = {'3d__3d': '-',
+ 'all_axes__3d': (0, (6.0, 2.6)),
+ 'all_axes__all_axes': (0, (0.1, 2.2)),
+ 'axial__axial': (0, (7.0, 2.4, 0.1, 2.4))}
+
+# Scheme colours for figures that encode the scheme rather than the model
+# (Okabe-Ito, colour-blind safe)
+POINT_SAMPLING_COLORS = {'3d__3d': '#0072B2',
+ 'all_axes__3d': '#E69F00',
+ 'all_axes__all_axes': '#009E73',
+ 'axial__axial': '#CC79A7'}
+
+# Random point prompting, beside the sampling schemes: neutral, as a baseline
+RANDOM_POINT_COLOR = '#5A5A5A'
+
+# Models shown with their false-negative-only runs (positive clicks only), the
+# better setting for them; every other model is shown with its mixed-error runs.
+POINT_SAMPLING_FN_ONLY_MODELS = ['segvol']
+
+
+def point_sampling_strategy(scheme: str, fn_only: bool) -> str:
+    """Strategy name of one sampling scheme, mixed-error or false-negative-only."""
+    return f"point__interactive__3d__{scheme}_{'fn_' if fn_only else ''}error__10steps"
+
 
 # Mean number of annotated slices: one 2D refinement step costs this
 # many human interactions

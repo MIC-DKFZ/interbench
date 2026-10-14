@@ -282,28 +282,18 @@ def draw_model_legend(
     fig: plt.Figure,
     cell,
     *,
-    name_fontsize: float = LEGEND_NAME_FONTSIZE,
-    entry_fontsize: float = LEGEND_ENTRY_FONTSIZE,
     swatch_size: float = LEGEND_SWATCH_SIZE,
-    frame_linewidth: float = LEGEND_FRAME_LINEWIDTH,
-    label_gap: float = LEGEND_LABEL_GAP,
-    group_gap: float = LEGEND_GROUP_GAP,
-    frame_pad_x: float = LEGEND_FRAME_PAD_X,
-    frame_pad_y: float = LEGEND_FRAME_PAD_Y,
-    frame_full_width: bool = False,
     hidden_models: Collection[str] = (),
+    **band_kwargs,
 ) -> None:
-    """One legend band across the top: each group is a two-row block of swatches
-    with its name set to the left, and the two blocks sit together, centred.
+    """One legend band across the top: a block of swatches for the 2D models and
+    one for the 3D models, each with its name set to the left.
 
-    The sizes are parameters so a differently scaled variant of this figure can
-    reuse the measured layout instead of duplicating it. ``hidden_models`` are
-    left out, for models a given figure does not show - but each block is still
-    laid out at the width it would have with every model listed, so dropping one
-    does not shift the block beside it.
+    ``hidden_models`` are left out, for models a given figure does not show - but
+    each block is still laid out at the width it would have with every model
+    listed, so dropping one does not shift the block beside it. The remaining
+    keyword arguments go to ``draw_legend_band``.
     """
-    ax = fig.add_subplot(cell)
-    ax.axis("off")
     groups = [
         ("2D models", in_legend_order(TWO_D_MODELS + ["medsam"])),
         ("3D models", in_legend_order(THREE_D_POINT_MODELS)),
@@ -319,14 +309,51 @@ def draw_model_legend(
             label=MODEL_DISPLAY[model],
         )
 
-    def block(models: list[str]):
+    draw_legend_band(
+        fig, cell,
+        [(title, [swatch(m) for m in models if m not in hidden_models]) for title, models in groups],
+        reserved_groups=[[swatch(m) for m in models] for _title, models in groups],
+        **band_kwargs,
+    )
+
+def draw_legend_band(
+    fig: plt.Figure,
+    cell,
+    groups: list[tuple[str, list[Line2D]]],
+    *,
+    reserved_groups: list[list[Line2D]] | None = None,
+    ncol: int = LEGEND_NCOL,
+    name_fontsize: float = LEGEND_NAME_FONTSIZE,
+    entry_fontsize: float = LEGEND_ENTRY_FONTSIZE,
+    frame_linewidth: float = LEGEND_FRAME_LINEWIDTH,
+    label_gap: float = LEGEND_LABEL_GAP,
+    group_gap: float = LEGEND_GROUP_GAP,
+    frame_pad_x: float = LEGEND_FRAME_PAD_X,
+    frame_pad_y: float = LEGEND_FRAME_PAD_Y,
+    frame_full_width: bool = False,
+    handlelength: float | None = None,
+) -> None:
+    """A framed legend band: each group is a block of ``ncol`` columns of handles
+    with its name set to the left, and the blocks sit together, centred.
+
+    ``ncol`` is an int for every block or a list with one per group.
+    ``reserved_groups``, when given, holds the handles each block is measured
+    with, so a block can keep a wider width than what it draws. Draw it last:
+    it measures the rendered text, so the sizes have to be final.
+    """
+    ax = fig.add_subplot(cell)
+    ax.axis("off")
+    ncols = ncol if isinstance(ncol, list) else [ncol] * len(groups)
+
+    def block(handles: list[Line2D], columns: int):
         return ax.legend(
-            handles=column_major([swatch(model) for model in models], LEGEND_NCOL),
+            handles=column_major(handles, columns),
             loc="center left",
             bbox_to_anchor=(0.0, 0.5),
-            ncol=LEGEND_NCOL,
+            ncol=columns,
             frameon=False,
             fontsize=entry_fontsize,
+            handlelength=handlelength,
             handletextpad=0.4,
             columnspacing=1.5,
             labelspacing=0.5,
@@ -335,12 +362,11 @@ def draw_model_legend(
         )
 
     drawn, reserved = [], []
-    for title, models in groups:
-        legend = block([m for m in models if m not in hidden_models])
+    for index, (title, handles) in enumerate(groups):
+        legend = block(handles, ncols[index])
         ax.add_artist(legend)
-        # An off-screen copy listing every model, measured only to reserve the
-        # block's full width.
-        probe = block(models)
+        # An off-screen copy, measured only to reserve the block's full width.
+        probe = block(reserved_groups[index] if reserved_groups else handles, ncols[index])
         probe.set_visible(False)
         ax.add_artist(probe)
         reserved.append(probe)

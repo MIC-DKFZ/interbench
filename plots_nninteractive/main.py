@@ -13,6 +13,7 @@ import figure3_quantitative
 import figure4_annotation_time
 import figure_sup1_costs
 import figure_sup2_sensitivity
+import figure_sup3_point_sampling
 import table_sup1_overview
 
 FIGURES = [
@@ -20,6 +21,7 @@ FIGURES = [
     figure4_annotation_time,
     figure_sup1_costs,
     figure_sup2_sensitivity,
+    figure_sup3_point_sampling,
     table_sup1_overview,
 ]
 
