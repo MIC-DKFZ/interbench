@@ -73,6 +73,9 @@ class nnInteractiveModel(InteractiveModel):
         # interaction blocks on it. Wait here so that this cost is timed as
         # set_image and not as part of the first prediction.
         self.model._finish_preprocessing_and_initialize_interactions()
+        # Refinement planning falls back to the global np.random (nnInteractive/utils/bboxes.py). Reseed per
+        # object so that its patch layout does not depend on job sharding, run order or earlier objects.
+        np.random.seed(0)
 
     def _predict_point(self, prompt: Prompt):
         n_points = len(prompt.points)
