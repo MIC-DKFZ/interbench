@@ -38,7 +38,7 @@ python -m interbench <command> [options]
 
 | Command | Description | Common flags |
 | --- | --- | --- |
-| `run` | Run inference and save predictions, prompts, and metadata | `-c config.yaml`, `--results-dir DIR` |
+| `run` | Run inference and save predictions, prompts, and metadata | `-c config.yaml`, `--results-dir DIR`, `--export-workers N`, `--export-queue N` |
 | `evaluate` | Compute metrics from saved predictions | `-c config.yaml`, `--workers N` |
 | `pool` | Collect `results.json` files into summary CSVs | `--results-dir DIR`, `--overwrite` |
 | `all` | Run inference, evaluate, and collect CSV summaries | `-c config.yaml`, `--workers N`, `--overwrite-summaries` |
@@ -323,6 +323,7 @@ class MyModel(InteractiveModel):
 
 ## Current Code Notes
 
+- `run` writes predictions from a pool of worker processes (`--export-workers`, default 6; `--export-queue`, default 4, bounds RAM). The workers pause during every timed `set_image` / `predict`.
 - `interbench pool` now uses `evaluation.collect_results.process_results`; plotting is handled separately under `src/interbench/plotting/`.
 - `evaluate_dirs.py --require-expected-file-count` only evaluates folders whose meta, prediction, and prompt counts match `DATASET_LEN`.
 - Interactive refinement now supports both point and box corrections. Models may still differ in whether they use negative box labels.

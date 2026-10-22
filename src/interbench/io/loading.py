@@ -70,14 +70,26 @@ def load_nifti_canonical(
     can_affine[:3, :3] = np.diag(spacing_can)
     can_affine[:3, 3] = ras_affine[:3, 3][::-1]
 
-    def inv_transform(arr: np.ndarray) -> nib.Nifti1Image:
-        """Map a canonical (Z, Y, X) array back to the original orientation."""
-        arr_ras = arr.transpose(2, 1, 0)  # back to (X, Y, Z)
-        nii = nib.Nifti1Image(arr_ras, ras_affine)
-        return nii.as_reoriented(orient_back)
-    
+    inv_transform = _CanonicalToOriginal(ras_affine, orient_back)
+
     # debug_nifti_canonical_napari(data_can=data_can, can_affine=can_affine)
     return data_can, spacing_can, inv_transform, can_affine
+
+
+class _CanonicalToOriginal:
+    """Map a canonical (Z, Y, X) array back to a NIfTI in the original orientation.
+
+    A class rather than a closure so that it can be pickled to export workers.
+    """
+
+    def __init__(self, ras_affine: np.ndarray, orient_back: np.ndarray):
+        self.ras_affine = ras_affine
+        self.orient_back = orient_back
+
+    def __call__(self, arr: np.ndarray) -> nib.Nifti1Image:
+        arr_ras = arr.transpose(2, 1, 0)  # back to (X, Y, Z)
+        nii = nib.Nifti1Image(arr_ras, self.ras_affine)
+        return nii.as_reoriented(self.orient_back)
 
 
 def debug_nifti_canonical_napari(

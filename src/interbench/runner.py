@@ -29,7 +29,7 @@ from interbench.io.datasets import (
     get_label_dict,
 )
 from interbench.io.loading import load_nifti_canonical
-from interbench.io.saving import save_case_meta, save_prediction_nifti, save_prompt
+from interbench.io.saving import ExportPool
 from interbench.models.registry import get_model
 from interbench.strategies import get_strategy, InteractivePromptStrategy
 from interbench.prompts.prompt_types import merge_prompts
@@ -121,6 +121,7 @@ def run_case(
     seed: int,
     out_dir: Path,
     overwrite: bool,
+    exporter: ExportPool,
 ) -> None:
     """Run a single static (image, label, strategy, seed) prediction.
 
@@ -142,28 +143,29 @@ def run_case(
         logger.warning(f"  Model {model.name} does not support prompt types {prompt.prompt_types}")
         return
 
-    t0 = _sync_time(model.device)
-    model.set_image(image_data, spacing, affine=affine, image_path=image_path)
-    t1 = _sync_time(model.device)
-    pred, _ = model.predict(prompt)
-    t2 = _sync_time(model.device)
+    with exporter.paused():  # no export work while timing
+        t0 = _sync_time(model.device)
+        model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+        t1 = _sync_time(model.device)
+        pred, _ = model.predict(prompt)
+        t2 = _sync_time(model.device)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    save_prediction_nifti(inv_transform(pred.astype(np.uint8)), pred_path)
-    save_prompt(prompt, out_dir / f"{prefix}_prompt.json")
-    save_case_meta(
-        {
-            "case": case,
-            "label_id": label_id,
-            "label_name": label_name,
-            "gt_path": str(gt_path),
-            "seed": seed,
-            "set_image_time_s": round(t1 - t0, 6),
-            "predict_time_s": round(t2 - t1, 6),
-        },
-        out_dir / f"{prefix}_meta.json",
+    meta = {
+        "case": case,
+        "label_id": label_id,
+        "label_name": label_name,
+        "gt_path": str(gt_path),
+        "seed": seed,
+        "set_image_time_s": round(t1 - t0, 6),
+        "predict_time_s": round(t2 - t1, 6),
+    }
+    exporter.submit(
+        pred,
+        inv_transform,
+        pred_path,
+        {out_dir / f"{prefix}_prompt.json": prompt.to_json(), out_dir / f"{prefix}_meta.json": meta},
     )
-    logger.info(f"  {prefix}  saved  set_image={t1-t0:.2f}s  predict={t2-t1:.2f}s")
+    logger.info(f"  {prefix}  queued  set_image={t1-t0:.2f}s  predict={t2-t1:.2f}s")
 
 
 # ---------------------------------------------------------------------- #
@@ -182,14 +184,12 @@ def _save_iter(
     iter_dir,
     prefix,
     seed,
+    exporter,
     *,
     set_image_time_s=None,
     predict_time_s=None,
 ):
-    """Save one iteration's prediction, prompt, and metadata."""
-    iter_dir.mkdir(parents=True, exist_ok=True)
-    save_prediction_nifti(inv_transform(pred.astype(np.uint8)), iter_dir / f"{prefix}_pred.nii.gz")
-    save_prompt(accumulated_prompt, iter_dir / f"{prefix}_prompt.json")
+    """Queue one iteration's prediction, prompt, and metadata for export."""
     meta = {
         "case": case,
         "label_id": label_id,
@@ -201,7 +201,16 @@ def _save_iter(
         meta["set_image_time_s"] = set_image_time_s
     if predict_time_s is not None:
         meta["predict_time_s"] = predict_time_s
-    save_case_meta(meta, iter_dir / f"{prefix}_meta.json")
+    # submit copies pred, so the model may reuse its output buffer (nnInteractive does)
+    exporter.submit(
+        pred,
+        inv_transform,
+        iter_dir / f"{prefix}_pred.nii.gz",
+        {
+            iter_dir / f"{prefix}_prompt.json": accumulated_prompt.to_json(),
+            iter_dir / f"{prefix}_meta.json": meta,
+        },
+    )
 
 
 def run_case_interactive(
@@ -219,6 +228,7 @@ def run_case_interactive(
     seed: int,
     out_dir: Path,
     overwrite: bool,
+    exporter: ExportPool,
 ) -> None:
     """Run interactive refinement: initial prompt + *n_steps* corrective clicks.
 
@@ -241,15 +251,16 @@ def run_case_interactive(
         )
         return
 
-    t0 = _sync_time(model.device)
-    model.set_image(image_data, spacing, affine=affine, image_path=image_path)
-    t1 = _sync_time(model.device)
-    set_image_t = round(t1 - t0, 6)
+    with exporter.paused():  # no export work while timing
+        t0 = _sync_time(model.device)
+        model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+        t1 = _sync_time(model.device)
+        set_image_t = round(t1 - t0, 6)
 
-    t_pred_start = _sync_time(model.device)
-    prev_pred, prev_logits = model.predict(initial_prompt)
-    t_pred_end = _sync_time(model.device)
-    predict_t = round(t_pred_end - t_pred_start, 6)
+        t_pred_start = _sync_time(model.device)
+        prev_pred, prev_logits = model.predict(initial_prompt)
+        t_pred_end = _sync_time(model.device)
+        predict_t = round(t_pred_end - t_pred_start, 6)
 
     if isinstance(prev_pred, torch.Tensor):
         prev_pred = prev_pred.cpu().numpy().astype(np.uint8)
@@ -268,6 +279,7 @@ def run_case_interactive(
         out_dir / "iter_0",
         prefix,
         seed=seed,
+        exporter=exporter,
         set_image_time_s=set_image_t,
         predict_time_s=predict_t,
     )
@@ -293,6 +305,7 @@ def run_case_interactive(
                     out_dir / f"iter_{s}",
                     prefix,
                     seed=seed,
+                    exporter=exporter,
                     set_image_time_s=set_image_t,
                     predict_time_s=0.0,
                 )
@@ -314,6 +327,7 @@ def run_case_interactive(
                     out_dir / f"iter_{s}",
                     prefix,
                     seed=seed,
+                    exporter=exporter,
                     set_image_time_s=set_image_t,
                     predict_time_s=0.0,
                 )
@@ -321,10 +335,11 @@ def run_case_interactive(
         accumulated_prompt = merge_prompts(accumulated_prompt, correction)
         accumulated_prompt.mask = prev_logits
 
-        t_pred_start = _sync_time(model.device)
-        prev_pred, prev_logits = model.predict(accumulated_prompt)
-        t_pred_end = _sync_time(model.device)
-        predict_t = round(t_pred_end - t_pred_start, 6)
+        with exporter.paused():  # no export work while timing
+            t_pred_start = _sync_time(model.device)
+            prev_pred, prev_logits = model.predict(accumulated_prompt)
+            t_pred_end = _sync_time(model.device)
+            predict_t = round(t_pred_end - t_pred_start, 6)
 
         _save_iter(
             prev_pred,
@@ -337,6 +352,7 @@ def run_case_interactive(
             out_dir / f"iter_{step}",
             prefix,
             seed=seed,
+            exporter=exporter,
             set_image_time_s=set_image_t,
             predict_time_s=predict_t,
         )
@@ -356,6 +372,8 @@ def run_benchmark(
     datasets: list[int] | None = None,
     part: int = 0,
     nparts: int = 1,
+    export_workers: int = 6,
+    export_queue: int = 4,
 ) -> None:
 
     if nparts < 1:
@@ -365,6 +383,23 @@ def run_benchmark(
 
     results_root = results_root if results_root is not None else get_results_root()
 
+    # Before any model is loaded: the pool forks its workers, which must happen before CUDA is initialized
+    exporter = ExportPool(n_workers=export_workers, max_queued=export_queue)
+    try:
+        _run_models(cfg, results_root, datasets, part, nparts, exporter)
+    finally:
+        # Also on errors, so that every prediction produced so far reaches the disk
+        exporter.close()
+
+
+def _run_models(
+    cfg: BenchmarkConfig,
+    results_root: Path,
+    datasets: list[int] | None,
+    part: int,
+    nparts: int,
+    exporter: ExportPool,
+) -> None:
     for model_name in cfg.models:
         logger.info(f"=== Model: {model_name} ===")
         model = get_model(model_name)
@@ -449,6 +484,7 @@ def run_benchmark(
                                     seed=case_seed,
                                     out_dir=out_dir,
                                     overwrite=cfg.overwrite,
+                                    exporter=exporter,
                                 )
                             else:
                                 run_case(
@@ -466,6 +502,7 @@ def run_benchmark(
                                     seed=case_seed,
                                     out_dir=out_dir,
                                     overwrite=cfg.overwrite,
+                                    exporter=exporter,
                                 )
 
 
@@ -483,6 +520,8 @@ def _cmd_run(args) -> None:
         datasets=args.datasets,
         part=args.part,
         nparts=args.nparts,
+        export_workers=args.export_workers,
+        export_queue=args.export_queue,
     )
 
 
@@ -541,6 +580,20 @@ def main() -> None:
         type=int,
         default=1,
         help="Split each dataset's cases into this many strided shards. Default: 1 (no split).",
+    )
+    p_run.add_argument(
+        "--export-workers",
+        type=int,
+        default=6,
+        help="Worker processes that write predictions; paused during timed model calls. "
+        "0 writes synchronously. Default: 6.",
+    )
+    p_run.add_argument(
+        "--export-queue",
+        type=int,
+        default=4,
+        help="Predictions that may wait for a free export worker before the run blocks "
+        "(bounds RAM). Default: 4.",
     )
 
     p_run.set_defaults(func=_cmd_run)
