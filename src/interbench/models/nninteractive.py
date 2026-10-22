@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+
 import numpy as np
 import torch
 
@@ -34,6 +36,8 @@ class nnInteractiveModel(InteractiveModel):
     supported_prompt_types = {"points", "boxes", "mask"}
 
     def _load_model(self) -> None:
+        # Undo state is saved on every interaction, partly inside the timed calls; the benchmark never undoes.
+        undo_switch = "enable_undo" in inspect.signature(nnInteractiveInferenceSession).parameters
         session = nnInteractiveInferenceSession(
             device=torch.device(self.device),
             use_torch_compile=True,
@@ -41,7 +45,13 @@ class nnInteractiveModel(InteractiveModel):
             verbose=False,
             do_autozoom=True,
             interactions_storage="tensor",
+            **({"enable_undo": False} if undo_switch else {}),
         )
+        if not undo_switch:
+            # nnInteractive 2.4 has no switch: it snapshots the whole session state before each
+            # interaction and again in a background thread after each prediction.
+            session._snapshot_state = lambda: None
+            session.supports_undo = False
         session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
 
@@ -59,6 +69,10 @@ class nnInteractiveModel(InteractiveModel):
 
         self.model.set_image(img_data, {"spacing": spacing.tolist()})
         self.model.set_target_buffer(np.zeros(image.shape, dtype=np.uint8))
+        # The session preprocesses the image in a background thread and the first
+        # interaction blocks on it. Wait here so that this cost is timed as
+        # set_image and not as part of the first prediction.
+        self.model._finish_preprocessing_and_initialize_interactions()
 
     def _predict_point(self, prompt: Prompt):
         n_points = len(prompt.points)
