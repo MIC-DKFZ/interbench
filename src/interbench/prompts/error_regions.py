@@ -18,6 +18,26 @@ def _largest_component(mask: np.ndarray) -> np.ndarray:
     return labels == largest_label
 
 
+def _nonzero_bbox(*masks: np.ndarray) -> tuple[slice, ...] | None:
+    """Return the bounding box of the nonzero voxels of all *masks* (same shape), or None if there are none.
+
+    Error regions only exist inside the bounding box of gt | pred, and labelling that box finds the same
+    components in the same scan order as labelling the whole volume, so the helpers below work on it.
+    Each axis is projected within the box found so far, so only the first projection reads every voxel.
+    """
+    box = [slice(None)] * masks[0].ndim
+    for axis in range(masks[0].ndim):
+        other = tuple(a for a in range(masks[0].ndim) if a != axis)
+        proj = np.any(masks[0][tuple(box)], axis=other)
+        for mask in masks[1:]:
+            proj |= np.any(mask[tuple(box)], axis=other)
+        idx = np.flatnonzero(proj)
+        if idx.size == 0:
+            return None
+        box[axis] = slice(int(idx[0]), int(idx[-1]) + 1)
+    return tuple(box)
+
+
 # def _largest_error_component(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
 #     """Return the largest connected FN or FP component.
 #
@@ -42,6 +62,12 @@ def _largest_error_component_and_label(
     if gt.shape != pred.shape:
         raise ValueError(f"Prediction shape {pred.shape} does not match GT shape {gt.shape}")
 
+    component = np.zeros(gt.shape, dtype=bool)
+    box = _nonzero_bbox(gt, pred)
+    if box is None:
+        return component, None
+    gt, pred = gt[box], pred[box]
+
     fn = _largest_component((gt == 1) & (pred == 0))
     fp = _largest_component((gt == 0) & (pred == 1))
 
@@ -49,18 +75,29 @@ def _largest_error_component_and_label(
     fp_size = int(fp.sum())
 
     if fn_size == 0 and fp_size == 0:
-        return np.zeros_like(gt, dtype=bool), None
+        return component, None
 
     if fp_size > fn_size:
-        return fp, 0
-    return fn, 1
+        component[box] = fp
+        return component, 0
+    component[box] = fn
+    return component, 1
 
 
 def _largest_false_negative_component(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
     """Return the largest connected false-negative component."""
     if gt.shape != pred.shape:
         raise ValueError(f"Prediction shape {pred.shape} does not match GT shape {gt.shape}")
-    return _largest_component((gt == 1) & (pred == 0))
+    component = np.zeros(gt.shape, dtype=bool)
+    box = _nonzero_bbox(gt)  # every FN voxel is a GT voxel
+    if box is not None:
+        component[box] = _largest_component((gt[box] == 1) & (pred[box] == 0))
+    return component
+
+
+def _moved_box(box: tuple[slice, ...], axis: int) -> tuple[slice, ...]:
+    """*box* reordered like ``np.moveaxis(array, axis, 0)``."""
+    return (box[axis],) + tuple(b for a, b in enumerate(box) if a != axis)
 
 
 class ErrorRegionStrategy(ABC):
@@ -122,13 +159,17 @@ class MixedErrorRegions(ErrorRegionStrategy):
         pred_slices = np.moveaxis(pred, axis, 0)
         gt_slices = np.moveaxis(gt, axis, 0)
 
-        components = []
-        labels = []
-        for s in range(gt_slices.shape[0]):
-            component, label = _largest_error_component_and_label(pred_slices[s], gt_slices[s])
-            components.append(component)
-            labels.append(label)
-        components = np.array(components)
+        # Slices outside the bounding box of gt | pred have no errors; the others are cropped to it.
+        components = np.zeros(gt_slices.shape, dtype=bool)
+        labels = [None] * gt_slices.shape[0]
+        box = _nonzero_bbox(gt, pred)
+        if box is not None:
+            box = _moved_box(box, axis)
+            for s in range(box[0].start, box[0].stop):
+                component, labels[s] = _largest_error_component_and_label(
+                    pred_slices[s][box[1:]], gt_slices[s][box[1:]]
+                )
+                components[s][box[1:]] = component
         components = np.moveaxis(components, 0, axis)
         return components, labels
 
@@ -159,12 +200,15 @@ class FNErrorRegions(ErrorRegionStrategy):
         pred_slices = np.moveaxis(pred, axis, 0)
         gt_slices = np.moveaxis(gt, axis, 0)
 
-        components = []
-        labels = []
-        for s in range(gt_slices.shape[0]):
-            component = _largest_false_negative_component(pred_slices[s], gt_slices[s])
-            components.append(component)
-            labels.append(1)
-        components = np.array(components)
+        # Slices outside the bounding box of the GT have no false negatives; the others are cropped to it.
+        components = np.zeros(gt_slices.shape, dtype=bool)
+        labels = [1] * gt_slices.shape[0]
+        box = _nonzero_bbox(gt)
+        if box is not None:
+            box = _moved_box(box, axis)
+            for s in range(box[0].start, box[0].stop):
+                components[s][box[1:]] = _largest_false_negative_component(
+                    pred_slices[s][box[1:]], gt_slices[s][box[1:]]
+                )
         components = np.moveaxis(components, 0, axis)
         return components, labels
