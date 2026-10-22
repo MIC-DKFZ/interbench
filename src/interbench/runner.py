@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 import hashlib
 
@@ -85,6 +86,20 @@ def _sync_time(device: str) -> float:
     return time.perf_counter()
 
 
+# A model call is timed only after this much idle time. Measured with nnInteractive on GPU: right after other
+# work in the process (exporting, prompt generation), a ~100 ms predict reads up to ~11 ms longer; 20 ms of idle
+# time removes that (no change between 20 and 50 ms).
+SETTLE_BEFORE_TIMING_S = 0.02
+
+
+@contextmanager
+def _timed_section(exporter: ExportPool):
+    """Park the export workers and let the machine settle before a timed model call."""
+    with exporter.paused():
+        time.sleep(SETTLE_BEFORE_TIMING_S)
+        yield
+
+
 def _pred_exists(out_dir: Path, case: str, label_id: int | list[int], strategy) -> bool:
     """Return True if the prediction for this case/label/strategy already exists."""
     prefix = f"{case}_{_label_prefix(label_id)}"
@@ -143,10 +158,12 @@ def run_case(
         logger.warning(f"  Model {model.name} does not support prompt types {prompt.prompt_types}")
         return
 
-    with exporter.paused():  # no export work while timing
+    with _timed_section(exporter):
         t0 = _sync_time(model.device)
         model.set_image(image_data, spacing, affine=affine, image_path=image_path)
         t1 = _sync_time(model.device)
+    with _timed_section(exporter):
+        t_pred_start = _sync_time(model.device)
         pred, _ = model.predict(prompt)
         t2 = _sync_time(model.device)
 
@@ -157,7 +174,7 @@ def run_case(
         "gt_path": str(gt_path),
         "seed": seed,
         "set_image_time_s": round(t1 - t0, 6),
-        "predict_time_s": round(t2 - t1, 6),
+        "predict_time_s": round(t2 - t_pred_start, 6),
     }
     exporter.submit(
         pred,
@@ -165,7 +182,7 @@ def run_case(
         pred_path,
         {out_dir / f"{prefix}_prompt.json": prompt.to_json(), out_dir / f"{prefix}_meta.json": meta},
     )
-    logger.info(f"  {prefix}  queued  set_image={t1-t0:.2f}s  predict={t2-t1:.2f}s")
+    logger.info(f"  {prefix}  queued  set_image={t1-t0:.2f}s  predict={t2-t_pred_start:.2f}s")
 
 
 # ---------------------------------------------------------------------- #
@@ -251,12 +268,13 @@ def run_case_interactive(
         )
         return
 
-    with exporter.paused():  # no export work while timing
+    with _timed_section(exporter):
         t0 = _sync_time(model.device)
         model.set_image(image_data, spacing, affine=affine, image_path=image_path)
         t1 = _sync_time(model.device)
         set_image_t = round(t1 - t0, 6)
 
+    with _timed_section(exporter):
         t_pred_start = _sync_time(model.device)
         prev_pred, prev_logits = model.predict(initial_prompt)
         t_pred_end = _sync_time(model.device)
@@ -335,7 +353,7 @@ def run_case_interactive(
         accumulated_prompt = merge_prompts(accumulated_prompt, correction)
         accumulated_prompt.mask = prev_logits
 
-        with exporter.paused():  # no export work while timing
+        with _timed_section(exporter):
             t_pred_start = _sync_time(model.device)
             prev_pred, prev_logits = model.predict(accumulated_prompt)
             t_pred_end = _sync_time(model.device)

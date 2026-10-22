@@ -323,7 +323,7 @@ class MyModel(InteractiveModel):
 
 ## Current Code Notes
 
-- `run` writes predictions from a pool of worker processes (`--export-workers`, default 6; `--export-queue`, default 4, bounds RAM). The workers pause during every timed `set_image` / `predict`.
+- `run` writes predictions from a pool of worker processes (`--export-workers`, default 6; `--export-queue`, default 4, bounds RAM). The workers pause during every timed `set_image` / `predict`, and each timed call starts after 20 ms of idle time (`SETTLE_BEFORE_TIMING_S` in `runner.py`), so measured times do not depend on what the process did just before.
 - `interbench pool` now uses `evaluation.collect_results.process_results`; plotting is handled separately under `src/interbench/plotting/`.
 - `evaluate_dirs.py --require-expected-file-count` only evaluates folders whose meta, prediction, and prompt counts match `DATASET_LEN`.
 - Interactive refinement now supports both point and box corrections. Models may still differ in whether they use negative box labels.
