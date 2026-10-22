@@ -101,18 +101,21 @@ def _timed_section(exporter: ExportPool):
 
 
 def _pred_exists(out_dir: Path, case: str, label_id: int | list[int], strategy) -> bool:
-    """Return True if the prediction for this case/label/strategy already exists."""
+    """Return True if the prediction for this case/label/strategy already exists.
+
+    Interactive runs need every iteration: the export workers finish in parallel, so the last
+    iteration can be on disk while an earlier one is still being written when a job is killed.
+    """
     prefix = f"{case}_{_label_prefix(label_id)}"
-    # if strategy.is_interactive:
-    stem = out_dir / f"iter_{strategy.n_steps}" if strategy.is_interactive else out_dir
-    pred_file = stem / f"{prefix}_pred.nii.gz"
-    # else:
-    #     stem = out_dir
-    #     # return (out_dir / f"iter_{strategy.n_steps}" / f"{prefix}_pred.nii.gz").exists()
-    return (
+    if strategy.is_interactive:
+        stems = [out_dir / f"iter_{i}" for i in range(strategy.n_steps + 1)]
+    else:
+        stems = [out_dir]
+    return all(
         (stem / f"{prefix}_pred.nii.gz").exists()
         and (stem / f"{prefix}_prompt.json").exists()
         and (stem / f"{prefix}_meta.json").exists()
+        for stem in stems
     )
 
 
