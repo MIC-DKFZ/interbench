@@ -16,7 +16,10 @@ class MaxFGSlicer:
             if return_count:
                 return None, 0
             return None
-        slice_idx = int(np.argmax(counts))
+        # If several slices tie for the max count, take the one nearest to the centroid of the tied
+        # slices instead of np.argmax's first (lowest-index) one.
+        ties = np.flatnonzero(counts == counts.max())
+        slice_idx = int(ties[np.argmin(np.abs(ties - ties.mean()))])
         if return_count:
             return slice_idx, counts[slice_idx]
         return slice_idx

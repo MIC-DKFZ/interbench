@@ -2,6 +2,18 @@ import numpy as np
 import edt
 
 
+def _peak_nearest_centroid(dt: np.ndarray) -> np.ndarray:
+    """Index of the EDT maximum; if several voxels tie, the one nearest to their centroid.
+
+    A plain argmax returns the first tied voxel in C order, i.e. always the low-index end of the plateau.
+    """
+    peaks = np.argwhere(dt == dt.max())
+    if len(peaks) == 1:
+        return peaks[0]
+    dist = np.linalg.norm(peaks - peaks.mean(axis=0), axis=1)
+    return peaks[int(np.argmin(dist))]
+
+
 def _edt_peak(mask: np.ndarray) -> np.ndarray:
     fg = np.argwhere(mask)
     if len(fg) == 0:
@@ -12,8 +24,7 @@ def _edt_peak(mask: np.ndarray) -> np.ndarray:
     crop = mask[tuple(slice(int(a), int(b) + 1) for a, b in zip(lo, hi))]
 
     dt = edt.edt(crop.astype(np.uint32))
-    local_idx = np.asarray(np.unravel_index(int(np.argmax(dt)), dt.shape), dtype=int)
-    return local_idx + lo.astype(int)
+    return _peak_nearest_centroid(dt) + lo.astype(int)
 
 
 def _edt_peak_2d(mask: np.ndarray) -> np.ndarray:
@@ -26,8 +37,7 @@ def _edt_peak_2d(mask: np.ndarray) -> np.ndarray:
     crop = mask[tuple(slice(int(a), int(b) + 1) for a, b in zip(lo, hi))]
 
     dt = edt.edt(crop.astype(np.uint32))
-    local_idx = np.asarray(np.unravel_index(int(np.argmax(dt)), dt.shape), dtype=int)
-    return local_idx + lo.astype(int)
+    return _peak_nearest_centroid(dt) + lo.astype(int)
 
 
 class PointEDT:
