@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 from typing import Type
+
+from loguru import logger
 
 from interbench.config import get_models_root
 from interbench.models.base import InteractiveModel
@@ -35,24 +38,44 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
 }
 
 
+# model name → checkpoint above, but registration is by module: import each one
+# independently so a missing *optional* dependency (opencv, monai, …) only skips
+# that model instead of aborting registration for every model.
+_MODEL_MODULES = (
+    "sam",
+    "sam2",
+    "sam2video",
+    "medsam",
+    "medsam2",
+    "sammed2d",
+    "sammed3d",
+    "segvol",
+    "scribbleprompt",
+    "vista3d",
+    "nninteractive",
+)
+
+# module name → import error, for models whose optional deps are not installed.
+_UNAVAILABLE_MODELS: dict[str, str] = {}
+
+
 def _register_all() -> None:
-    """Import model modules to populate the registry.  Called once."""
+    """Import model modules to populate the registry.  Called once.
+
+    Each module self-registers on import via ``register_model``.  Modules whose
+    optional dependencies are missing are skipped (not fatal) so that installing
+    only the groups you run is enough.
+    """
     if MODEL_REGISTRY:
         return
-    # Each module registers itself on import via ``register_model``.
-    from interbench.models import (  # noqa: F401
-        sam,
-        sam2,
-        sam2video,
-        medsam,
-        medsam2,
-        sammed2d,
-        sammed3d,
-        segvol,
-        scribbleprompt,
-        vista3d,
-        nninteractive,
-    )
+    for mod in _MODEL_MODULES:
+        try:
+            importlib.import_module(f"interbench.models.{mod}")
+        except ImportError as exc:  # optional deps for a model we may not be running
+            _UNAVAILABLE_MODELS[mod] = str(exc)
+            logger.debug(
+                f"Model module '{mod}' unavailable (missing optional dependency): {exc}"
+            )
 
 
 def register_model(cls: Type[InteractiveModel]) -> Type[InteractiveModel]:
@@ -77,7 +100,14 @@ def get_model(
     """
     _register_all()
     if name not in MODEL_REGISTRY:
-        raise KeyError(f"Unknown model '{name}'.  Available: {sorted(MODEL_REGISTRY)}")
+        hint = ""
+        if _UNAVAILABLE_MODELS:
+            hint = (
+                f"  Some model modules were skipped due to missing optional "
+                f"dependencies: {sorted(_UNAVAILABLE_MODELS)}. If '{name}' is one of "
+                f"them, install its extra (e.g. pip install -e '.[{name}]')."
+            )
+        raise KeyError(f"Unknown model '{name}'.  Available: {sorted(MODEL_REGISTRY)}.{hint}")
 
     if checkpoint is None:
         rel = CHECKPOINT_REGISTRY.get(name, "")
