@@ -15,6 +15,7 @@ dependencies = [
     "scipy",
     "pyyaml",
     "loguru",
+    "natsort",
     "scikit-image",
     "tqdm",
     "SimpleITK",
