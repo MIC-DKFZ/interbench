@@ -23,7 +23,7 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "sam2": "",  # downloaded from HuggingFace at runtime
     "medsam": "medsam_vit_b.pth",
     "sammed2d": "sam-med2d_b.pth",
-    "sammed3d": "sam_med3d.pth",
+    "sammed3d": "sam_med3d_turbo.pth",
     "sammed3d_turbo": "sam_med3d_turbo.pth",
     "segvol": "SegVol_v1.pth",
     "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
