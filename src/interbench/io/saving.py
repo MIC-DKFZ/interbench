@@ -43,15 +43,29 @@ def save_prompt(prompt: Prompt, path: Path) -> None:
     prompt.save(path)
 
 
+def save_json(payload, path: Path) -> None:
+    """Write *payload* as JSON to *path* atomically (temp file + ``os.replace``).
+
+    The rename is atomic, so a job killed mid-write never leaves a half-written
+    file: readers see either the old file or the complete new one.  This matters
+    for the meta and results files that the evaluation completeness check reads.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
+    with open(tmp, "w") as f:
+        json.dump(payload, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
 def save_case_meta(
     meta: dict,
     path: Path,
 ) -> None:
     """Save per-case metadata (gt_path, label_id, etc.) for later evaluation."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(meta, f, indent=2)
+    save_json(meta, path)
 
 
 def load_json(path: Path) -> dict:

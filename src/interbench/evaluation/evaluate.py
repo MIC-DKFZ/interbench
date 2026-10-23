@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
-import os
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -18,7 +17,7 @@ if TYPE_CHECKING:
 from interbench.evaluation.metrics import dice_score, normalized_surface_distance
 from interbench.io.datasets import binarize_gt
 from interbench.io.loading import canonical_slice_counts, load_labels_native
-from interbench.io.saving import load_json
+from interbench.io.saving import load_json, save_json
 from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, DATASET_NUM_CASES
 
 # ---------------------------------------------------------------------- #
@@ -106,29 +105,16 @@ def _infer_model_dataset(directory: Path) -> tuple[str, str, str, str | None]:
     return "unknown_model", "unknown_dataset", "unknown_strategy", None
 
 
-def _atomic_write_json(path: Path, payload) -> None:
-    """Write *payload* to *path* atomically (temp file + ``os.replace``).
-
-    A job killed mid-write must never leave a half-written ``results.json``
-    that later looks "already evaluated" to :func:`_is_fully_evaluated` — the
-    rename is atomic, so readers see either the old file or the complete new one.
-    """
-    tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
-    with open(tmp, "w") as f:
-        json.dump(payload, f, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
-
-
 def _is_fully_evaluated(directory: Path) -> bool:
     """True only if *directory*'s ``results.json`` is complete and current.
 
     "Exists" is not enough: a truncated/corrupt file (job killed mid-write) or
     one written before all predictions were present would otherwise be treated
     as done forever.  We require the file to parse *and* to hold exactly one
-    entry per ``*_pred.nii.gz`` currently in the directory; any mismatch means
-    re-evaluate.
+    entry per *evaluable* prediction in the directory — i.e. every
+    ``*_pred.nii.gz`` that has a sibling ``*_meta.json`` (the same predictions
+    :func:`_group_dir_preds` would evaluate).  Counting only meta-backed preds
+    avoids re-evaluating forever when a prediction is missing its meta.
     """
     results_path = directory / "results.json"
     if not results_path.exists():
@@ -138,8 +124,12 @@ def _is_fully_evaluated(directory: Path) -> bool:
             cases = json.load(f).get("cases", [])
     except (json.JSONDecodeError, OSError):
         return False
-    n_preds = sum(1 for _ in directory.glob("*_pred.nii.gz"))
-    return len(cases) == n_preds
+    n_evaluable = sum(
+        1
+        for p in directory.glob("*_pred.nii.gz")
+        if (directory / f"{p.name.replace('_pred.nii.gz', '')}_meta.json").exists()
+    )
+    return len(cases) == n_evaluable
 
 
 def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
@@ -170,9 +160,8 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
             **_summary,
         }
 
-    results_path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write_json(results_path, payload_results)
-    _atomic_write_json(results_summary_path, payload_summary)
+    save_json(payload_results, results_path)
+    save_json(payload_summary, results_summary_path)
 
     iter_str = f" ({iteration})" if iteration is not None else ""
     logger.info(
@@ -290,16 +279,22 @@ def _eval_case_worker(
     return out
 
 
+class _SkipReason(NamedTuple):
+    """Why a setting produced no work; ``missing_preds`` drives the log level."""
+
+    missing_preds: bool  # True → predictions absent (warn); False → already done (info)
+    message: str
+
+
 def _plan_setting(
     setting_dir: Path, overwrite: bool
-) -> tuple[list[tuple], list[str], str | None]:
-    """Return ``(case_tasks, out_dirs, skip_reason)`` for *setting_dir*.
+) -> tuple[list[tuple], list[str], _SkipReason | None]:
+    """Return ``(case_tasks, out_dirs, skip)`` for *setting_dir*.
 
     ``out_dirs`` is the ordered list of directories that will receive a
     ``results.json`` (the setting dir for static runs, each ``iter_N`` for
     interactive runs).  When ``case_tasks`` is empty there is nothing to do and
-    ``skip_reason`` explains why (already evaluated vs. no predictions found);
-    otherwise ``skip_reason`` is ``None``.
+    ``skip`` explains why; otherwise ``skip`` is ``None``.
     """
     iter_dirs = sorted(setting_dir.glob("iter_*"))
     groups: dict[str, list] = {}
@@ -307,20 +302,18 @@ def _plan_setting(
     if iter_dirs:
         to_eval = [d for d in iter_dirs if overwrite or not _is_fully_evaluated(d)]
         if not to_eval:
-            return [], [], "already evaluated (all iter_*/results.json complete)"
+            return [], [], _SkipReason(False, "already evaluated (all iter_*/results.json complete)")
         for d in to_eval:
             _group_dir_preds(d, d, groups)
         out_dirs = [str(d) for d in to_eval]
-        if not groups:
-            return [], [], f"no predictions found in {len(to_eval)} iter_* dir(s)"
     else:
         if _is_fully_evaluated(setting_dir) and not overwrite:
-            return [], [], "already evaluated (results.json complete)"
+            return [], [], _SkipReason(False, "already evaluated (results.json complete)")
         _group_dir_preds(setting_dir, setting_dir, groups)
         out_dirs = [str(setting_dir)]
-        if not groups:
-            return [], [], "no predictions found (no iter_* dirs and no *_pred.nii.gz)"
 
+    if not groups:
+        return [], [], _SkipReason(True, "no predictions found")
     return list(groups.items()), out_dirs, None
 
 
@@ -336,12 +329,10 @@ def _run_setting(
     Returns the ``results.json`` paths written (one per static setting, one per
     ``iter_N`` for interactive runs); empty when nothing needed evaluating.
     """
-    tasks, out_dirs, skip_reason = _plan_setting(setting_dir, overwrite)
+    tasks, out_dirs, skip = _plan_setting(setting_dir, overwrite)
     if not tasks:
-        if skip_reason and skip_reason.startswith("no predictions"):
-            logger.warning(f"Skipping {setting_dir}: {skip_reason}")
-        else:
-            logger.info(f"Skipping {setting_dir}: {skip_reason}")
+        log = logger.warning if skip.missing_preds else logger.info
+        log(f"Skipping {setting_dir}: {skip.message}")
         return []
 
     worker = partial(
