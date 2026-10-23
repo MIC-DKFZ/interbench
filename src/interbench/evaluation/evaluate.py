@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
+import os
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -105,6 +106,42 @@ def _infer_model_dataset(directory: Path) -> tuple[str, str, str, str | None]:
     return "unknown_model", "unknown_dataset", "unknown_strategy", None
 
 
+def _atomic_write_json(path: Path, payload) -> None:
+    """Write *payload* to *path* atomically (temp file + ``os.replace``).
+
+    A job killed mid-write must never leave a half-written ``results.json``
+    that later looks "already evaluated" to :func:`_is_fully_evaluated` — the
+    rename is atomic, so readers see either the old file or the complete new one.
+    """
+    tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
+    with open(tmp, "w") as f:
+        json.dump(payload, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _is_fully_evaluated(directory: Path) -> bool:
+    """True only if *directory*'s ``results.json`` is complete and current.
+
+    "Exists" is not enough: a truncated/corrupt file (job killed mid-write) or
+    one written before all predictions were present would otherwise be treated
+    as done forever.  We require the file to parse *and* to hold exactly one
+    entry per ``*_pred.nii.gz`` currently in the directory; any mismatch means
+    re-evaluate.
+    """
+    results_path = directory / "results.json"
+    if not results_path.exists():
+        return False
+    try:
+        with open(results_path) as f:
+            cases = json.load(f).get("cases", [])
+    except (json.JSONDecodeError, OSError):
+        return False
+    n_preds = sum(1 for _ in directory.glob("*_pred.nii.gz"))
+    return len(cases) == n_preds
+
+
 def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
     if not results:
         return None
@@ -134,11 +171,8 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
         }
 
     results_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(results_path, "w") as f:
-        json.dump(payload_results, f, indent=2)
-
-    with open(results_summary_path, "w") as f:
-        json.dump(payload_summary, f, indent=2)
+    _atomic_write_json(results_path, payload_results)
+    _atomic_write_json(results_summary_path, payload_summary)
 
     iter_str = f" ({iteration})" if iteration is not None else ""
     logger.info(
@@ -271,17 +305,17 @@ def _plan_setting(
     groups: dict[str, list] = {}
 
     if iter_dirs:
-        to_eval = [d for d in iter_dirs if overwrite or not (d / "results.json").exists()]
+        to_eval = [d for d in iter_dirs if overwrite or not _is_fully_evaluated(d)]
         if not to_eval:
-            return [], [], "already evaluated (all iter_*/results.json present)"
+            return [], [], "already evaluated (all iter_*/results.json complete)"
         for d in to_eval:
             _group_dir_preds(d, d, groups)
         out_dirs = [str(d) for d in to_eval]
         if not groups:
             return [], [], f"no predictions found in {len(to_eval)} iter_* dir(s)"
     else:
-        if (setting_dir / "results.json").exists() and not overwrite:
-            return [], [], "already evaluated (results.json present)"
+        if _is_fully_evaluated(setting_dir) and not overwrite:
+            return [], [], "already evaluated (results.json complete)"
         _group_dir_preds(setting_dir, setting_dir, groups)
         out_dirs = [str(setting_dir)]
         if not groups:
