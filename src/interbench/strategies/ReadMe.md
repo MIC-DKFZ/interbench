@@ -164,6 +164,12 @@ skeleton (centerline) of that region.
 | Scribble  | 3D Single Slice | Sagittal | Sagittal     | scribble__interactive__3d_single_slice__sagittal__sagittal_error__nsteps     |
 | Scribble  | 3D Single Slice | All Axes | All Axes     | scribble__interactive__3d_single_slice__all_axes__all_axes_error__nsteps     |
 | Scribble  | 3D Single Slice | All Axes | All Axes FN  | scribble__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps  |
+| Random    | 3D Single Slice | Random   | Per type     | random__interactive__3d_single_slice__random__3d_error__10steps              |
+
+`random` draws every interaction (the initial one included) uniformly from lasso, box, point and scribble, seeded per
+case and step. Each type uses its own clean strategy: lasso, box and scribble the `all_axes__all_axes_error` one, point
+`point__interactive__3d__all_axes__3d_error`. The name is kept from the benchmark v2 runs, whose box and point steps
+were stochastic; the error region now depends on the type drawn.
 
 # Interpolation Strategies
 

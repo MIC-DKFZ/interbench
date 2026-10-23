@@ -44,6 +44,7 @@ def _register_static() -> None:
         scribble,
         scribble_interactive,
         lasso_then_scribble_interactive,
+        random_interactive,
     )
 
 
