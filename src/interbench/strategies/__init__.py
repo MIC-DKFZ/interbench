@@ -11,6 +11,7 @@ from interbench.strategies.lasso import *
 from interbench.strategies.lasso_interactive import *
 from interbench.strategies.scribble import *
 from interbench.strategies.scribble_interactive import *
+from interbench.strategies.lasso_then_scribble_interactive import *
 from interbench.strategies.registry import STRATEGY_REGISTRY, get_strategy
 
 __all__ = [
