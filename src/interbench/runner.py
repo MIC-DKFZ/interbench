@@ -469,7 +469,21 @@ def _run_models(
 
                         # Load image and GT once per case
                         image_data, spacing, inv_transform, affine = load_nifti_canonical(img_path)
-                        gt_data, _, _, _ = load_nifti_canonical(gt_path)
+                        gt_data, gt_spacing, gt_inv_transform, gt_affine = load_nifti_canonical(gt_path)
+
+                        # Image and label share the voxel grid but disagree on its geometry
+                        # (e.g. Dataset081: the image header declares 0.21 mm voxels but carries
+                        # an identity affine, the label is consistent at 0.21 mm). Trust the
+                        # label, so models get the true spacing and predictions overlay the GT.
+                        if image_data.shape == gt_data.shape and not (
+                            np.allclose(spacing, gt_spacing) and np.allclose(affine, gt_affine)
+                        ):
+                            logger.warning(
+                                f"  {case}: image geometry (spacing {np.round(spacing, 4).tolist()}) "
+                                f"differs from label (spacing {np.round(gt_spacing, 4).tolist()}); "
+                                f"using the label's"
+                            )
+                            spacing, inv_transform, affine = gt_spacing, gt_inv_transform, gt_affine
 
                         # Expand grouped instance labels into individual
                         # instances that are actually present in this GT.
