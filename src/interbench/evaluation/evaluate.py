@@ -142,7 +142,7 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
 
     iter_str = f" ({iteration})" if iteration is not None else ""
     logger.info(
-        f"  Evaluated {model_name} on {dataset_name} with {strategy_name}{iter_str} ({len(results)} cases):  DICE: {payload_summary["mean_dice"]*100:.4f}%"
+        f"  Evaluated {model_name} on {dataset_name} with {strategy_name}{iter_str} ({payload_summary["n_cases"]} cases, {len(results)} objects):  DICE: {payload_summary["mean_dice"]*100:.4f}%"
     )
     return results_path
 
@@ -256,28 +256,38 @@ def _eval_case_worker(
     return out
 
 
-def _plan_setting(setting_dir: Path, overwrite: bool) -> tuple[list[tuple], list[str]]:
-    """Return ``(case_tasks, out_dirs)`` for *setting_dir*.
+def _plan_setting(
+    setting_dir: Path, overwrite: bool
+) -> tuple[list[tuple], list[str], str | None]:
+    """Return ``(case_tasks, out_dirs, skip_reason)`` for *setting_dir*.
 
     ``out_dirs`` is the ordered list of directories that will receive a
     ``results.json`` (the setting dir for static runs, each ``iter_N`` for
-    interactive runs).  Empty tasks means nothing to do (already evaluated).
+    interactive runs).  When ``case_tasks`` is empty there is nothing to do and
+    ``skip_reason`` explains why (already evaluated vs. no predictions found);
+    otherwise ``skip_reason`` is ``None``.
     """
     iter_dirs = sorted(setting_dir.glob("iter_*"))
     groups: dict[str, list] = {}
 
     if iter_dirs:
         to_eval = [d for d in iter_dirs if overwrite or not (d / "results.json").exists()]
+        if not to_eval:
+            return [], [], "already evaluated (all iter_*/results.json present)"
         for d in to_eval:
             _group_dir_preds(d, d, groups)
         out_dirs = [str(d) for d in to_eval]
+        if not groups:
+            return [], [], f"no predictions found in {len(to_eval)} iter_* dir(s)"
     else:
         if (setting_dir / "results.json").exists() and not overwrite:
-            return [], []
+            return [], [], "already evaluated (results.json present)"
         _group_dir_preds(setting_dir, setting_dir, groups)
         out_dirs = [str(setting_dir)]
+        if not groups:
+            return [], [], "no predictions found (no iter_* dirs and no *_pred.nii.gz)"
 
-    return list(groups.items()), out_dirs
+    return list(groups.items()), out_dirs, None
 
 
 def _run_setting(
@@ -292,8 +302,12 @@ def _run_setting(
     Returns the ``results.json`` paths written (one per static setting, one per
     ``iter_N`` for interactive runs); empty when nothing needed evaluating.
     """
-    tasks, out_dirs = _plan_setting(setting_dir, overwrite)
+    tasks, out_dirs, skip_reason = _plan_setting(setting_dir, overwrite)
     if not tasks:
+        if skip_reason and skip_reason.startswith("no predictions"):
+            logger.warning(f"Skipping {setting_dir}: {skip_reason}")
+        else:
+            logger.info(f"Skipping {setting_dir}: {skip_reason}")
         return []
 
     worker = partial(
