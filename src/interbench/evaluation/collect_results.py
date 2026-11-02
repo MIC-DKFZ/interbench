@@ -194,6 +194,9 @@ def collect_results_pair(results_root: Path) -> tuple[pd.DataFrame, pd.DataFrame
         results_root, include_iter=None
     ):
         record_i = load_json(result_json)
+        # The model folder is authoritative: results_summary.json keeps the name the
+        # folder had when it was evaluated, which is stale after a folder is renamed.
+        record_i["model"] = model
         # The seed directory is the configured run seed. Keep it separate from
         # any per-case derived seed that may be stored in metadata.
         record_i["seed"] = int(seed_dir.removeprefix("seed"))
