@@ -17,16 +17,19 @@ import pandas as pd
 
 
 # --- Inputs and outputs ---------------------------------------------------
-# Per-model results: dice_summary*, time_summary*
-INPUT_DIR = Path("/path/to/results/interbench_final/results_only")
+# Benchmark v3. Per-model results of the point and box runs: dice_summary*, time_summary*
+INPUT_DIR = Path("/path/to/results/interbench_new_testset/results_point_interactive")
 
-# Interaction-type curves (lasso, lasso then scribble, scribble, random). These
-# were run outside this repository, so collect_results cannot produce them; they
-# are imported into results_only by interbench.evaluation.import_iteration_types.
-ITERATION_TYPES_INPUT = INPUT_DIR / "dice_summary_interactive_dense_iteration_types.csv"
+# nnInteractive's interaction-type curves (2D box, box + point, lasso, lasso then
+# scribble, scribble, random), collected from their own results root.
+ITERATION_TYPES_INPUT = Path(
+    "/path/to/results/interbench_new_testset/results_interaction_types"
+) / "dice_summary_interactive_dense.csv"
 
+# Supplementary figure 3 (point sampling schemes) still shows the benchmark v2 runs.
+POINT_SAMPLING_INPUT_DIR = Path("/path/to/results/interbench_final/results_only")
 
-OUTPUT_DIR = Path("/path/to/plots/interbench_plots_final")
+OUTPUT_DIR = Path("/path/to/plots/interbenchv3_plots")
 
 FIGURE_DPI = 150
 PNG_EXPORT_DPI = 600
@@ -159,16 +162,9 @@ POINT_CURVES = [('sam2video', 'point__interactive__3d__all_axes__all_axes_error_
  ('vista3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('nninteractive', 'point__interactive__3d__all_axes__3d_error__10steps', 'Point')]
 
-# Box + point curves, used when building the prompting-style reference table
-BOX_CURVES = [('sam2video',
-  'box_point__interactive__3d_single_slice__axial__axial_error__10steps',
-  'Box + point'),
- ('medsam2',
-  'box_point__interactive__3d_single_slice__axial__axial_fn_error__10steps',
-  'Box + point'),
- ('nninteractive',
-  'box_point__interactive__3d_single_slice__all_axes__all_axes_error__10steps',
-  'Box + point')]
+# Box + point curves of the main results. Benchmark v3 has none: nnInteractive's
+# box + point curve is read with the other interaction types (PROMPTING_STYLE_STRATEGIES).
+BOX_CURVES = []
 
 POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__all_axes__all_axes_error__10steps',
  'medsam2': 'point__interactive__3d__axial__axial_error__10steps',
@@ -177,39 +173,40 @@ POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__all_axes__all
  'vista3d': 'point__interactive__3d__axial__axial_error__10steps',
  'nninteractive': 'point__interactive__3d__all_axes__3d_error__10steps'}
 
-# (model, strategy) -> strategy whose inference time stands in for it. MedSAM2's
-# mixed-error run was timed on a different device than every other model, so its
-# time comes from the false-negative-only run of the same scheme, which shares
-# the hardware of the rest; its Dice still comes from the mixed-error run.
-TIME_STRATEGY_OVERRIDES = {('medsam2', 'point__interactive__3d__axial__axial_error__10steps'):
- 'point__interactive__3d__axial__axial_fn_error__10steps'}
+# (model, strategy) -> strategy whose inference time stands in for it. Empty for
+# benchmark v3: every timed point run ran on the same host group.
+TIME_STRATEGY_OVERRIDES = {}
 
-SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL = {'sam2video': 'box_point__interactive__3d_single_slice__axial__axial_error__10steps',
- 'medsam2': 'box_point__interactive__3d_single_slice__axial__axial_fn_error__10steps',
- 'nninteractive': 'box_point__interactive__3d_single_slice__all_axes__all_axes_error__10steps'}
+# Static one-slice box runs (dice_summary.csv), on the slice choice of each model's
+# point strategy.
+# SAM2 Video takes the axial box: its wrapper turns a coronal or sagittal box into
+# zero-height boxes on every axial slice.
+SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL = {'sam2video': 'box__static__3d_single_slice__axial',
+ 'medsam2': 'box__static__3d_single_slice__axial',
+ 'nninteractive': 'box__static__3d_single_slice__all_axes'}
 
 BOX_3D_STRATEGY = 'box__static__3d__3d'
 
 TWO_D_POINT_STRATEGY = 'point__interactive__2d_slice_wise__axial__axial_error__10steps'
 
-# One-box interpolation, one box per slice. SAM and SAM2 ran under an earlier name
-# for the same strategy (...interpolation_1parts__from_3d, identical prompts); they
-# were renamed when copied into results_only, so every model now shares this one.
+# One-box interpolation: the object's 3D bounding box as the same 2D box on every
+# axial slice of its z-range (figure 3b, "2D box per slice").
 TWO_D_ONE_BOX_STRATEGY = 'box__static__2d_per_slice__3d__interpolation_1parts'
 TWO_D_ONE_BOX_STRATEGIES = {model: TWO_D_ONE_BOX_STRATEGY
                             for model in ['sam', 'sam2', 'medsam', 'sammed2d', 'scribbleprompt']}
 
-PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__stochastic__3d_error__10steps', '2D box'),
- ('box_point__interactive__3d_single_slice__stochastic__3d_error__10steps', '2D box + point'),
+PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__all_axes__all_axes_error__10steps', '2D box'),
+ ('box_point__interactive__3d_single_slice__all_axes__all_axes_error__10steps', '2D box + point'),
  ('lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Lasso'),
  ('lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps',
   'Lasso + scribble'),
- ('point__interactive__3d__stochastic__3d_error__10steps', 'Point'),
+ ('point__interactive__3d__all_axes__3d_error__10steps', 'Point'),
  ('scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Scribble')]
 
-PROMPTING_STYLE_SUBPLOT_B_OVERRIDES = {'2D box + point': 'Box + point', 'Point': 'Point'}
+# The point curve is taken from the main results, so panel d shows the same run as panel c.
+PROMPTING_STYLE_SUBPLOT_B_OVERRIDES = {'Point': 'Point'}
 
-PROMPTING_STYLE_MAIN_RESULT_OVERRIDES = {'2D box': 'box__interactive__3d_single_slice__all_axes__all_axes_error__10steps'}
+PROMPTING_STYLE_MAIN_RESULT_OVERRIDES = {}
 
 RANDOM_PROMPT_MODEL = 'nninteractive'
 
@@ -258,7 +255,8 @@ def point_sampling_strategy(scheme: str, fn_only: bool) -> str:
 
 # Mean number of annotated slices: one 2D refinement step costs this
 # many human interactions
-TWO_D_INTERACTION_X = 54.7786997515219
+# (benchmark v3: mean over the 25 datasets of mean_n_x in summary.csv; v2 was 54.78)
+TWO_D_INTERACTION_X = 73.91156067734218
 
 
 # --- Shared helpers -------------------------------------------------------

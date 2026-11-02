@@ -28,7 +28,7 @@ from matplotlib.transforms import offset_copy
 
 import style
 from config import (
-    INPUT_DIR, MODEL_COLORS_HYBRID, MODEL_DISPLAY, POINT_SAMPLING_COLORS,
+    POINT_SAMPLING_INPUT_DIR, MODEL_COLORS_HYBRID, MODEL_DISPLAY, POINT_SAMPLING_COLORS,
     POINT_SAMPLING_SCHEMES, THREE_D_POINT_MODELS, FigurePaths, model_palette,
     style_axis,
 )
@@ -178,7 +178,7 @@ def legend_groups() -> list[tuple[str, list]]:
 def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     plt.rcParams.update(style.rcparams())
     plt.rcParams["hatch.linewidth"] = 0.45
-    auc = dense_auc(INPUT_DIR)
+    auc = dense_auc(POINT_SAMPLING_INPUT_DIR)
 
     fig = plt.figure(figsize=(style.FIGURE_WIDTH_IN, FIGURE_HEIGHT_IN), dpi=style.FIGURE_DPI)
     legend_gs = fig.add_gridspec(
@@ -212,16 +212,17 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     style.draw_legend_band(fig, legend_gs[0], legend_groups(), ncol=[2, 2],
                            frame_full_width=True, handlelength=3.0)
 
-    dense = point_sampling_dense(table, dense_n_datasets(INPUT_DIR), auc)
+    dense = point_sampling_dense(table, dense_n_datasets(POINT_SAMPLING_INPUT_DIR), auc)
     return style.export(fig, {"_data": dense}, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)
 
 
 def create(input_dir: Path, output_dir: Path) -> FigurePaths:
-    table = build_point_sampling_table(input_dir, both_error_modes=BOTH_ERROR_MODES)
+    # Benchmark v3 has no sampling-scheme runs; this figure keeps the v2 results.
+    table = build_point_sampling_table(POINT_SAMPLING_INPUT_DIR, both_error_modes=BOTH_ERROR_MODES)
     with model_palette(MODEL_COLORS_HYBRID):
         return plot(table, output_dir)
 
 
 if __name__ == "__main__":
     from config import OUTPUT_DIR
-    print(create(INPUT_DIR, OUTPUT_DIR).png)
+    print(create(POINT_SAMPLING_INPUT_DIR, OUTPUT_DIR).png)

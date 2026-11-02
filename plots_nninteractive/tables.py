@@ -133,15 +133,16 @@ def build_static_distribution_table(input_dir: Path) -> pd.DataFrame:
             group="3D Point",
         )
     )
-    records.extend(
-        _interactive_records(
-            interactive_df,
-            models=SINGLE_SLICE_BOX_MODELS,
-            strategies_by_model=SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL,
-            subplot="Static box",
-            group="2D Box",
+    for model in SINGLE_SLICE_BOX_MODELS:
+        records.extend(
+            _static_dataset_records(
+                static_df,
+                models=[model],
+                strategy=SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL[model],
+                subplot="Static box",
+                group="2D Box",
+            )
         )
-    )
     records.extend(
         _static_dataset_records(
             static_df,
@@ -285,7 +286,7 @@ def build_prompting_style_table(
     if not input_path.exists():
         raise FileNotFoundError(f"Required input file not found: {input_path}")
 
-    df = pd.read_csv(input_path)
+    df = read_csv(input_path)
     iter_cols = [f"iter_{i}" for i in range(11)]
     required_cols = {"model", "strategy", *iter_cols}
     missing_cols = required_cols.difference(df.columns)
@@ -463,15 +464,16 @@ def _build_static_table(input_dir: Path) -> pd.DataFrame:
         )
     )
     records.extend(_one_box_records(interpolation_df))
-    records.extend(
-        _interactive_records(
-            interactive_df,
-            models=SINGLE_SLICE_BOX_MODELS,
-            strategies_by_model=SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL,
-            subplot="Static box",
-            group="2D box",
+    for model in SINGLE_SLICE_BOX_MODELS:
+        records.extend(
+            _static_dataset_records(
+                static_df,
+                models=[model],
+                strategy=SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL[model],
+                subplot="Static box",
+                group="2D box",
+            )
         )
-    )
     records.extend(
         _static_dataset_records(
             static_df,
@@ -671,15 +673,17 @@ def curve_dense_table(
 
 def dense_n_datasets(input_dir: Path) -> dict[tuple[str, str], int]:
     """(model, strategy) -> n_datasets, from every dense summary a figure reads."""
+    # The main results last: a curve in both files (nnInteractive's point curve) takes
+    # the main run's value, the run panels c and d draw.
     sources = [
-        input_dir / "dice_summary_interactive_dense.csv",
         ITERATION_TYPES_INPUT,
+        input_dir / "dice_summary_interactive_dense.csv",
     ]
     lookup: dict[tuple[str, str], int] = {}
     for source in sources:
         if not source.exists():
             continue
-        frame = pd.read_csv(source)
+        frame = read_csv(source)
         if not {"model", "strategy", "n_datasets"}.issubset(frame.columns):
             continue
         for row in frame.itertuples():
@@ -694,9 +698,11 @@ def dense_auc(input_dir: Path) -> dict[tuple[str, str], float]:
     figure exports carry exactly the number it produced. Scaled by 100 only to
     match the Dice % of the exported curve columns.
     """
+    # The main results last: a curve in both files (nnInteractive's point curve) takes
+    # the main run's value, the run panels c and d draw.
     sources = [
-        input_dir / "dice_summary_interactive_dense.csv",
         ITERATION_TYPES_INPUT,
+        input_dir / "dice_summary_interactive_dense.csv",
     ]
     lookup: dict[tuple[str, str], float] = {}
     for source in sources:

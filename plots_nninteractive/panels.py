@@ -325,7 +325,7 @@ def draw_prompting_style_panel(ax: plt.Axes, side_table: pd.DataFrame) -> None:
         )
 
     ax.set_xlim(-0.2, 10.2)
-    ax.set_ylim(65, 95)
+    ax.set_ylim(60, 95)
     ax.set_xticks(range(11))
     ax.set_xlabel("Refinement step", fontsize=11.5, labelpad=8)
     ax.set_ylabel("Mean Dice score (%)", fontsize=11.5, labelpad=10)
