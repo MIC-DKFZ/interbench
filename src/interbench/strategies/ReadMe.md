@@ -44,20 +44,22 @@ Fig 3b)
 Fig 3c)
 Fig 3d)
 
-### Point
+### Point (final strategy per model; details and reasons in `../models/README.md`)
 
+sam, sam2, sammed2d, scribbleprompt - point__interactive__2d_slice_wise__axial__axial_error__10steps
 sam2video -     point__interactive__3d__all_axes__all_axes_error__10steps
-medsam2 -       point__interactive__3d__axial__axial_fn_error__10steps
+medsam2 -       point__interactive__3d__axial__axial_error__10steps
 sammed3d -      point__interactive__3d__3d__3d_error__10steps
 segvol -        point__interactive__3d__3d__3d_fn_error__10steps
-vista3d -       point__interactive__3d__all_axes__3d_error__10steps
+vista3d -       point__interactive__3d__axial__axial_error__10steps
 nninteractive - point__interactive__3d__all_axes__3d_error__10steps
 
-### Box 
-sam2video -     box_point__interactive__3d_single_slice__axial__axial_error__10steps
-medsam2 -       box_point__interactive__3d_single_slice__axial__axial_fn_error__10steps
-nninteractive - box__interactive__3d_single_slice__all_axes__all_axes_error__10steps
-nninteractive - box_point__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+### Box (static, one box per object)
+sam, sam2, medsam, sammed2d, scribbleprompt - box__static__2d_per_slice__3d__interpolation_1parts
+sam2video -     box__static__3d_single_slice__axial
+medsam2 -       box__static__3d_single_slice__axial
+nninteractive - box__static__3d_single_slice__all_axes
+segvol, nninteractive_3dbbox - box__static__3d__3d
 
 ## 2D Models
 
