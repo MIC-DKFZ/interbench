@@ -10,6 +10,11 @@ import numpy as np
 from interbench.prompts.prompt_types import Prompt
 
 
+def is_ct(modality: str | None) -> bool:
+    """True for CT channels ("CT", "CT arterial", "CT_MonoE_40keV", ...), not "microCT"."""
+    return modality is not None and modality.strip().upper().startswith("CT")
+
+
 class InteractiveModel(ABC):
     """Base class for all interactive segmentation model wrappers.
 
@@ -27,6 +32,9 @@ class InteractiveModel(ABC):
     name: str
     dim: int  # 2 or 3
     supported_prompt_types: set[str]
+    # Modality of the current dataset (``dataset.json`` channel 0, e.g. "CT", "MRI"),
+    # set by the runner before ``set_image``; ``None`` when unknown.
+    modality: str | None = None
 
     def __init__(self, checkpoint_path: str | Path | None, device: str = "cuda"):
         self.device = device

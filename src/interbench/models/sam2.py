@@ -1,4 +1,21 @@
-"""SAM2 (Segment Anything 2) wrapper — 2D, slice-by-slice inference."""
+"""SAM2 (Segment Anything 2) wrapper — 2D, slice-by-slice inference.
+
+Model: SAM 2.1 hiera-large (``facebook/sam2.1-hiera-large`` / ``sam2.1_hiera_large.pt``,
+config ``configs/sam2.1/sam2.1_hiera_l.yaml``; sam2 README, "SAM 2.1 checkpoints"), the
+current official release and the one ``sam2video`` uses.
+
+Multimask policy: for an ambiguous prompt, i.e. a single click without a box (positive or
+negative) on the slice, ``multimask_output=True`` is used and the mask with the highest
+predicted IoU is taken.  All other prompts use ``multimask_output=False`` (with the official
+dynamic-multimask-via-stability post-processing).  Upstream: sam2
+``sam2/sam2_image_predictor.py`` ``SAM2ImagePredictor.predict`` (default
+``multimask_output=True``, L243; docstring L261-266: "For ambiguous input prompts (such as a
+single click), this will often produce better masks than a single prediction. ... For
+non-ambiguous prompts, such as multiple input prompts, multimask_output=False can give better
+results.").
+
+The low-res logits of the returned mask are fed back as ``mask_input`` in the next step.
+"""
 
 from __future__ import annotations
 
@@ -47,17 +64,17 @@ class _SAM2Transforms(nn.Module):
 
 
 def _build_sam2(models_root: Path | None, device: str):
-    """Build SAM2 hiera-large using SAM2's own build helper."""
+    """Build SAM2.1 hiera-large using SAM2's own build helper."""
     from sam2.build_sam import build_sam2  # type: ignore
     from huggingface_hub import hf_hub_download
 
     ckpt_path = hf_hub_download(
-        repo_id="facebook/sam2-hiera-large",
-        filename="sam2_hiera_large.pt",
+        repo_id="facebook/sam2.1-hiera-large",
+        filename="sam2.1_hiera_large.pt",
         cache_dir=str(models_root) if models_root else None,
     )
     return build_sam2(
-        config_file="sam2_hiera_l.yaml",
+        config_file="configs/sam2.1/sam2.1_hiera_l.yaml",
         ckpt_path=ckpt_path,
         device=device,
         mode="eval",
@@ -132,6 +149,7 @@ class SAM2Model(InteractiveModel):
 
             # ---- prompts ----
             point_coords, point_labels, boxes = None, None, None
+            n_clicks, n_boxes_on_slice = 0, 0
 
             if prompt.has_points:
                 mask = prompt.points[:, 0].astype(int) == s
@@ -141,6 +159,7 @@ class SAM2Model(InteractiveModel):
                     xy = jk[:, ::-1].copy()
                     point_coords = xy
                     point_labels = prompt.point_labels[mask]
+                    n_clicks = int(mask.sum())
 
             if prompt.has_boxes:
                 positive_boxes = []
@@ -162,6 +181,7 @@ class SAM2Model(InteractiveModel):
                         negative_points.append([(kmin + kmax) / 2.0, (jmin + jmax) / 2.0])
                     else:
                         positive_boxes.append([kmin, jmin, kmax, jmax])
+                n_boxes_on_slice = len(positive_boxes) + len(negative_points)
 
                 if positive_boxes:
                     boxes = np.asarray(positive_boxes, dtype=float)
@@ -177,6 +197,10 @@ class SAM2Model(InteractiveModel):
 
             if point_coords is None and boxes is None:
                 continue
+
+            # Ambiguous prompt (a single click, no box) -> three masks + predicted IoU;
+            # otherwise a single mask (sam2_image_predictor.py predict docstring L261-266).
+            multimask = n_clicks == 1 and n_boxes_on_slice == 0
 
             # Transform and encode prompts
             concat_points = None
@@ -221,10 +245,13 @@ class SAM2Model(InteractiveModel):
                 image_pe=self.model.sam_prompt_encoder.get_dense_pe(),
                 sparse_prompt_embeddings=sparse,
                 dense_prompt_embeddings=dense,
-                multimask_output=False,
+                multimask_output=multimask,
                 repeat_image=False,
                 high_res_features=high_res,
             )
+            if multimask:
+                best_idx = int(iou_pred[0].argmax())
+                low_res_masks = low_res_masks[:, best_idx : best_idx + 1]
 
             slice_low_res[s] = low_res_masks.detach()
             masks = self._transforms.postprocess_masks(low_res_masks, orig_hw)

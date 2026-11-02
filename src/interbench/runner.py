@@ -28,6 +28,7 @@ from interbench.io.datasets import (
     get_dataset_path,
     get_image_gt_pairs,
     get_label_dict,
+    get_modality,
 )
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import ExportPool
@@ -431,6 +432,7 @@ def _run_models(
 
             ds_path = get_dataset_path(ds_cfg.identifier)
             label_dict = get_label_dict(ds_path, ds_cfg.excluded_labels)
+            model.modality = get_modality(ds_path)
             pairs = get_image_gt_pairs(ds_path)
             if nparts > 1:
                 pairs = sorted(pairs, key=lambda p: _case_stem(p[0]))[part::nparts]

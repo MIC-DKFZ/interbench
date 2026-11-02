@@ -1,4 +1,23 @@
-"""SAM-Med3D wrapper — 3D, patch-based inference with resampling."""
+"""SAM-Med3D wrapper — 3D, patch-based inference with resampling.
+
+Follows the upstream SAM-Med3D inference (``utils/infer_utils.py``):
+
+* Axis order: upstream loads the image with TorchIO and applies ``tio.ToCanonical()``
+  (``data_preprocess`` L261-263), i.e. the network sees the RAS array in (X, Y, Z)
+  order, and clicks are ``torch.argwhere`` indices into that array
+  (``random_sample_next_click`` L43-51, fed straight to ``prompt_encoder`` L145-152).
+  The canonical (Z, Y, X) image is therefore transposed to (X, Y, Z) (spacing
+  reversed), clicks are mapped (z, y, x) -> (x, y, z), and the prediction is
+  transposed back to (Z, Y, X).  The low-res logits passed between steps stay in
+  model (X, Y, Z) space, as upstream (``prev_low_res_mask``, L161).
+* The volume is resampled to 1.5 mm isotropic spacing.  A 128³ crop is fixed at the
+  first click and z-normalized on its foreground (``data_preprocess``:
+  ``tio.ZNormalization(masking_method=lambda x: x > 0)``, L267); there is no
+  intensity clipping (``data_preprocess`` L257-270, no clipping transform).
+* Clicks outside the crop are dropped (fallback: one positive click at their mean).
+* Threshold: ``sigmoid(logits) > 0.5``, i.e. ``logits > 0`` (``sam_model_infer``
+  L177-179).
+"""
 
 from __future__ import annotations
 
@@ -57,15 +76,15 @@ class SAMMed3DModel(InteractiveModel):
         self.model = model.to(self.device).eval()
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
-        self._orig_shape = image.shape
+        # Canonical (Z, Y, X) -> RAS (X, Y, Z), the array order TorchIO's ToCanonical gives
+        image = np.ascontiguousarray(np.asarray(image).transpose(2, 1, 0))
+        spacing = np.asarray(spacing, dtype=float)[::-1].copy()
+        self._orig_shape = image.shape  # (X, Y, Z); predict() transposes back
         self._spacing = spacing
-        # Resample to target isotropic spacing
+        # Resample to target isotropic spacing (no percentile clip)
         self._img = _resample_volume(image, spacing, self._target_spacing)
         self._resampled_shape = self._img.shape
-        # Global clip
-        lo, hi = np.percentile(self._img, 0.5), np.percentile(self._img, 99.5)
-        self._img = np.clip(self._img, lo, hi)
-        self._lo, self._hi = float(lo), float(hi)
+        self._lo, self._hi = float(self._img.min()), float(self._img.max())  # debug viewer only
         # Reset cached patch state for interactive refinement
         self._cached_emb = None
 
@@ -116,9 +135,11 @@ class SAMMed3DModel(InteractiveModel):
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, np.ndarray | None]:
         if not prompt.has_points:
-            return np.zeros(self._orig_shape, dtype=np.uint8), None
+            return np.zeros(self._orig_shape[::-1], dtype=np.uint8), None
 
-        coords = self._resample_coords(prompt.points.copy())
+        # Clicks (z, y, x) -> model (x, y, z); prompt.mask (previous low-res logits) is
+        # already in model space.
+        coords = self._resample_coords(np.asarray(prompt.points)[:, ::-1].copy())
         labels = prompt.point_labels.copy()
         ps = self._patch_size
         is_first = self._cached_emb is None
@@ -169,9 +190,9 @@ class SAMMed3DModel(InteractiveModel):
             multimask_output=False,
         )
 
-        # Upsample to patch size and threshold
+        # Upsample to patch size and threshold: sigmoid(logits) > 0.5  <=>  logits > 0
         logits = F.interpolate(lr_logits, size=(ps, ps, ps), mode="trilinear", align_corners=False)
-        seg_patch = (logits.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
+        seg_patch = (logits.squeeze().cpu().numpy() > 0.0).astype(np.uint8)
 
         # Undo padding
         if np.any(self._pad_before > 0) or np.any(self._pad_after > 0):
@@ -201,9 +222,10 @@ class SAMMed3DModel(InteractiveModel):
         #     pad_after=self._pad_after,
         # )
 
-        # Resample back to original shape
+        # Resample back to original shape, (X, Y, Z) -> canonical (Z, Y, X)
+        seg = _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8)
         return (
-            _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8),
+            np.ascontiguousarray(seg.transpose(2, 1, 0)),
             lr_logits.detach().cpu().squeeze().numpy(),
         )
 

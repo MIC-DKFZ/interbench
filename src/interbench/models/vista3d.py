@@ -1,8 +1,36 @@
 """Vista3D wrapper — 3D point-prompted segmentation.
 
-Vista3D uses its own MONAI-based transform pipeline and loads images from
-disk.  The wrapper saves canonical-space data to a temporary NIfTI file when
-no ``image_path`` is provided.
+Upstream: MONAI VISTA ``vista3d/scripts/infer.py`` (``InferClass.infer``) and
+``scripts/debugger.py``, https://github.com/Project-MONAI/VISTA.
+
+Vista3D runs its own MONAI transform pipeline (``configs/infer.yaml``: HU scaling,
+``Orientationd(RAS)``, 1.5 mm ``Spacingd``) on a NIfTI on disk, so ``set_image`` writes
+the image to a temporary file.  The canonical (Z, Y, X) array is written in RAS axis
+order (X, Y, Z) with the matching RAS affine (spacing and translation reversed to
+(x, y, z)), so that ``Orientationd(RAS)`` sees the anatomical axes it expects.
+
+Prompting is point-only zero-shot (``label_prompt=None``, ``prompt_class=None``, point
+labels 0/1 = upstream ``get_point_label(1)``, ``debugger.py`` L59-62 / L77-79):
+
+* Clicks are given as (x, y, z) voxel indices of the temporary file, as upstream
+  expects (``debugger.py`` L78 passes the clicked nibabel (X, Y, Z) index), and mapped
+  to model space with ``inv(affine) @ original_affine`` (``infer.py`` L196-200).
+  They stay floats (upstream passes them on unrounded, ``infer.py`` L196-200,
+  L221-225) and are only clipped to the volume.  Float clicks can raise an IndexError
+  in ``connected_components_combine`` (``round()`` of a click that lies within half a
+  voxel of a 128-patch's end, but inside it, gives the index 128); only when that
+  happens the step is repeated with rounded clicks and a warning is logged.
+* ``point_start = 0`` at every step: all accumulated clicks are re-run, the default of
+  upstream ``infer(..., point_start=0)`` (``infer.py`` L174) and what the official
+  debugger uses (``debugger.py`` L93; ``self.point_start = len(self.clicked_points)``
+  is commented out, L141).
+* ``prev_mask`` is ``batch_data["pred"]`` itself (no copy), so it carries the in-place
+  largest-connected-component step that follows (``infer.py`` L254-258;
+  ``get_largest_connected_component_point`` writes into its input, ``trans_utils.py``
+  L235).
+
+The prediction, which ``Invertd`` returns in the file's (X, Y, Z) grid, is thresholded
+at 0.5 and transposed back to (Z, Y, X).
 """
 
 from __future__ import annotations
@@ -17,6 +45,7 @@ import nibabel as nib
 import numpy as np
 import torch
 import torch.nn.functional as F
+from loguru import logger
 
 import interbench
 from interbench.models.base import InteractiveModel
@@ -29,7 +58,7 @@ from interbench.models.utils.vista3d.scripts.sliding_window import point_based_w
 from interbench.models.utils.vista3d.scripts.utils.trans_utils import (
     get_largest_connected_component_point,
 )
-from monai.data import decollate_batch
+from monai.data import decollate_batch, list_data_collate
 import monai
 
 
@@ -52,55 +81,68 @@ class Vista3DModel(InteractiveModel):
     def set_image(self, image, spacing, *, affine=None, image_path=None):
         self._orig_shape = image.shape
         self._image = image
+        affine = affine if affine is not None else np.eye(4)
+        # Canonical (Z, Y, X) -> RAS (X, Y, Z): reverse the voxel axes and the world axes of
+        # the canonical affine (diag(sz, sy, sx) + t_zyx -> diag(sx, sy, sz) + t_xyz).
+        ras_affine = np.eye(4)
+        ras_affine[:3, :3] = np.asarray(affine)[:3, :3][::-1, ::-1]
+        ras_affine[:3, 3] = np.asarray(affine)[:3, 3][::-1]
+        ras_image = np.ascontiguousarray(np.asarray(image).transpose(2, 1, 0))
+
         # Vista3D needs a NIfTI on disk for its MONAI infer_transforms.
-        # If we have the original path, use it; otherwise write a temp file.
-        self._image_path = image_path
-        self._affine = affine if affine is not None else np.eye(4)
-
-        # Construct batch_data through the model's own transform pipeline
-        from monai.data import list_data_collate
-
-        # Fallback: save via nibabel and retry
-        tmpdir = tempfile.TemporaryDirectory(prefix="interbench_vista3d_fb_")
+        tmpdir = tempfile.TemporaryDirectory(prefix="interbench_vista3d_")
         tmp_path = os.path.join(tmpdir.name, "image.nii.gz")
-        nib.save(nib.Nifti1Image(image, self._affine), tmp_path)
+        nib.save(nib.Nifti1Image(ras_image, ras_affine), tmp_path)
         batch_data = self.model.infer_transforms({"image": tmp_path})
+        tmpdir.cleanup()
 
         self._batch_data = list_data_collate([batch_data])
         # Reset interactive state for new image
         self._prev_mask = None
-        self._n_prev_points = 0
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, object | None]:
         if not prompt.has_points:
             return np.zeros(self._orig_shape, dtype=np.uint8), None
 
-        batch_data = deepcopy(self._batch_data)
-
-        # Pass ALL accumulated points to Vista3D
-        all_pts = prompt.points  # (N, 3)
-        all_labels = prompt.point_labels  # (N,)
+        # Pass ALL accumulated points to Vista3D, as (x, y, z) voxel indices of the RAS file
+        all_pts = np.asarray(prompt.points)[:, ::-1]  # (N, 3)
         point = all_pts[np.newaxis, ...]  # (1, N, 3)
-        point_label = all_labels[np.newaxis, ...]  # (1, N)
+        point_label = prompt.point_labels[np.newaxis, ...]  # (1, N)
 
-        # Transform points from canonical voxel space → model space
+        # Transform points from file voxel space -> model space (upstream infer.py L196-200)
         point = self.model.transform_points(
             point,
-            np.linalg.inv(batch_data["image"].affine[0])
-            @ batch_data["image"].meta["original_affine"][0].numpy(),
+            np.linalg.inv(self._batch_data["image"].affine[0])
+            @ self._batch_data["image"].meta["original_affine"][0].numpy(),
         )
-        # Snap to integer voxel indices and clip to the valid volume range.
-        # transform_points returns floats; connected_components_combine uses
-        # round() on the local coords, so a value like 127.6 (inside-patch but
-        # near the right edge) rounds to 128 → IndexError on a 128-wide patch.
-        vol_shape = np.array(batch_data["image"].shape[-3:])  # (H, W, D)
-        point = np.clip(np.round(np.asarray(point, dtype=np.float64)), 0, vol_shape - 1)
+        # Keep floats; only clip to the valid volume range
+        vol_shape = np.array(self._batch_data["image"].shape[-3:])  # (H, W, D)
+        point = np.clip(np.asarray(point, dtype=np.float64), 0, vol_shape - 1)
 
-        # point_start: skip points already encoded in prev_mask to avoid
-        # redundant inference, matching the official Vista3D interactive loop.
-        point_start = self._n_prev_points if self._prev_mask is not None else 0
-        sw_inferer = partial(point_based_window_inferer, point_start=point_start)
+        try:
+            batch_data = self._infer(point, point_label)
+        except IndexError as e:
+            logger.warning(
+                f"vista3d: IndexError with float clicks ({e}); "
+                "repeating this step with rounded clicks"
+            )
+            batch_data = self._infer(np.round(point), point_label)
+
+        output = np.copy(batch_data[0]["pred"])[0]
+        output[np.isnan(output)] = 0
+        seg = (output > 0.5).astype(np.uint8)
+        # Invertd returns the file's (X, Y, Z) grid -> canonical (Z, Y, X)
+        seg = np.ascontiguousarray(seg.transpose(2, 1, 0))
+        # Quick local debug viewer: uncomment when needed.
+        # self._debug_napari(prompt=prompt, seg=seg, prev_mask=self._prev_mask)
+        # Return None as logits — prev_mask is kept internally in model space
+        return seg, None
+
+    def _infer(self, point: np.ndarray, point_label: np.ndarray):
+        """One upstream ``InferClass.infer`` step (infer.py L184-277) on the cached batch."""
+        batch_data = deepcopy(self._batch_data)
+        sw_inferer = partial(point_based_window_inferer, point_start=0)
 
         device_pairs = [
             (self.device, self.device),
@@ -139,9 +181,9 @@ class Vista3DModel(InteractiveModel):
                                 meta=batch_data["image"].meta,
                             )
 
-                    # Cache pre-sigmoid logits in MODEL space for next iteration
-                    self._prev_mask = batch_data["pred"].detach().clone()
-                    self._n_prev_points = len(all_pts)
+                    # Pre-sigmoid logits in MODEL space for the next step; same object as
+                    # batch_data["pred"], so the in-place LCC below also applies to it.
+                    self._prev_mask = batch_data["pred"]
 
                     batch_data["pred"] = get_largest_connected_component_point(
                         batch_data["pred"], point_coords=point, point_labels=point_label
@@ -162,14 +204,7 @@ class Vista3DModel(InteractiveModel):
 
         if not finished:
             raise RuntimeError("Vista3D inference failed due to OOM.")
-
-        output = np.copy(batch_data[0]["pred"])[0]
-        output[np.isnan(output)] = 0
-        seg = (output > 0.5).astype(np.uint8)
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg, prev_mask=self._prev_mask)
-        # Return None as logits — prev_mask is kept internally in model space
-        return seg, None
+        return batch_data
 
     def _debug_napari(
         self, prompt: Prompt, seg: np.ndarray, prev_mask: object | None = None
@@ -199,8 +234,8 @@ class Vista3DModel(InteractiveModel):
             elif len(pts) > 0:
                 viewer.add_points(pts, name="points", ndim=3, size=8, face_color="cyan")
 
-            # Vista3D inference uses the last point.
-            viewer.add_points(pts[-1:], name="used_point", ndim=3, size=10, face_color="yellow")
+            # Last added point.
+            viewer.add_points(pts[-1:], name="last_point", ndim=3, size=10, face_color="yellow")
             viewer.dims.set_point(0, int(pts[-1, 0]))
 
         prob: np.ndarray | None = None
@@ -209,6 +244,8 @@ class Vista3DModel(InteractiveModel):
                 prob = prev_mask.detach().float().cpu().squeeze().numpy()
             else:
                 prob = np.asarray(prev_mask).squeeze()
+            # Model space is RAS (X, Y, Z) -> canonical (Z, Y, X)
+            prob = np.ascontiguousarray(prob.transpose(2, 1, 0)) if prob.ndim == 3 else prob
 
             if prob.ndim == 3 and prob.shape != self._orig_shape:
                 prob_t = torch.from_numpy(prob.astype(np.float32))[None, None]

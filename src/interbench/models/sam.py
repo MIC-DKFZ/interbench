@@ -1,4 +1,19 @@
-"""SAM (Segment Anything) wrapper — 2D, slice-by-slice inference."""
+"""SAM (Segment Anything) wrapper — 2D, slice-by-slice inference.
+
+Multimask policy: ``multimask_output=True`` + argmax of the predicted IoU is used only for
+an ambiguous prompt, i.e. a single click without a box on the slice.  For all other prompts
+(several clicks, a box, box + clicks) ``multimask_output=False`` is used and the single
+returned mask is taken.  Upstream: segment-anything ``segment_anything/predictor.py``
+``predict`` docstring L115-120 ("For ambiguous input prompts (such as a single click), this
+will often produce better masks ... For non-ambiguous prompts, such as multiple input
+prompts, multimask_output=False can give better results."),
+``notebooks/predictor_example.ipynb`` (single point: ``multimask_output=True``; points with
+``mask_input``, box, box + point: ``multimask_output=False``) and the SAM paper (Kirillov et
+al. 2023, App. A: three masks are predicted only for a single, ambiguous prompt; with more
+than one prompt a fourth, single output mask is returned).
+
+The low-res logits of the returned mask are fed back as ``mask_input`` in the next step.
+"""
 
 from __future__ import annotations
 
@@ -192,7 +207,6 @@ class SAMModel(InteractiveModel):
                 self._embeddings[s] = embedding.cpu()
             else:
                 embedding = self._embeddings[s].to(self.device)
-                # need to get input_size; recompute
                 nh, nw = self._resize._target_size(H, W)
                 input_size = (nh, nw)
 
@@ -223,8 +237,7 @@ class SAMModel(InteractiveModel):
                     slice_boxes.append(box)
 
                 if slice_boxes:
-                    # Preserve the old one-box-per-slice behavior by using the
-                    # newest box on this slice.
+                    # One box per slice: the newest box on this slice.
                     box = np.asarray(slice_boxes[-1], dtype=float)
                     jmin, jmax = box[1]
                     kmin, kmax = box[2]
@@ -242,21 +255,10 @@ class SAMModel(InteractiveModel):
                         device=self.device,
                     )[None]
 
-                # mask = prompt.boxes[:, 0, 0].astype(int) == s
-                #
-                # if prompt.has_boxes_2d and s in prompt.boxes_2d:
-                #     box = prompt.boxes_2d[s]  # (jmin, kmin, jmax, kmax)
-                #     # SAM boxes: (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
-                #     jk_pts = np.array([[box[0], box[1]], [box[2], box[3]]], dtype=float)
-                #     jk_resized = self._resize.apply_coords(jk_pts, orig_hw)
-                #     box_arr = np.array(
-                #         [jk_resized[0, 1], jk_resized[0, 0], jk_resized[1, 1], jk_resized[1, 0]]
-                #     )
-                #     box_t = torch.as_tensor(box_arr, dtype=torch.float, device=self.device)[None, None]
-                #     box_arg = box_t
-                #
-                # if pt_arg is None and box_arg is None:
-                #     continue
+
+            # Ambiguous prompt (a single click, no box) -> three masks + predicted IoU;
+            # otherwise a single mask (predictor.py docstring L115-120).
+            multimask = box_arg is None and pt_arg is not None and pt_arg[0].shape[1] == 1
 
             # ---- segment ----
             emb = self._embeddings[s].to(self.device) if s in self._embeddings else embedding
@@ -273,9 +275,9 @@ class SAMModel(InteractiveModel):
                 image_pe=self.model.prompt_encoder.get_dense_pe(),
                 sparse_prompt_embeddings=sparse,
                 dense_prompt_embeddings=dense,
-                multimask_output=True,
+                multimask_output=multimask,
             )
-            best_idx = iou_pred[0].argmax()
+            best_idx = iou_pred[0].argmax() if multimask else 0
             best_mask = low_res[0, best_idx]
             slice_low_res[s] = best_mask.detach()
 
@@ -289,7 +291,6 @@ class SAMModel(InteractiveModel):
             mask_orig = F.interpolate(mask_full, orig_hw, mode="bilinear", align_corners=False)
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0).astype(np.uint8)
 
-        # logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
         logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
         # Quick local debug viewer: uncomment when needed.
         # self._debug_napari(prompt=prompt, seg=seg, logits=logits)

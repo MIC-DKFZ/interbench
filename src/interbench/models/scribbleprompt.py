@@ -1,4 +1,20 @@
-"""ScribblePrompt-UNet wrapper — 2D, slice-by-slice inference."""
+"""ScribblePrompt-UNet wrapper — 2D, slice-by-slice inference.
+
+Preprocessing: per-slice min-max normalisation to [0, 1] and bilinear resize to 128x128.
+Click and box coordinates scaled to 128x128 are truncated to integers, as in upstream
+``scribbleprompt/models/unet.py`` ``rescale_inputs`` (``coords.reshape(1, -1, 4).int()``).
+
+The previous prediction is fed back as **logits**: the model is called with
+``return_logits=True`` and the raw 128x128 logits are returned as the next step's
+``mask_input``.  Upstream: ScribblePrompt ``README.md`` ("For ScribblePrompt-UNet,
+`mask_input` should be the logits from the previous prediction."),
+``scribbleprompt/models/unet.py`` ``ScribblePromptUNet.predict`` docstring (``mask_input:
+... logits of previous prediction``) and the demo ``app.py`` ``Predictor.predict`` (returns
+``yhat`` logits as ``low_res_mask``, which is passed back as ``mask_input``).  The
+segmentation is the sigmoid, bilinearly upsampled to the slice size and thresholded at 0.5
+(``app.py`` ``Predictor.predict``: ``mask = torch.sigmoid(yhat)``;
+``F.interpolate(mask, size=original_shape, mode='bilinear')``).
+"""
 
 from __future__ import annotations
 
@@ -48,7 +64,7 @@ class ScribblePromptModel(InteractiveModel):
         seg = np.zeros((D, H, W), dtype=np.uint8)
         slices = prompt.slices_with_prompts()
         mask_dict = prompt.mask if isinstance(prompt.mask, dict) else {}
-        slice_low_res: dict[int, torch.Tensor] = {}
+        slice_logits: dict[int, torch.Tensor] = {}
 
         for s in slices:
             # ---- preprocess slice ----
@@ -85,13 +101,13 @@ class ScribblePromptModel(InteractiveModel):
                     slice_boxes.append(box)
 
                 if slice_boxes:
-                    # Preserve the old one-box-per-slice behavior by using the
-                    # newest box on this slice.
+                    # One box per slice: the newest box on this slice.
                     box = np.asarray(slice_boxes[-1], dtype=float)
                     jmin, jmax = box[1]
                     kmin, kmax = box[2]
                     corners = np.array([[jmin, kmin], [jmax, kmax]], dtype=float)
-                    corners_scaled = self._scale_coords(corners, orig_hw).round()
+                    # Truncate like upstream rescale_inputs (.int())
+                    corners_scaled = np.trunc(self._scale_coords(corners, orig_hw))
                     # (x1, y1, x2, y2) = (kmin, jmin, kmax, jmax)
                     box_arr = np.array(
                         [
@@ -114,20 +130,21 @@ class ScribblePromptModel(InteractiveModel):
                 if mask_input.ndim == 2:
                     mask_input = mask_input[None, None]
             points_tuple = (pt_coords, pt_labels) if pt_coords is not None else (None, None)
-            new_mask = self.model.predict(
+            yhat = self.model.predict(
                 sl_t[None, None],  # (B, 1, H, W)
                 points_tuple[0],  # (B, N, 2) or None
                 points_tuple[1],  # (B, N) or None
                 None,  # scribbles
                 box_arg,  # (B, M, 4) or None
-                mask_input,  # (B, 1, H, W) or None
+                mask_input,  # (B, 1, H, W) logits or None
+                return_logits=True,
             )
-            slice_low_res[s] = new_mask.detach()
+            slice_logits[s] = yhat.detach()
 
-            mask_orig = F.interpolate(new_mask, orig_hw, mode="bilinear")
+            mask_orig = F.interpolate(torch.sigmoid(yhat), orig_hw, mode="bilinear")
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
-        logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
+        logits = {k: v.squeeze().cpu().numpy() for k, v in slice_logits.items()}
         # Quick local debug viewer: uncomment when needed.
         # self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits
@@ -187,8 +204,8 @@ class ScribblePromptModel(InteractiveModel):
 
         if logits:
             prob = np.zeros((D, H, W), dtype=np.float32)
-            for s, low_res_prob in logits.items():
-                lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
+            for s, low_res_logits in logits.items():
+                lr_t = torch.sigmoid(torch.as_tensor(low_res_logits, dtype=torch.float32))[None, None]
                 prob[s] = (
                     F.interpolate(
                         lr_t,

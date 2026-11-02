@@ -1,10 +1,22 @@
-"""SAM-Med2D wrapper — 2D, slice-by-slice inference."""
+"""SAM-Med2D wrapper — 2D, slice-by-slice inference.
+
+Intensity normalization: plain per-slice min-max to [0, 255] (uint8).  SAM-Med2D is
+trained and evaluated on SA-Med2D-20M, whose 2D slices were exported with a per-image
+min-max ("Self-Min-Max") normalization to [0, 255] (SA-Med2D-20M paper, Ye et al. 2023,
+arXiv:2311.11969), and upstream reads these uint8 PNGs as they are (``DataLoader.py``
+``TestingDataset.__getitem__`` L57-58: ``cv2.imread``, then
+``(image - pixel_mean) / pixel_std``; nearest resize to 256x256 in ``utils.py``
+``train_transforms`` L166).
+
+Prompting and decoding follow upstream: accumulated clicks, sigmoid probabilities of the
+previous prediction fed back as ``mask_input`` (``utils.py`` ``generate_point``
+L198-201 / ``test.py``), ``multimask_output=True`` + argmax predicted IoU (``test.py``
+``--multimask`` default True, L99-103).
+"""
 
 from __future__ import annotations
 
 from argparse import Namespace
-from copy import deepcopy
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -59,11 +71,8 @@ class SAMMed2DModel(InteractiveModel):
         for s in slices:
             # ---- preprocess slice ----
             if s not in self._embeddings:
-                sl = self._img[s].copy()
-                fg = sl[sl > 0]
-                if len(fg) > 0:
-                    lo, hi = np.percentile(fg, 0.5), np.percentile(fg, 99.5)
-                    sl = np.clip(sl, lo, hi)
+                sl = self._img[s].astype(np.float64)
+                # Self-Min-Max to [0, 255]
                 sl = np.round((sl - sl.min()) / (sl.max() - sl.min() + 1e-6) * 255).astype(np.uint8)
                 sl_rgb = np.repeat(sl[..., None], 3, axis=-1).astype(float)
                 sl_rgb = (sl_rgb - self._pixel_mean) / self._pixel_std

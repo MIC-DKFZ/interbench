@@ -54,6 +54,15 @@ def get_image_gt_pairs(dataset_path: Path) -> list[tuple[Path, Path]]:
     return pairs
 
 
+def get_modality(dataset_path: Path) -> str | None:
+    """Modality of the dataset's first channel, from ``dataset.json`` (``channel_names``,
+    or the older ``modality``), e.g. ``"CT"`` or ``"MRI"``; ``None`` when not declared."""
+    with open(dataset_path / "dataset.json") as f:
+        meta = json.load(f)
+    channels = meta.get("channel_names") or meta.get("modality") or {}
+    return channels.get("0")
+
+
 def get_label_dict(dataset_path: Path, excluded_labels: list[int] | None = None) -> dict[str, int | list[int]]:
     """Read label names and IDs, preferring ``dataset_interbench.json``.
 

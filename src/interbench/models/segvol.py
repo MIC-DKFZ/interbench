@@ -1,4 +1,29 @@
-"""SegVol wrapper — 3D volumetric inference with zoom-out / zoom-in strategy."""
+"""SegVol wrapper — 3D volumetric inference with zoom-out / zoom-in strategy.
+
+Upstream: BAAI-DCAI SegVol ``inference_demo.py``, https://github.com/BAAI-DCAI/SegVol.
+
+The checkpoint (``SegVol_v1.pth``) is loaded with ``strict=True`` as upstream
+(``inference_demo.py`` ``main``, L196:
+``segvol_model.load_state_dict(checkpoint['model'], strict=True)``), so no weight can
+silently fail to load.  With the installed library versions the raw checkpoint does not
+load strictly, for two reasons that are library-version artefacts only, so they are
+reconciled before the strict load:
+
+a. ``transformers`` >= 5 ``CLIPTextModel`` no longer has the ``text_model.`` level, so
+   the 196 text-encoder weights are stored as
+   ``module.text_encoder.clip_text_model.text_model.*`` but expected as
+   ``module.text_encoder.clip_text_model.*``: the prefix is stripped.  The checkpoint's
+   ``...embeddings.position_ids`` is a non-persistent buffer in the new
+   ``CLIPTextModel`` (``arange(77)``, not a weight) and is dropped.
+b. MONAI >= 1.4 ``TransformerBlock`` always builds ``cross_attn`` and
+   ``norm_cross_attn`` (84 tensors for the 12 ViT blocks) but only calls them when
+   ``with_cross_attention=True``; SegVol's ViT uses ``with_cross_attention=False``, so
+   these modules never run and are absent from the checkpoint.  They keep the model's
+   own values (filled into the state dict) so that the load can be strict.
+
+Any other missing / unexpected key is not reconciled: the load then falls back to
+``strict=False`` and logs a warning listing those keys.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +35,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
+from loguru import logger
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
@@ -20,6 +46,41 @@ from interbench.models.utils.SegVol_segment_anything.monai_inferers_utils import
 )
 from interbench.models.utils.SegVol_segment_anything import sam_model_registry
 from interbench.models.utils.SegVol_segment_anything.network.model import SegVol
+
+_TEXT_MODEL_PREFIX = "text_encoder.clip_text_model.text_model."
+_UNUSED_CROSS_ATTN = (".cross_attn.", ".norm_cross_attn.")
+
+
+def _reconcile_state_dict(
+    state: dict[str, torch.Tensor], model: torch.nn.Module
+) -> tuple[dict[str, torch.Tensor], list[str], list[str]]:
+    """Map *state* onto *model*'s keys (see module docstring, a/b).
+
+    Returns the new state dict and the keys that are still missing / unexpected.
+    """
+    model_state = model.state_dict()
+    out: dict[str, torch.Tensor] = {}
+    for k, v in state.items():
+        if k in model_state:
+            out[k] = v
+            continue
+        if _TEXT_MODEL_PREFIX in k:
+            k_new = k.replace(_TEXT_MODEL_PREFIX, "text_encoder.clip_text_model.", 1)
+            if k_new in model_state:
+                out[k_new] = v
+                continue
+            if k_new.endswith("embeddings.position_ids"):
+                continue  # non-persistent buffer in transformers >= 5
+        out[k] = v  # unexpected; reported below
+    # Unused cross-attention modules of MONAI's TransformerBlock (with_cross_attention=False)
+    for k, v in model_state.items():
+        if k not in out and k.startswith("module.image_encoder.blocks.") and any(
+            s in k for s in _UNUSED_CROSS_ATTN
+        ):
+            out[k] = v
+    missing = sorted(set(model_state) - set(out))
+    unexpected = sorted(set(out) - set(model_state))
+    return out, missing, unexpected
 
 
 def _foreground_normalize(volume: np.ndarray) -> np.ndarray:
@@ -119,7 +180,20 @@ class SegVolModel(InteractiveModel):
 
         if os.path.isfile(args.resume):
             ckpt = torch.load(args.resume, map_location="cuda:0")
-            model.load_state_dict(ckpt["model"], strict=False)
+            # No block of SegVol's ViT may use cross attention, else (b) would hide real weights
+            assert not any(
+                getattr(b, "with_cross_attention", False)
+                for b in model.module.image_encoder.blocks
+            )
+            state, missing, unexpected = _reconcile_state_dict(ckpt["model"], model)
+            if missing or unexpected:
+                logger.warning(
+                    "segvol: checkpoint does not load strictly, falling back to "
+                    f"strict=False. Missing keys: {missing}. Unexpected keys: {unexpected}."
+                )
+                model.load_state_dict(state, strict=False)
+            else:
+                model.load_state_dict(state, strict=True)
         self.model = model.eval()
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):

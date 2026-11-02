@@ -1,17 +1,59 @@
-"""MedSAM wrapper — 2D, slice-by-slice, box-only inference."""
+"""MedSAM wrapper — 2D, slice-by-slice, box-only inference.
+
+Intensity preprocessing follows the official MedSAM CT/MR data preparation
+``pre_CT_MR.py`` (bowang-lab/MedSAM, main):
+
+* CT (``is_ct(self.modality)``): the whole volume is clipped to the soft-tissue window
+  WL 40 / WW 400 = [-160, 240] HU, min-max scaled to [0, 255] and cast to uint8
+  (``pre_CT_MR.py`` L48-49, L97-105, L118).
+* Non-CT: the volume is clipped to the 0.5/99.5 percentiles of its voxels > 0, min-max
+  scaled to [0, 255], the originally zero voxels are reset to 0 and the result is cast
+  to uint8 (``pre_CT_MR.py`` L106-118).  If the volume has no voxel > 0 (upstream would
+  fail), the percentiles of all voxels are used.
+* Per slice: 3-channel, ``skimage.transform.resize`` of the uint8 slice to 1024x1024
+  (``order=3, preserve_range=True, mode="constant", anti_aliasing=True``), then min-max
+  to [0, 1] (``pre_CT_MR.py`` L137-147, the preprocessing of the training data;
+  ``MedSAM_Inference.py`` L121-126 does the same with skimage's default ``mode`` and an
+  extra uint8 cast after the resize).
+
+Decoding follows upstream ``MedSAM_Inference.py`` ``medsam_inference`` (L44-70): one box
+per slice, ``multimask_output=False``, sigmoid, bilinear upsampling, threshold 0.5.
+"""
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
 
-from interbench.models.base import InteractiveModel
+from interbench.models.base import InteractiveModel, is_ct
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
+
+# pre_CT_MR.py L48-49
+WINDOW_LEVEL = 40
+WINDOW_WIDTH = 400
+
+
+def _minmax_255(x: np.ndarray) -> np.ndarray:
+    return (x - np.min(x)) / max(float(np.max(x) - np.min(x)), 1e-8) * 255.0
+
+
+def preprocess_volume_medsam(image: np.ndarray, ct: bool) -> np.ndarray:
+    """Official MedSAM volume preprocessing (``pre_CT_MR.py`` L97-118) -> uint8 volume."""
+    image = np.asarray(image, dtype=np.float32)
+    if ct:
+        lower_bound = WINDOW_LEVEL - WINDOW_WIDTH / 2
+        upper_bound = WINDOW_LEVEL + WINDOW_WIDTH / 2
+        image_pre = _minmax_255(np.clip(image, lower_bound, upper_bound))
+    else:
+        fg = image[image > 0]
+        if fg.size == 0:
+            fg = image.ravel()
+        lower_bound, upper_bound = np.percentile(fg, 0.5), np.percentile(fg, 99.5)
+        image_pre = _minmax_255(np.clip(image, lower_bound, upper_bound))
+        image_pre[image == 0] = 0
+    return np.uint8(image_pre)
 
 
 @register_model
@@ -27,15 +69,31 @@ class MedSAMModel(InteractiveModel):
         self.model = self.model.to(self.device).eval()
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
-        self._img = image
         self._shape = image.shape
         self._embeddings: dict[int, torch.Tensor] = {}
+        self._img_u8 = preprocess_volume_medsam(image, is_ct(self.modality))
+
+    def _slice_1024(self, s: int) -> torch.Tensor:
+        from skimage import transform
+
+        img_3c = np.repeat(self._img_u8[s][:, :, None], 3, axis=-1)
+        img_1024 = transform.resize(
+            img_3c,
+            (1024, 1024),
+            order=3,
+            preserve_range=True,
+            mode="constant",
+            anti_aliasing=True,
+        )
+        img_1024 = (img_1024 - img_1024.min()) / np.clip(
+            img_1024.max() - img_1024.min(), a_min=1e-8, a_max=None
+        )
+        return torch.from_numpy(img_1024.transpose(2, 0, 1)[None]).float().to(self.device)
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
         D, H, W = self._shape
         seg = np.zeros((D, H, W), dtype=np.uint8)
-        slice_probs: dict[int, np.ndarray] = {}
         if not prompt.has_boxes:
             return seg, None
 
@@ -51,27 +109,12 @@ class MedSAMModel(InteractiveModel):
             if not slice_boxes:
                 continue
 
-            # Preserve the old one-box-per-slice behavior by using the
-            # newest box on this slice.
+            # One box per slice: the newest box on this slice.
             box = np.asarray(slice_boxes[-1], dtype=float)
-
-            # ---- preprocess slice ----
-            sl = self._img[s].copy()
-            fg = sl[sl > 0]
-            if len(fg) == 0:
-                continue
-            lo, hi = np.percentile(fg, 0.5), np.percentile(fg, 99.5)
-            sl = np.clip(sl, lo, hi)
-            sl_rgb = np.repeat(sl[..., np.newaxis], 3, axis=2)
-            sl_resized = cv2.resize(sl_rgb, (1024, 1024), interpolation=cv2.INTER_CUBIC)
-            sl_resized = (sl_resized - sl_resized.min()) / np.clip(
-                sl_resized.max() - sl_resized.min(), 1e-8, None
-            )
-            sl_t = torch.from_numpy(sl_resized.transpose(2, 0, 1)[None]).float().to(self.device)
 
             # ---- encode ----
             if s not in self._embeddings:
-                self._embeddings[s] = self.model.image_encoder(sl_t).cpu()
+                self._embeddings[s] = self.model.image_encoder(self._slice_1024(int(s))).cpu()
             emb = self._embeddings[s].to(self.device)
 
             # ---- box prompt ----
@@ -94,68 +137,6 @@ class MedSAMModel(InteractiveModel):
             )
             mask = torch.sigmoid(low_res)
             mask = F.interpolate(mask, (H, W), mode="bilinear", align_corners=False)
-            mask_np = mask.squeeze().cpu().numpy().astype(np.float32)
-            slice_probs[s] = mask_np
-            seg[s] = (mask_np > 0.5).astype(np.uint8)
+            seg[s] = (mask.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg, probs=slice_probs)
         return seg, None
-
-    def _debug_napari(
-        self,
-        prompt: Prompt,
-        seg: np.ndarray,
-        probs: dict[int, np.ndarray] | None = None,
-    ) -> None:
-        """Open a quick napari viewer with image, box prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        D, H, W = self._shape
-        viewer = napari.Viewer(title="interbench.medsam debug")
-        viewer.add_image(self._img.astype(np.float32), name="image", colormap="gray")
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        if prompt.has_boxes:
-            polys = [
-                np.array(
-                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
-                    dtype=float,
-                )
-                for box in np.asarray(prompt.boxes, dtype=float)
-                if box[0, 0] == box[0, 1]
-                for s in [int(box[0, 0])]
-                for jmin, jmax in [box[1]]
-                for kmin, kmax in [box[2]]
-            ]
-            if polys:
-                viewer.add_shapes(
-                    polys,
-                    shape_type="polygon",
-                    name="boxes_2d",
-                    edge_color="yellow",
-                    face_color="transparent",
-                    edge_width=2,
-                )
-
-        if probs:
-            prob = np.zeros((D, H, W), dtype=np.float32)
-            for s, p in probs.items():
-                prob[s] = p
-            viewer.add_image(
-                prob,
-                name="pred_prob",
-                colormap="magma",
-                opacity=0.45,
-                contrast_limits=(0.0, 1.0),
-            )
-
-        slices = prompt.slices_with_prompts()
-        if len(slices) > 0:
-            viewer.dims.set_point(0, int(slices[0]))
-        napari.run()

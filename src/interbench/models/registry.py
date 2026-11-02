@@ -23,7 +23,7 @@ MODEL_REGISTRY: dict[str, Type[InteractiveModel]] = {}
 # Maps model name → default checkpoint path (relative to INTERBENCH_MODELS).
 CHECKPOINT_REGISTRY: dict[str, str] = {
     "sam": "sam_vit_h_4b8939.pth",
-    "sam2": "",  # downloaded from HuggingFace at runtime
+    "sam2": "",  # SAM 2.1 hiera-large, downloaded from HuggingFace at runtime
     "medsam": "medsam_vit_b.pth",
     "sammed2d": "sam-med2d_b.pth",
     "sammed3d": "sam_med3d_turbo.pth",
