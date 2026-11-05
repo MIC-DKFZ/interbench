@@ -5,7 +5,7 @@ and 3D models.  Entries follow each model's own documentation, not this
 repository's wrappers; the asterisk marks where the experiments here were more
 restrictive than the model allows.
 
-Rendered in the same style as the figures (180 mm, Arial, 6-7 pt, Type 42
+Rendered in the same style as the figures (180 mm, Urbanist, 6-7 pt, Type 42
 fonts) and exported alongside them, with a CSV, a Markdown copy and a LaTeX
 copy for typesetting.
 """

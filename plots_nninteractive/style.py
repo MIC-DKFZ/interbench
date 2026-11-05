@@ -9,6 +9,7 @@ Journal requirements this enforces:
   * text between 5 and 7 pt at final size - here 6-7 pt,
   * line weights at or above 0.25 pt,
   * Type 42 fonts in the PDF (matplotlib's Type 3 default is rejected),
+  * all text in Urbanist (must be installed; ``rcparams`` stops otherwise),
   * lowercase bold panel letters.
 """
 
@@ -232,11 +233,37 @@ def export(
     plt.close(fig)
     return paths
 
+# Every paper figure is set in Urbanist (https://fonts.google.com/specimen/Urbanist).
+FONT = "Urbanist"
+
+
+def require_font(name: str = FONT) -> None:
+    """Stop if the figure font is not installed: matplotlib would silently fall back to DejaVu Sans."""
+    from matplotlib import font_manager
+    try:
+        font_manager.findfont(font_manager.FontProperties(family=name), fallback_to_default=False)
+    except ValueError:
+        raise RuntimeError(
+            f"Font '{name}' not found by matplotlib. Install it (static TTFs from "
+            f"https://fonts.google.com/specimen/{name}, e.g. into ~/.local/share/fonts, then fc-cache -f) and "
+            f"rebuild matplotlib's font cache once: "
+            f"python -c 'import matplotlib.font_manager as fm; fm._load_fontmanager(try_read_cache=False)'"
+        ) from None
+
+
 def rcparams() -> dict:
-    """Shared journal rcParams: sans-serif, white ground, embeddable fonts."""
+    """Shared journal rcParams: Urbanist, white ground, embeddable fonts."""
+    require_font()
     return {
         "font.family": "sans-serif",
-        "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+        "font.sans-serif": [FONT, "DejaVu Sans"],
+        # Log-axis tick labels (10^n) are mathtext: draw them in the same font.
+        "mathtext.fontset": "custom",
+        "mathtext.rm": FONT,
+        "mathtext.it": f"{FONT}:italic",
+        "mathtext.bf": f"{FONT}:bold",
+        "mathtext.sf": FONT,
+        "mathtext.cal": FONT,
         "axes.labelcolor": "#222222",
         "text.color": "#222222",
         "figure.facecolor": "white",
