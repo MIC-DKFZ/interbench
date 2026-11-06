@@ -106,6 +106,24 @@ class BoxPointInteractive3DSingleSliceAllAxesAllAxesFNError10Steps(
     _error_cls = FNErrorRegions.largest_error_per_slice
 
 
+# --- Box Point - 3D Single Slice - Axial box - All Axes Error --- #
+# The axial box of the static box experiment, refined like the all-axes point strategy
+# (point__interactive__3d__all_axes__all_axes_error): used for SAM2 Video, whose wrapper
+# only takes axial boxes.
+@register_interactive_strategy
+class BoxPointInteractive3DSingleSliceAxialAllAxesError10Steps(
+    Interactive3DSingleSlicePromptStrategyAllAxesError
+):
+    name = "box_point__interactive__3d_single_slice__axial__all_axes_error__10steps"
+    required_prompt_types = {"boxes", "points"}
+    prompt_dim = 3
+    n_steps = 10
+    _initial_cls = BoxStatic3DSingleSliceAxial
+    _correction_cls = Point2DSingleSlicePrompt
+    _error_cls = MixedErrorRegions.largest_error_per_slice
+    label_property = "point_labels"
+
+
 # --- Box Point - 2D Slice Wise - Axial Error --- #
 @register_interactive_strategy
 class BoxPointInteractive2DSliceWiseAxialAxialError10Steps(

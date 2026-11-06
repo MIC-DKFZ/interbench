@@ -61,6 +61,13 @@ medsam2 -       box__static__3d_single_slice__axial
 nninteractive - box__static__3d_single_slice__all_axes
 segvol, nninteractive_3dbbox - box__static__3d__3d
 
+### Box + point (initial box, then point refinement)
+sam, sam2, sammed2d, scribbleprompt - box_point__interactive__2d_slice_wise__axial__axial_error__10steps
+sam2video -     box_point__interactive__3d_single_slice__axial__all_axes_error__10steps
+medsam2 -       box_point__interactive__3d_single_slice__axial__axial_error__10steps
+nninteractive - box_point__interactive__3d_single_slice__all_axes__3d_error__10steps
+nninteractive_3dbbox - box_point__interactive__3d__3d__3d_error__10steps
+
 ## 2D Models
 
 | Model           | Config Name    | Point Scope   | Point Interaction | Box Scope     | Box Interaction |

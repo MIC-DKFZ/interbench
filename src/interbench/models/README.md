@@ -79,6 +79,21 @@ names (see `strategies/ReadMe.md`) read
 | `nninteractive` | `point__interactive__3d__all_axes__3d_error__10steps` | `box__static__3d_single_slice__all_axes` |
 | `nninteractive_3dbbox` | – | `box__static__3d__3d` |
 
+**Box + point refinement** (initial box, then 10 point corrections, timed): each model starts
+from its box of figure 3b and is corrected with points as in its point strategy.
+
+| Model | Box + point strategy |
+|---|---|
+| `sam`, `sam2`, `sammed2d`, `scribbleprompt` | `box_point__interactive__2d_slice_wise__axial__axial_error__10steps` (the tight 2D box on every axial slice, then slice-wise clicks) |
+| `sam2video` | `box_point__interactive__3d_single_slice__axial__all_axes_error__10steps` |
+| `medsam2` | `box_point__interactive__3d_single_slice__axial__axial_error__10steps` |
+| `nninteractive` | `box_point__interactive__3d_single_slice__all_axes__3d_error__10steps` |
+| `nninteractive_3dbbox` | `box_point__interactive__3d__3d__3d_error__10steps` |
+
+Not run: `medsam` (boxes only), `sammed3d` and `vista3d` (points only), `segvol` (a box and
+points cannot be combined; upstream `monai_inferers_utils.py` asserts
+`not (use_box and use_point)`).
+
 All 2D models use the same slice-wise axial strategy. The single-slice box
 uses the slice choice of the model's point strategy, except for SAM2 Video, which gets the
 axial box because its wrapper cannot take coronal or sagittal boxes. The configs are in
