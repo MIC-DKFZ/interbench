@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.text as mtext
 import pandas as pd
 
 import style
@@ -17,6 +18,7 @@ from config import (
     THREE_D_POINT_MODELS, TWO_D_BOX_MODELS, TWO_D_MODELS, FigurePaths, model_palette,
 )
 from panels import (
+    FOOTNOTE_MARK,
     draw_box_stat_legend, draw_boxplot_panel, draw_point_legend,
     draw_prompting_style_panel, draw_refinement_panel,
 )
@@ -34,8 +36,15 @@ FIGURE_HEIGHT_IN = FIGURE_HEIGHT_MM / style.MM_PER_INCH
 # nninteractive_3dbbox loads a different checkpoint from nninteractive
 # (see models/registry.py), so the 3D box column is a different model.
 FOOTNOTE_MODELS = {"nninteractive_3dbbox"}
-FOOTNOTE = "*  A separate nnInteractive variant trained to accept a 3D box."
+FOOTNOTE = "A separate nnInteractive variant trained to accept a 3D box."
 FOOTNOTE_FONTSIZE = 9.5
+# The footnote marker, in the panel and before the footnote: Urbanist's asterisk is
+# small for its point size, so it is set above the 7 pt text cap, in final points
+# (applied after the style pass, which would clamp it). Before the footnote it is
+# lowered to sit at cap height and the text is indented past it.
+FOOTNOTE_MARK_PT = 11.0
+FOOTNOTE_MARK_DROP_MM = 0.9
+FOOTNOTE_INDENT_MM = 2.6
 PANEL_COLUMN_WSPACE = 0.18
 
 PANEL_LETTERS = {
@@ -110,12 +119,22 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     draw_prompting_style_panel(style_ax, table[table["panel"] == "prompting_style_comparison"])
     style_ax.set_title("(C) Interaction types", fontsize=14, fontweight="bold", pad=10)
 
+    footnote_y = 3.2 / FIGURE_HEIGHT_MM
     fig.text(
-        style.MARGIN_LEFT, 2.5 / FIGURE_HEIGHT_MM, FOOTNOTE,
-        ha="left", va="bottom", fontsize=FOOTNOTE_FONTSIZE, color="#555555",
+        style.MARGIN_LEFT, footnote_y - FOOTNOTE_MARK_DROP_MM / FIGURE_HEIGHT_MM, FOOTNOTE_MARK,
+        ha="left", va="baseline", fontsize=FOOTNOTE_FONTSIZE,
+        color="#555555",
+    )
+    fig.text(
+        style.MARGIN_LEFT + FOOTNOTE_INDENT_MM / (style.FIGURE_WIDTH_IN * style.MM_PER_INCH),
+        footnote_y, FOOTNOTE,
+        ha="left", va="baseline", fontsize=FOOTNOTE_FONTSIZE, color="#555555",
     )
 
     style.apply_journal_style(fig, PANEL_LETTERS, mirror_static_ylabel=True)
+    for text in fig.findobj(mtext.Text):
+        if text.get_text() == FOOTNOTE_MARK:
+            text.set_fontsize(FOOTNOTE_MARK_PT)
     style.draw_model_legend(fig, legend_gs[0], frame_full_width=True)
 
     tables = {

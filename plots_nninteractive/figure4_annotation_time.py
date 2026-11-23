@@ -62,7 +62,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
 
     draw_panel(ax, table, SECONDS_PER_INTERACTION, x_limits=None)
     ax.set_ylabel("Mean Dice score (%)", fontsize=11.5, labelpad=10)
-    ax.set_xlabel("Estimated annotation time (s, log scale)", fontsize=11.5, labelpad=8)
+    ax.set_xlabel("Estimated average time per object (s, log scale)", fontsize=11.5, labelpad=8)
     draw_point_legend(ax, "lower right")
 
     # Single panel, so no panel letter: only multi-panel figures get letters.

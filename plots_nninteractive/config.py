@@ -26,8 +26,10 @@ ITERATION_TYPES_INPUT = Path(
     "/path/to/results/interbench_new_testset/results_interaction_types"
 ) / "dice_summary_interactive_dense.csv"
 
-# Supplementary figure 3 (point sampling schemes) still shows the benchmark v2 runs.
-POINT_SAMPLING_INPUT_DIR = Path("/path/to/results/interbench_final/results_only")
+# Supplementary figure 3 (point sampling schemes): the benchmark v3 runs of every scheme
+# (the point_sampling batch), collected into the main results root. The benchmark v2
+# runs it showed before are in /path/to/results/interbench_final/results_only.
+POINT_SAMPLING_INPUT_DIR = INPUT_DIR
 
 OUTPUT_DIR = Path("/path/to/plots/interbenchv3_plots")
 
@@ -160,7 +162,7 @@ POINT_CURVES = [('sam2video', 'point__interactive__3d__all_axes__all_axes_error_
  ('sammed3d', 'point__interactive__3d__3d__3d_error__10steps', 'Point'),
  ('segvol', 'point__interactive__3d__3d__3d_fn_error__10steps', 'Point'),
  ('vista3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
- ('nninteractive', 'point__interactive__3d__all_axes__3d_error__10steps', 'Point')]
+ ('nninteractive', 'point__interactive__3d__3d__3d_error__10steps', 'Point')]
 
 # Box + point curves of the main results. Benchmark v3 has none: nnInteractive's
 # box + point curve is read with the other interaction types (PROMPTING_STYLE_STRATEGIES).
@@ -171,11 +173,13 @@ POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__all_axes__all
  'sammed3d': 'point__interactive__3d__3d__3d_error__10steps',
  'segvol': 'point__interactive__3d__3d__3d_fn_error__10steps',
  'vista3d': 'point__interactive__3d__axial__axial_error__10steps',
- 'nninteractive': 'point__interactive__3d__all_axes__3d_error__10steps'}
+ 'nninteractive': 'point__interactive__3d__3d__3d_error__10steps'}
 
-# (model, strategy) -> strategy whose inference time stands in for it. Empty for
-# benchmark v3: every timed point run ran on the same host group.
-TIME_STRATEGY_OVERRIDES = {}
+# (model, strategy) -> strategy whose inference time stands in for it: the figure
+# strategy ran untimed (shared GPUs), the stand-in on the timed host group.
+TIME_STRATEGY_OVERRIDES = {
+    ('nninteractive', 'point__interactive__3d__3d__3d_error__10steps'): 'point__interactive__3d__all_axes__3d_error__10steps',
+}
 
 # Static one-slice box runs (dice_summary.csv), on the slice choice of each model's
 # point strategy.
@@ -200,7 +204,7 @@ PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__all_axes__all
  ('lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Lasso'),
  ('lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps',
   'Lasso + scribble'),
- ('point__interactive__3d__all_axes__3d_error__10steps', 'Point'),
+ ('point__interactive__3d__3d__3d_error__10steps', 'Point'),
  ('scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Scribble')]
 
 # The point curve is taken from the main results, so panel d shows the same run as panel c.

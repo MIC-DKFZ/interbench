@@ -217,7 +217,6 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
 
 
 def create(input_dir: Path, output_dir: Path) -> FigurePaths:
-    # Benchmark v3 has no sampling-scheme runs; this figure keeps the v2 results.
     table = build_point_sampling_table(POINT_SAMPLING_INPUT_DIR, both_error_modes=BOTH_ERROR_MODES)
     with model_palette(MODEL_COLORS_HYBRID):
         return plot(table, output_dir)

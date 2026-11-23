@@ -46,6 +46,8 @@ BOX_FACE_ALPHA = 0.18
 DOT_JITTER = 0.21
 # Footnote marker on a single column, set just above its topmost point.
 FOOTNOTE_MARK = "*"
+# Urbanist's asterisk is small for its point size. A figure that wants it larger than
+# the 7 pt text cap resizes it after style.apply_journal_style.
 FOOTNOTE_MARK_FONTSIZE = 14.0
 # Off to the upper right of the column: clear of the dots, and off the gridlines
 # that a centred marker at the top of the panel would sit on.

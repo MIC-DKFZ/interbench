@@ -76,7 +76,7 @@ names (see `strategies/ReadMe.md`) read
 | `sammed3d` | `point__interactive__3d__3d__3d_error__10steps` | – (points only) |
 | `segvol` | `point__interactive__3d__3d__3d_fn_error__10steps` | `box__static__3d__3d` |
 | `vista3d` | `point__interactive__3d__axial__axial_error__10steps` | – (points only) |
-| `nninteractive` | `point__interactive__3d__all_axes__3d_error__10steps` | `box__static__3d_single_slice__all_axes` |
+| `nninteractive` | `point__interactive__3d__3d__3d_error__10steps` (inference time from the timed `point__interactive__3d__all_axes__3d_error__10steps` run) | `box__static__3d_single_slice__all_axes` |
 | `nninteractive_3dbbox` | – | `box__static__3d__3d` |
 
 **Box + point refinement** (initial box, then 10 point corrections, timed): each model starts
@@ -236,7 +236,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   L254-258), `scripts/debugger.py` (L59-62, L77-79, L93, L141), `configs/infer.yaml`.
 
 ### `nninteractive` / `nninteractive_3dbbox` — nnInteractive
-- **Benchmark strategies:** points `3d__all_axes__3d_error`; boxes `3d_single_slice__all_axes` (`nninteractive`) and `box__static__3d__3d` (`nninteractive_3dbbox`).
+- **Benchmark strategies:** points `3d__3d__3d_error` (figures; inference time from the timed `3d__all_axes__3d_error` run); boxes `3d_single_slice__all_axes` (`nninteractive`) and `box__static__3d__3d` (`nninteractive_3dbbox`).
 - Our own method, run through the `nnInteractive` inference session
   (`use_torch_compile=True`, `torch_n_threads=8`); `set_image` resets the interactions and
   preprocesses in the background. The session does not use the spacing (voxel space).

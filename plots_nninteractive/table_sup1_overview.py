@@ -31,6 +31,7 @@ NONE = "—"
 YES = ""
 MARK_YES = "✓"
 MARK_NO = "✗"
+MARK_FONT = "DejaVu Sans"  # Urbanist has neither mark
 MARK_YES_INK = "#3F7D45"
 MARK_NO_INK = "#B4544F"
 MARK_GAP = 0.003
@@ -42,7 +43,7 @@ ROWS = [
     ("ScribblePrompt", "2D", "Per slice",  "2D, per slice",  "2D, per slice",  NONE,             "Point, scribble, box"),
     ("MedSAM",         "2D", NONE,         "2D, per slice",  NONE,             NONE,             NONE),
     ("SAM2 Video",     "3D", "Per volume", "2D, per volume", NONE,             NONE,             "Point"),
-    ("MedSAM2",        "3D", "Per volume *", "2D, per volume", NONE,           NONE,             "Point"),
+    ("MedSAM2",        "3D", "Per volume", "2D, per volume", NONE,             NONE,             "Point"),
     ("SAM-Med3D",      "3D", "Per volume", NONE,             NONE,             NONE,             "Point"),
     ("SegVol",         "3D", "Per volume *", "3D, per volume", NONE,           NONE,             "Point"),
     ("VISTA3D",        "3D", "Per volume", NONE,             NONE,             NONE,             "Point"),
@@ -50,7 +51,7 @@ ROWS = [
 ]
 
 FOOTNOTES = [
-    "* Corrected with positive points only in these experiments; both models accept negative points.",
+    "* Corrected with positive points only in these experiments; the model accepts negative points.",
 ]
 
 HEADER_FONTSIZE = 11.5
@@ -104,6 +105,7 @@ def _draw(ax: plt.Axes, table: pd.DataFrame) -> dict:
                 0.0, y, MARK_YES if supported else MARK_NO, transform=ax.transAxes,
                 ha="left", va="center", fontsize=BODY_FONTSIZE,
                 color=MARK_YES_INK if supported else MARK_NO_INK,
+                fontfamily=MARK_FONT,
             ))
             if supported and text:
                 for i, line in enumerate(text.split("\n")):
