@@ -181,6 +181,18 @@ TIME_STRATEGY_OVERRIDES = {
     ('nninteractive', 'point__interactive__3d__3d__3d_error__10steps'): 'point__interactive__3d__all_axes__3d_error__10steps',
 }
 
+# Box + point refinement (development figure 1): step 0 is the model's box of figure 3b,
+# the ten corrections are points placed as in its point strategy. All timed runs.
+# nnInteractive corrects on all axes / 3D error, its point strategy when the runs
+# were made.
+BOX_POINT_STRATEGIES_BY_MODEL = {
+    **{model: 'box_point__interactive__2d_slice_wise__axial__axial_error__10steps'
+       for model in TWO_D_MODELS},
+    'sam2video': 'box_point__interactive__3d_single_slice__axial__all_axes_error__10steps',
+    'medsam2': 'box_point__interactive__3d_single_slice__axial__axial_error__10steps',
+    'nninteractive': 'box_point__interactive__3d_single_slice__all_axes__3d_error__10steps',
+}
+
 # Static one-slice box runs (dice_summary.csv), on the slice choice of each model's
 # point strategy.
 # SAM2 Video takes the axial box: its wrapper turns a coronal or sagittal box into
@@ -192,6 +204,32 @@ SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL = {'sam2video': 'box__static__3d_single_sli
 BOX_3D_STRATEGY = 'box__static__3d__3d'
 
 TWO_D_POINT_STRATEGY = 'point__interactive__2d_slice_wise__axial__axial_error__10steps'
+
+# Seconds per human interaction, by type, in the development figures (box + point,
+# best configuration). The paper figures use one cost for every interaction
+# (SECONDS_PER_INTERACTION in figure4_annotation_time.py, 1 s), which equals the
+# point cost here.
+INTERACTION_SECONDS = {'point': 1.0, 'box': 2.0, 'scribble': 3.0, 'lasso': 4.0}
+
+# The point run of each model that ran on the timed host group (the point_interactive
+# batch of scripts/generate_lsf_runs.py). The other sampling schemes ran untimed.
+TIMED_POINT_STRATEGIES_BY_MODEL = {
+    **{model: TWO_D_POINT_STRATEGY for model in TWO_D_MODELS},
+    **POINT_STRATEGIES_BY_MODEL,
+    **{model: time_strategy for (model, _), time_strategy in TIME_STRATEGY_OVERRIDES.items()},
+}
+# Every timed refinement run per model: its point run, its box + point run and
+# nnInteractive's lasso-then-scribble run (development figure 2).
+TIMED_STRATEGIES = {
+    model: {
+        strategy,
+        *([BOX_POINT_STRATEGIES_BY_MODEL[model]] if model in BOX_POINT_STRATEGIES_BY_MODEL else []),
+    }
+    for model, strategy in TIMED_POINT_STRATEGIES_BY_MODEL.items()
+}
+TIMED_STRATEGIES['nninteractive'].add(
+    'lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps'
+)
 
 # One-box interpolation: the object's 3D bounding box as the same 2D box on every
 # axial slice of its z-range (figure 3b, "2D box per slice").

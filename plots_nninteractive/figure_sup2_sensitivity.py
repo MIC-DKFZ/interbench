@@ -19,7 +19,9 @@ import style
 import figure4_annotation_time as annotation_time
 from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import POINT_MARKER, TWO_D_POINT_LINESTYLE
-from tables import build_total_time_table, dense_auc, dense_n_datasets, total_time_dense
+from tables import (
+    build_total_time_table, dense_auc, dense_n_datasets, timings_note, total_time_dense,
+)
 
 FILENAME_PREFIX = "FigureSup2 - Interaction Time Sensitivity"
 EXPORT_SUBDIR = FILENAME_PREFIX
@@ -101,7 +103,16 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
         [total_time_dense(table, cost, n_datasets, auc) for cost in SECONDS_PER_INTERACTION],
         ignore_index=True,
     )
-    return style.export(fig, {"_data": combined}, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)
+    note = timings_note(
+        FILENAME_PREFIX,
+        ["One panel per assumed time; every interaction (all curves are point refinement) costs:", "",
+         *[f"- {cost:g} s" for cost in SECONDS_PER_INTERACTION]],
+        annotation_time.INFERENCE_NOTE,
+    )
+    return style.export(
+        fig, {"_data": combined}, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR,
+        notes={"_timings": note},
+    )
 
 
 def create(input_dir: Path, output_dir: Path) -> FigurePaths:

@@ -389,6 +389,7 @@ def draw_point_curve_panel(
     x_column: str,
     x_scale: str = "log",
     mark_scale: float = 1.0,
+    marker: str = POINT_MARKER,
 ) -> None:
     """Point prompts only, 2D per-slice and 3D, styled like figure 1 panel c.
 
@@ -415,7 +416,7 @@ def draw_point_curve_panel(
         )
         ax.scatter(
             rows[x_column], rows["dice_percent"],
-            color=color, marker=POINT_MARKER, s=INTERACTIVE_CURVE_MARKER_SIZE * mark_scale**2,
+            color=color, marker=marker, s=INTERACTIVE_CURVE_MARKER_SIZE * mark_scale**2,
             edgecolors="white", linewidths=0.8, zorder=3 if is_two_d else 5,
         )
 

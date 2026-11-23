@@ -11,6 +11,8 @@ from __future__ import annotations
 from config import INPUT_DIR, OUTPUT_DIR
 import figure3_quantitative
 import figure4_annotation_time
+import figure_dev1_box_point_time
+import figure_dev2_best_config_time
 import figure_sup1_costs
 import figure_sup2_sensitivity
 import figure_sup3_point_sampling
@@ -23,6 +25,8 @@ FIGURES = [
     figure_sup2_sensitivity,
     figure_sup3_point_sampling,
     table_sup1_overview,
+    figure_dev1_box_point_time,
+    figure_dev2_best_config_time,
 ]
 
 

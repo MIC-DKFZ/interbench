@@ -917,3 +917,37 @@ def point_sampling_dense(
     return wide.sort_values(
         ["model", "scheme_label"], key=lambda c: c.map(order) if c.name == "model" else c
     ).round(4)
+
+
+def timings_note(title: str, costs: list[str], inference: str) -> str:
+    """Markdown note written beside an annotation-time figure: the time per human
+    interaction it assumes, so the figure folder explains its own x axis.
+    ``costs``: Markdown lines (bullets or a table) stating the assumed times;
+    ``inference``: where the inference times come from."""
+    return "\n".join([
+        f"# Timings used in {title}",
+        "",
+        "The x axis, estimated total time per object (s), is",
+        "",
+        "    cumulative model inference time + time the human spends on the interactions",
+        "",
+        "as a mean over the benchmark objects (25 datasets, benchmark v3).",
+        "",
+        "## Time per human interaction (assumed, not measured)",
+        "",
+        *costs,
+        "",
+        "Step 0 is the run's initial prompt, every later step one correction; the times",
+        "add up over the steps.",
+        "",
+        "A 3D model takes one prompt per step for the whole object. A 2D model needs the",
+        f"prompt on every slice of the object, so each of its steps costs {TWO_D_INTERACTION_X:.2f} times",
+        "as much (the mean number of annotated slices per object).",
+        "",
+        "## Inference time (measured)",
+        "",
+        inference,
+        "",
+        "The `_data.csv` in this folder holds the resulting values per model and step.",
+        "",
+    ])

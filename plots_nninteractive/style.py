@@ -215,8 +215,10 @@ def export(
     output_dir: Path,
     filename_prefix: str,
     subdir: str,
+    notes: dict[str, str] | None = None,
 ) -> FigurePaths:
-    """Write the figure as png/svg/pdf plus its tables, all in one folder."""
+    """Write the figure as png/svg/pdf plus its tables, all in one folder.
+    ``notes``: file suffix -> Markdown text written beside them (e.g. ``_timings``)."""
     folder = output_dir / subdir if subdir else output_dir
     folder.mkdir(parents=True, exist_ok=True)
     paths = FigurePaths(
@@ -226,6 +228,8 @@ def export(
     )
     for suffix, frame in tables.items():
         frame.to_csv(folder / f"{filename_prefix}{suffix}.csv", index=False)
+    for suffix, text in (notes or {}).items():
+        (folder / f"{filename_prefix}{suffix}.md").write_text(text)
     # No tight bbox: it crops to the content and the page would no longer be
     # exactly 180 mm wide. The gridspec margins already set the white border.
     for fmt in EXPORT_FORMATS:
