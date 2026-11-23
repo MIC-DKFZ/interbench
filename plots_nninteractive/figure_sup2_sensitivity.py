@@ -70,7 +70,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
             ax.tick_params(labelleft=False)
         # Shared x axis: labels on the bottom row only, so the rows sit close.
         if row == PANEL_ROWS - 1:
-            ax.set_xlabel("Estimated average time per object (s, log scale)", fontsize=11.5, labelpad=8)
+            ax.set_xlabel("Estimated total time per object (s, log scale)", fontsize=11.5, labelpad=8)
         else:
             ax.tick_params(labelbottom=False)
 
