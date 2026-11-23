@@ -16,6 +16,7 @@ import figure_dev2_best_config_time
 import figure_sup1_costs
 import figure_sup2_sensitivity
 import figure_sup3_point_sampling
+import figure_sup4_ct_only
 import table_sup1_overview
 
 FIGURES = [
@@ -24,6 +25,7 @@ FIGURES = [
     figure_sup1_costs,
     figure_sup2_sensitivity,
     figure_sup3_point_sampling,
+    figure_sup4_ct_only,
     table_sup1_overview,
     figure_dev1_box_point_time,
     figure_dev2_best_config_time,

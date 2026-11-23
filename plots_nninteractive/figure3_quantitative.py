@@ -14,7 +14,7 @@ import pandas as pd
 
 import style
 from config import (
-    BOX_3D_MODELS, INPUT_DIR, MODEL_COLORS_HYBRID, SINGLE_SLICE_BOX_MODELS,
+    BOX_3D_MODELS, INPUT_DIR, ITERATION_TYPES_INPUT, MODEL_COLORS_HYBRID, SINGLE_SLICE_BOX_MODELS,
     THREE_D_POINT_MODELS, TWO_D_BOX_MODELS, TWO_D_MODELS, FigurePaths, model_palette,
 )
 from panels import (
@@ -96,7 +96,18 @@ def _from_top(fraction: float) -> float:
     return 1.0 - (1.0 - fraction) * PANEL_BLOCK_MM / FIGURE_HEIGHT_MM
 
 
-def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
+def plot(
+    table: pd.DataFrame,
+    output_dir: Path,
+    input_dir: Path = INPUT_DIR,
+    iteration_types_input: Path = ITERATION_TYPES_INPUT,
+    filename_prefix: str = FILENAME_PREFIX,
+    interaction_types: bool = True,
+) -> FigurePaths:
+    """``input_dir`` / ``iteration_types_input``: the summaries the table was built
+    from (dataset counts and AUC of the exported curves). ``filename_prefix`` names
+    the files and the export folder. ``interaction_types=False`` leaves out panel d;
+    panel c then spans the full width."""
     plt.rcParams.update(style.rcparams())
 
     fig = plt.figure(figsize=(style.FIGURE_WIDTH_IN, FIGURE_HEIGHT_IN), dpi=style.FIGURE_DPI)
@@ -112,12 +123,16 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
         hspace=0.30,
     )
     _draw_static_panels(fig, outer[0], table)
-    bottom = outer[1].subgridspec(1, 2, wspace=PANEL_COLUMN_WSPACE)
-    point_ax = fig.add_subplot(bottom[0, 0])
-    style_ax = fig.add_subplot(bottom[0, 1])
+    if interaction_types:
+        bottom = outer[1].subgridspec(1, 2, wspace=PANEL_COLUMN_WSPACE)
+        point_ax = fig.add_subplot(bottom[0, 0])
+        style_ax = fig.add_subplot(bottom[0, 1])
+        draw_prompting_style_panel(style_ax, table[table["panel"] == "prompting_style_comparison"])
+        style_ax.set_title("(C) Interaction types", fontsize=14, fontweight="bold", pad=10)
+    else:
+        point_ax = fig.add_subplot(outer[1])
+        table = table[table["panel"] != "prompting_style_comparison"]
     draw_refinement_panel(point_ax, table[table["panel"] == "point_interactive"])
-    draw_prompting_style_panel(style_ax, table[table["panel"] == "prompting_style_comparison"])
-    style_ax.set_title("(C) Interaction types", fontsize=14, fontweight="bold", pad=10)
 
     footnote_y = 3.2 / FIGURE_HEIGHT_MM
     fig.text(
@@ -139,9 +154,13 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
 
     tables = {
         "_data": static_dense_table(table),
-        "_curves": curve_dense_table(table, dense_n_datasets(INPUT_DIR), dense_auc(INPUT_DIR)),
+        "_curves": curve_dense_table(
+            table,
+            dense_n_datasets(input_dir, iteration_types_input),
+            dense_auc(input_dir, iteration_types_input),
+        ),
     }
-    return style.export(fig, tables, output_dir, FILENAME_PREFIX, EXPORT_SUBDIR)
+    return style.export(fig, tables, output_dir, filename_prefix, filename_prefix)
 
 
 def create(input_dir: Path, output_dir: Path) -> FigurePaths:

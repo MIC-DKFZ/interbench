@@ -31,6 +31,11 @@ ITERATION_TYPES_INPUT = Path(
 # runs it showed before are in /path/to/results/interbench_final/results_only.
 POINT_SAMPLING_INPUT_DIR = INPUT_DIR
 
+# The human CT datasets of benchmark v3 (supplementary figure 4). Left out: the micro-CT
+# datasets (81 mice, 341 ant heads), the pig cardiac CT (336) and dataset 751, which is
+# FDG-PET (its dataset.json names the channels "CT").
+CT_DATASETS = [96, 137, 138, 139, 140, 164, 285, 288, 294, 297, 331, 332]
+
 OUTPUT_DIR = Path("/path/to/plots/interbenchv3_plots")
 
 FIGURE_DPI = 150

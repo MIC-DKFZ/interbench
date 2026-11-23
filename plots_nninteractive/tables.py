@@ -553,12 +553,15 @@ def _build_random_prompt_table(input_path: Path = ITERATION_TYPES_INPUT) -> pd.D
         )
     return pd.DataFrame.from_records(records)
 
-def build_table(input_dir: Path) -> pd.DataFrame:
+def build_table(input_dir: Path, iteration_types_input: Path = ITERATION_TYPES_INPUT) -> pd.DataFrame:
+    """Figure 3's table. ``iteration_types_input``: the dense summary of nnInteractive's
+    interaction-type runs (panel d)."""
     static_table = _build_static_table(input_dir)
     point_table = _build_point_curve_table(input_dir)
     main_dense = read_csv(input_dir / "dice_summary_interactive_dense.csv")
     figure4_table = build_static_and_curve_table(input_dir)
     side_table = build_prompting_style_table(
+        input_path=iteration_types_input,
         subplot_b_table=figure4_table,
         main_results_dense_table=main_dense,
     )
@@ -567,10 +570,65 @@ def build_table(input_dir: Path) -> pd.DataFrame:
         {"2D box": 4, "Point": 5, "Scribble": 0}
     ).fillna(side_table["interaction_index"])
     side_table["panel"] = "prompting_style_comparison"
-    random_table = _build_random_prompt_table()
+    random_table = _build_random_prompt_table(iteration_types_input)
     return pd.concat(
         [static_table, point_table, side_table, random_table], ignore_index=True, sort=False
     )
+
+def _pool_interactive(per_dataset: pd.DataFrame) -> pd.DataFrame:
+    """Per-dataset interactive Dice rows -> one row per run, as ``collect_results``
+    pools them: mean over the datasets per step, AUC = mean over the steps."""
+    keys = ["model", "strategy", "seed"]
+    grouped = per_dataset.groupby(keys, as_index=False)
+    dense = grouped[ITER_COLS].mean().merge(
+        grouped["dataset"].nunique().rename(columns={"dataset": "n_datasets"}), on=keys
+    )
+    dense["auc"] = dense[ITER_COLS].mean(axis=1, skipna=False)
+    return dense[[*keys, "n_datasets", *ITER_COLS, "auc"]].round(4)
+
+
+def write_dataset_subset(
+    input_dir: Path, iteration_types_input: Path, dataset_ids: list[int], output_dir: Path
+) -> tuple[Path, Path]:
+    """The Dice summaries a figure reads, restricted to ``dataset_ids``.
+
+    Writes ``dice_summary.csv``, ``dice_summary_interactive.csv`` and
+    ``dice_summary_interactive_dense.csv`` for the main results into ``output_dir`` and
+    the dense interaction-type summary beside them; returns (main results folder,
+    interaction-type dense file), the two inputs of ``build_table``.
+
+    The pooled values are recomputed from the per-dataset summaries, which are
+    rounded to four decimals, so they can differ from a pooling of the raw results
+    by up to 0.01 Dice points.
+    """
+    datasets = [f"Dataset{dataset_id:03d}" for dataset_id in dataset_ids]
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    static = read_csv(input_dir / "dice_summary.csv")
+    if missing := [d for d in datasets if d not in static.columns]:
+        raise ValueError(f"dice_summary.csv has no column for {missing}")
+    static = static[[c for c in static.columns if not c.startswith("Dataset") and c != "mean"] + datasets]
+    static["mean"] = static[datasets].mean(axis=1, skipna=False).round(4)
+    static.to_csv(output_dir / "dice_summary.csv", index=False)
+
+    def subset(source: Path, per_dataset_name: str, dense_name: str) -> Path:
+        per_dataset = read_csv(source)
+        per_dataset = per_dataset[per_dataset["dataset"].isin(datasets)]
+        per_dataset.to_csv(output_dir / per_dataset_name, index=False)
+        _pool_interactive(per_dataset).to_csv(output_dir / dense_name, index=False)
+        return output_dir / dense_name
+
+    subset(
+        input_dir / "dice_summary_interactive.csv",
+        "dice_summary_interactive.csv", "dice_summary_interactive_dense.csv",
+    )
+    iteration_types_dense = subset(
+        iteration_types_input.with_name("dice_summary_interactive.csv"),
+        "iteration_types_dice_summary_interactive.csv",
+        "iteration_types_dice_summary_interactive_dense.csv",
+    )
+    return output_dir, iteration_types_dense
+
 
 def _build_2d_time_table(input_dir: Path) -> pd.DataFrame:
     dice_df = read_csv(input_dir / "dice_summary_interactive_dense.csv")
@@ -671,12 +729,14 @@ def curve_dense_table(
     wide = _append_auc(wide, auc)
     return wide.sort_values(["panel", "group", "display_name"]).round(4)
 
-def dense_n_datasets(input_dir: Path) -> dict[tuple[str, str], int]:
+def dense_n_datasets(
+    input_dir: Path, iteration_types_input: Path = ITERATION_TYPES_INPUT
+) -> dict[tuple[str, str], int]:
     """(model, strategy) -> n_datasets, from every dense summary a figure reads."""
     # The main results last: a curve in both files (nnInteractive's point curve) takes
     # the main run's value, the run panels c and d draw.
     sources = [
-        ITERATION_TYPES_INPUT,
+        iteration_types_input,
         input_dir / "dice_summary_interactive_dense.csv",
     ]
     lookup: dict[tuple[str, str], int] = {}
@@ -690,7 +750,9 @@ def dense_n_datasets(input_dir: Path) -> dict[tuple[str, str], int]:
             lookup[(row.model, row.strategy)] = int(row.n_datasets)
     return lookup
 
-def dense_auc(input_dir: Path) -> dict[tuple[str, str], float]:
+def dense_auc(
+    input_dir: Path, iteration_types_input: Path = ITERATION_TYPES_INPUT
+) -> dict[tuple[str, str], float]:
     """(model, strategy) -> refinement AUC in Dice %, from the dense summaries.
 
     The AUC is read, never recomputed: ``_add_auc`` in ``collect_results`` (and
@@ -701,7 +763,7 @@ def dense_auc(input_dir: Path) -> dict[tuple[str, str], float]:
     # The main results last: a curve in both files (nnInteractive's point curve) takes
     # the main run's value, the run panels c and d draw.
     sources = [
-        ITERATION_TYPES_INPUT,
+        iteration_types_input,
         input_dir / "dice_summary_interactive_dense.csv",
     ]
     lookup: dict[tuple[str, str], float] = {}
