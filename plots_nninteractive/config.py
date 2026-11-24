@@ -45,6 +45,7 @@ PNG_EXPORT_DPI = 600
 # Published spelling of each model
 MODEL_DISPLAY = {'sam': 'SAM',
  'sam2': 'SAM2',
+ 'sam3': 'SAM3',
  'sam2video': 'SAM2 Video',
  'medsam': 'MedSAM',
  'medsam2': 'MedSAM2',
@@ -61,6 +62,7 @@ MODEL_DISPLAY = {'sam': 'SAM',
 # One distinct hue per model - used by the paper figures
 MODEL_COLORS_CLASSIC = {'sam': '#4E9CB3',
  'sam2': '#4C78A8',
+ 'sam3': '#1B3F73',
  'sam2video': '#7E6AAE',
  'medsam': '#D8B365',
  'medsam2': '#D98E45',
@@ -77,6 +79,7 @@ MODEL_COLORS_CLASSIC = {'sam': '#4E9CB3',
 # Alternative: a green ramp for 2D models, a blue one for 3D
 MODEL_COLORS_RAMP = {'sam': '#e6d24a',
  'sam2': '#b2c445',
+ 'sam3': '#98bd42',
  'sammed2d': '#7fb640',
  'scribbleprompt': '#4d903f',
  'medsam': '#1c6b3f',
@@ -94,6 +97,7 @@ MODEL_COLORS_RAMP = {'sam': '#e6d24a',
 # interaction ramp so it matches the Point curve
 MODEL_COLORS_HYBRID = {'sam': '#4E9CB3',
  'sam2': '#4C78A8',
+ 'sam3': '#1B3F73',
  'sam2video': '#7E6AAE',
  'medsam': '#D8B365',
  'medsam2': '#D98E45',
@@ -123,11 +127,11 @@ PROMPTING_STYLE_COLORS = {'Scribble': '#f5bd8c',
 THREE_D_POINT_MODELS = ['sam2video', 'medsam2', 'sammed3d', 'segvol', 'vista3d', 'nninteractive']
 
 # 2D models with a per-slice point strategy
-TWO_D_POINT_MODELS = ['sam', 'sam2', 'sammed2d', 'scribbleprompt']
+TWO_D_POINT_MODELS = ['sam', 'sam2', 'sam3', 'sammed2d', 'scribbleprompt']
 
-TWO_D_MODELS = ['sam', 'sam2', 'sammed2d', 'scribbleprompt']
+TWO_D_MODELS = ['sam', 'sam2', 'sam3', 'sammed2d', 'scribbleprompt']
 
-TWO_D_BOX_MODELS = ['sam', 'sam2', 'medsam', 'sammed2d', 'scribbleprompt']
+TWO_D_BOX_MODELS = ['sam', 'sam2', 'sam3', 'medsam', 'sammed2d', 'scribbleprompt']
 
 SINGLE_SLICE_BOX_MODELS = ['sam2video', 'medsam2', 'nninteractive']
 
@@ -136,6 +140,7 @@ BOX_3D_MODELS = ['segvol', 'nninteractive_3dbbox']
 # Order of the shared model legend, and of the x groups in figure 2
 LEGEND_MODEL_ORDER = ['sam',
  'sam2',
+ 'sam3',
  'sammed2d',
  'scribbleprompt',
  'medsam',
@@ -240,7 +245,7 @@ TIMED_STRATEGIES['nninteractive'].add(
 # axial slice of its z-range (figure 3b, "2D box per slice").
 TWO_D_ONE_BOX_STRATEGY = 'box__static__2d_per_slice__3d__interpolation_1parts'
 TWO_D_ONE_BOX_STRATEGIES = {model: TWO_D_ONE_BOX_STRATEGY
-                            for model in ['sam', 'sam2', 'medsam', 'sammed2d', 'scribbleprompt']}
+                            for model in TWO_D_BOX_MODELS}
 
 PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__all_axes__all_axes_error__10steps', '2D box'),
  ('box_point__interactive__3d_single_slice__all_axes__all_axes_error__10steps', '2D box + point'),

@@ -39,6 +39,7 @@ MARK_GAP = 0.003
 ROWS = [
     ("SAM",            "2D", "Per slice",  "2D, per slice",  NONE,             NONE,             "Point"),
     ("SAM2",           "2D", "Per slice",  "2D, per slice",  NONE,             NONE,             "Point"),
+    ("SAM3",           "2D", "Per slice",  "2D, per slice",  NONE,             NONE,             "Point"),
     ("SAM-Med2D",      "2D", "Per slice",  "2D, per slice",  NONE,             NONE,             "Point"),
     ("ScribblePrompt", "2D", "Per slice",  "2D, per slice",  "2D, per slice",  NONE,             "Point, scribble, box"),
     ("MedSAM",         "2D", NONE,         "2D, per slice",  NONE,             NONE,             NONE),

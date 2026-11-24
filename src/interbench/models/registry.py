@@ -35,6 +35,9 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "nninteractive_3dbbox": "nnInteractive_v2.0_3DBBox",
     "medsam2": "MedSAM2_latest.pt",
     "sam2video": "",  # downloaded from HuggingFace at runtime
+    # SAM 3 tracker: snapshot directory of facebook/sam3 if present, else the HF hub (gated)
+    "sam3": "sam3",
+    "sam3video": "sam3",
 }
 
 
@@ -45,6 +48,8 @@ _MODEL_MODULES = (
     "sam",
     "sam2",
     "sam2video",
+    "sam3",
+    "sam3video",
     "medsam",
     "medsam2",
     "sammed2d",

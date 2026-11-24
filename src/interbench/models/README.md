@@ -21,7 +21,7 @@ upstream citations; this file summarises them.
   per refinement step with the *accumulated* prompt; `predict` returns
   `(binary uint8 mask, logits or None)` and the runner passes the logits back as
   `prompt.mask` in the next step.
-- **2D models on 3D data** (sam, sam2, medsam, sammed2d, scribbleprompt): every axial slice
+- **2D models on 3D data** (sam, sam2, sam3, medsam, sammed2d, scribbleprompt): every axial slice
   with a prompt is predicted independently (benchmark design; no upstream 3D protocol
   exists). Slices without a prompt are empty.
 - **Timing.** The runner times `set_image` and each `predict` separately (CUDA-synchronised);
@@ -33,10 +33,12 @@ upstream citations; this file summarises them.
 |---|---|---|---|---|
 | `sam` | 2D | points, boxes | `sam_vit_h_4b8939.pth` (ViT-H) | accumulated clicks per slice, low-res logits fed back |
 | `sam2` | 2D | points, boxes | SAM 2.1 hiera-large (HF `facebook/sam2.1-hiera-large`) | accumulated clicks per slice, low-res logits fed back |
+| `sam3` | 2D | points, boxes | SAM 3 tracker head (HF `facebook/sam3`, gated) | accumulated clicks per slice, low-res logits fed back |
 | `medsam` | 2D | boxes | `medsam_vit_b.pth` | none (box only) |
 | `sammed2d` | 2D | points, boxes | `sam-med2d_b.pth` | accumulated clicks per slice, sigmoid probabilities fed back |
 | `scribbleprompt` | 2D | points, boxes | ScribblePrompt-UNet (`ScribblePrompt_unet_v1_nf192_res128.pt`) | accumulated clicks per slice, logits fed back |
 | `sam2video` | 3D | points, boxes | SAM 2.1 hiera-large video predictor | all clicks re-added to a fresh state every step |
+| `sam3video` | 3D | points, boxes | SAM 3 tracker head, video propagation | all clicks re-added to a fresh session every step |
 | `medsam2` | 3D | points, boxes | `MedSAM2_latest.pt` (SAM 2.1 hiera-tiny, 512 px) | all clicks re-added to a fresh state every step |
 | `sammed3d` | 3D | points | `sam_med3d_turbo.pth` | accumulated clicks + previous low-res logits |
 | `segvol` | 3D | points, boxes | `SegVol_v1.pth` | re-run from scratch with accumulated prompts |
@@ -127,6 +129,22 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - References: facebookresearch/sam2 `sam2/sam2_image_predictor.py` (`predict`, L243,
   docstring L261-266), sam2 README (SAM 2.1 checkpoints).
 
+### `sam3` — Segment Anything 3 (tracker head, image)
+- **Status:** run on benchmark v3 (timed: point refinement, static box, box + point) and
+  part of the figures (`plots_nninteractive`).
+- **Configs:** the strategies of `sam2` (points `2d_slice_wise__axial__axial_error`, boxes
+  `interpolation_1parts`, box + point `2d_slice_wise__axial__axial_error`).
+- SAM 3 has a concept detector (text / exemplar prompts) and a tracker, the SAM 2 style
+  promptable segmenter. The benchmark prompts are points and boxes, so only the tracker is
+  used: `transformers.Sam3TrackerModel` (needs `transformers>=5.8`), which loads the tracker
+  weights of the SAM 3 checkpoint. No text prompt is given.
+- Weights: the directory `$INTERBENCH_MODELS/sam3` if it exists (snapshot of the Hugging Face
+  repository `facebook/sam3`), else the Hugging Face hub. The repository is gated: request
+  access, then `hf auth login`, or `hf download facebook/sam3 --local-dir $INTERBENCH_MODELS/sam3`.
+- Intensity as `sam`; PIL resize to 1008, mean = std = 0.5 (`Sam3ImageProcessor` defaults).
+- Multimask and logits feedback as `sam2`. Encoding is lazy and cached per slice.
+- Reference: transformers `models/sam3_tracker/modeling_sam3_tracker.py`; facebookresearch/sam3.
+
 ### `medsam` — MedSAM (box only)
 - **Benchmark strategies:** boxes `interpolation_1parts` (no points).
 - Intensity as the official data preparation: CT window WL 40 / WW 400 = [-160, 240] HU;
@@ -174,6 +192,19 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   sagittal box degenerates to zero-height boxes.
 - Reference: facebookresearch/sam2 (`sam2/sam2_video_predictor.py`,
   `notebooks/video_predictor_example.ipynb`).
+
+### `sam3video` — SAM 3 tracker on slices as frames
+- **Status:** not run on the benchmark and not part of the figures. Checked on one case
+  with the released weights (static box); a prediction took several times as long as
+  `sam2video`'s, so only `sam3` is in the job batch (`scripts/generate_lsf_runs.py`).
+- **Configs:** the four 3D point sampling schemes, boxes `3d_single_slice__axial`, box + point
+  `3d_single_slice__axial__all_axes_error` (the `sam2video` choices).
+- `transformers.Sam3TrackerVideoModel`, weights and preprocessing as `sam3`.
+- Inference scheme of `sam2video`: every `predict` builds fresh sessions with all accumulated
+  clicks / boxes as conditioning frames, one propagated forward and one backward from the
+  first prompted slice, masks OR-ed; logits > 0. Box limitation as `sam2video` (axial only).
+- Frames stay on the CPU for volumes with 600 or more slices.
+- Reference: transformers `models/sam3_tracker_video/modeling_sam3_tracker_video.py`.
 
 ### `medsam2` — MedSAM2
 - **Benchmark strategies:** points `3d__axial__axial_error` (mixed positive/negative corrections); boxes `3d_single_slice__axial`.
