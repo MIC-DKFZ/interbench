@@ -9,7 +9,6 @@ import torch
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.masks.mask_prompts import LassoPrompt, ScribblePrompt
 from interbench.prompts.prompt_types import Prompt
 
 from nnInteractive.inference.inference_session import nnInteractiveInferenceSession
@@ -53,31 +52,10 @@ class nnInteractiveModel(InteractiveModel):
             # interaction and again in a background thread after each prediction.
             session._snapshot_state = lambda: None
             session.supports_undo = False
-        # nnInteractive >= 2.2 warms the network up here (torch.compile, cuDNN autotuning)
+        # nnInteractive >= 2.2 warms up here (torch.compile, cuDNN autotuning): no first-use cost was left in the
+        # timed calls of the first target (measured 2026-11-24), so this wrapper needs no benchmark warm-up
         session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
-
-    def warmup(self) -> None:
-        """Dummy targets through every interaction type the benchmark uses (click, second click, box, lasso,
-        scribble), so that one-off costs of the set_image / interaction path (kernel loading, buffers, threads)
-        do not land in a timed call; the network itself is warmed up by the session."""
-        rng = np.random.default_rng(0)
-        dummy = rng.normal(0.0, 1.0, (48, 160, 160)).astype(np.float32)
-        obj = np.zeros(dummy.shape, dtype=np.uint8)
-        obj[16:32, 60:100, 60:100] = 1
-        dummy += 4.0 * obj
-        click = Prompt(points=np.array([[24, 80, 80]]), point_labels=np.array([1]))
-        two_clicks = Prompt(points=np.array([[24, 80, 80], [24, 50, 80]]), point_labels=np.array([1, 0]))
-        box = Prompt(boxes=np.array([[[24, 24], [60, 99], [60, 99]]]), box_labels=np.array([1]))
-        for steps in (
-            [click, two_clicks],
-            [box],
-            [LassoPrompt._generate(obj, axis=0, slice=24)],
-            [ScribblePrompt._generate(obj, axis=0, slice=24)],
-        ):
-            self.set_image(dummy, np.ones(3))
-            for prompt in steps:
-                self.predict(prompt)
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
         self.model.reset_interactions()

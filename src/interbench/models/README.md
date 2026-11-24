@@ -26,11 +26,13 @@ upstream citations; this file summarises them.
   exists). Slices without a prompt are empty.
 - **Timing.** The runner times `set_image` and each `predict` separately (CUDA-synchronised);
   the figures use `predict` time. What falls into `predict` differs by model (noted below).
+  Every `set_image` gets its own C-contiguous copy of the volume, made before the timed call.
   Once per job and model it also records the startup: the model construction (loading the weights and the
   library's own warm-up, e.g. torch.compile; Python imports excluded), in
   `$INTERBENCH_RESULTS/startup_times/<model>/<host>_<pid>_<time>.json` with host, GPU and LSF job id. After that
   the runner calls `model.warmup()` (benchmark only, recorded separately, not part of the startup), which keeps
-  one-off costs out of the first target's timed calls (nnInteractive, µSAM2; a no-op for the other models). After
+  one-off costs out of the first target's timed calls (µSAM2; a no-op for the other models, nnInteractive warms up
+  itself at load). After
   every target it calls `model.release()`, also untimed, which frees per-target state (µSAM2: the volume's
   embeddings; a no-op for the other models).
 
@@ -248,13 +250,11 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   initialization (encoding the whole volume + `init_state`) and runs for every target, as nnInteractive's `set_image`
   preprocesses for every target (upstream encodes a volume once for all its objects). Embeddings on the model's device
   only (upstream default: all visible GPUs). `predict` covers adding the prompts and the full propagation.
-  `warmup()`: dummy targets through every path (32 slices = the largest encoder batch, a second click on the same
-  slice, a box, a lasso and a click on its slice). `release()`: drops the state and embeddings, then upstream's
+  `warmup()`: one dummy target with one click on 32 slices (micro_sam's largest encoder batch); a job's first lasso /
+  box target was then as fast as a repeated one (within 1 %). `release()`: drops the state and embeddings, then upstream's
   `_free_device_memory` (gc, CUDA cache, glibc heap trim) as its `reset_predictor` does. micro_sam sizes the encoder
   batch and the per-slice feature cache from the free VRAM, so freeing the CUDA cache gives every target the same
-  sizes as a fresh process (16 slices per batch on an L40S, 8 on a 24 GB card). After the warm-up the first and a repeated target
-  have the same `predict` times; the first `set_image` of a job was ~1 s slower (8.9 vs 7.4-7.7 s for 496 slices,
-  hvit_t), most likely the OS mapping fresh host memory for the embeddings, not a GPU first-use cost.
+  sizes as a fresh process (16 slices per batch on an L40S, 8 on a 24 GB card).
 - Host memory: the embeddings of a volume take about 17 MB per slice (8.4 GB for 496 slices, both sizes) and
   encoding peaks at about 2.3x that (19 GB for 496 slices), so jobs on volumes of ~1000 slices need ~48 GB.
 - References: Archit et al., Segment Anything for Microscopy 2 (bioRxiv 10.64898/2026.11.12.766082);
@@ -335,6 +335,6 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),
   used for the static 3D-box runs (`box__static__3d__3d`).
 - Timing: startup includes the session's own warm-up at load (`torch.compile`, cuDNN autotuning; nnInteractive
-  >= 2.2). `set_image` waits for the background preprocessing, so it is the per-image initialization. `warmup()`: a
-  dummy `set_image` + `predict`, so no one-off cost lands in a timed call. The 8 torch threads differ from the other
-  models (`OMP_NUM_THREADS=1` in the job environment).
+  >= 2.2); after it, a job's first point / box / lasso / scribble target was as fast as a repeated one, so the
+  wrapper needs no benchmark warm-up. `set_image` waits for the background preprocessing, so it is the per-image
+  initialization. The 8 torch threads differ from the other models (`OMP_NUM_THREADS=1` in the job environment).

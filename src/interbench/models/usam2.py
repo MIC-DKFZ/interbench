@@ -54,7 +54,6 @@ import torch
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
-from interbench.prompts.masks.mask_prompts import LassoPrompt
 from interbench.prompts.prompt_types import Prompt
 
 # At module level, like nnInteractive in its wrapper: the registry imports the libraries before the startup timing.
@@ -104,30 +103,15 @@ class _MicroSAM2Base(InteractiveModel):
         self._state = self._slice_refiner = self._volume = None
 
     def warmup(self) -> None:
-        """Dummy targets through every path the benchmark uses, so that one-off CUDA costs (kernel loading, cuDNN
-        choices) do not land in a timed call: 32 slices (micro_sam's largest encoder batch), a click, a second click on
-        the same slice (previous logits as mask input), a box, a lasso (slice refinement + ``add_new_mask``) and a
-        click on the lasso's slice."""
+        """One dummy target with one click, so that one-off CUDA costs do not land in the first timed call (micro_sam has
+        no warm-up of its own). 32 slices, so the encoder also runs micro_sam's largest batch. Box and lasso paths need
+        none: after this, a job's first lasso / box target was as fast as a repeated one (within 1 %)."""
         rng = np.random.default_rng(0)
         dummy = rng.normal(0.0, 1.0, (32, 256, 256)).astype(np.float32)
-        obj = np.zeros(dummy.shape, dtype=np.uint8)
-        obj[8:24, 96:160, 96:160] = 1
-        dummy += 4.0 * obj
-        click = Prompt(points=np.array([[16, 128, 128]]), point_labels=np.array([1]))
-        two_clicks = Prompt(points=np.array([[16, 128, 128], [16, 90, 128]]), point_labels=np.array([1, 0]))
-        box = Prompt(boxes=np.array([[[16, 16], [96, 159], [96, 159]]]), box_labels=np.array([1]))
-        lasso = LassoPrompt._generate(obj, axis=0, slice=16)
-        lasso_click = Prompt(
-            image_prompts=lasso.image_prompts,
-            image_prompt_labels=lasso.image_prompt_labels,
-            points=np.array([[16, 90, 128]]),
-            point_labels=np.array([0]),
-        )
-        for steps in ([click, two_clicks], [box], [lasso, lasso_click]):
-            self.set_image(dummy, np.ones(3))
-            for prompt in steps:
-                self.predict(prompt)
-            self.release()
+        dummy[8:24, 96:160, 96:160] += 4.0
+        self.set_image(dummy, np.ones(3))
+        self.predict(Prompt(points=np.array([[16, 128, 128]]), point_labels=np.array([1])))
+        self.release()
 
     def release(self) -> None:
         """Drop the target's state and the volume's embeddings (several GB in host memory for a large volume), then

@@ -200,9 +200,11 @@ def run_case(
         logger.warning(f"  Model {model.name} does not support prompt types {prompt.prompt_types}")
         return
 
+    # every model gets its own C-contiguous copy of the volume, made outside the timed call
+    image_for_model = np.array(image_data, order="C")
     with _timed_section(exporter):
         t0 = _sync_time(model.device)
-        model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+        model.set_image(image_for_model, spacing, affine=affine, image_path=image_path)
         t1 = _sync_time(model.device)
     with _timed_section(exporter):
         t_pred_start = _sync_time(model.device)
@@ -310,9 +312,11 @@ def run_case_interactive(
         )
         return
 
+    # every model gets its own C-contiguous copy of the volume, made outside the timed call
+    image_for_model = np.array(image_data, order="C")
     with _timed_section(exporter):
         t0 = _sync_time(model.device)
-        model.set_image(image_data, spacing, affine=affine, image_path=image_path)
+        model.set_image(image_for_model, spacing, affine=affine, image_path=image_path)
         t1 = _sync_time(model.device)
         set_image_t = round(t1 - t0, 6)
 
