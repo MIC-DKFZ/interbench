@@ -583,6 +583,8 @@ def _run_models(
                                     overwrite=cfg.overwrite,
                                     exporter=exporter,
                                 )
+                            # benchmark: free the target's state outside the timed calls
+                            model.release()
 
 
 # ---------------------------------------------------------------------- #

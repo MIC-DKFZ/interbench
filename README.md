@@ -136,7 +136,7 @@ The model table below reflects the current wrappers and their declared prompt su
 | `sam2video` | 3D | points, boxes_3d, boxes_2d | HuggingFace/runtime |
 | `sam3` | 2D | points, boxes_2d | `sam3/` (snapshot of the gated `facebook/sam3`), else HuggingFace |
 | `sam3video` | 3D | points, boxes_3d, boxes_2d | as `sam3`; wrapper only, not run on the benchmark |
-| `usam2_t`, `usam2_l` | 3D | points, boxes_2d (axial) | `usam2/hvit_t_cells.pt`, `usam2/hvit_l_cells.pt`, else micro_sam's registry (µSAM2); not run on the benchmark yet |
+| `usam2_t`, `usam2_l` | 3D | points, boxes_2d (axial), lasso (axial) | `usam2/hvit_t_cells.pt`, `usam2/hvit_l_cells.pt`, else micro_sam's registry (µSAM2); not run on the benchmark yet |
 | `sammed2d` | 2D | points, boxes_2d | `sam-med2d_b.pth` |
 | `sammed3d` | 3D | points | `sam_med3d.pth` |
 | `scribbleprompt` | 2D | points, boxes_2d | `ScribblePrompt_unet_v1_nf192_res128.pt` |

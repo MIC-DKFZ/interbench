@@ -30,7 +30,11 @@ Benchmark choices / limitations:
 * Boxes are 2D boxes on one slice of axis 0 (the frames). 3D boxes, coronal / sagittal boxes and negative boxes have no
   upstream counterpart and raise, so use the axial single-slice box strategies (``box__static__3d_single_slice__axial``).
   Boxes are converted to upstream's ``(y0, x0, y1, x1)`` with exclusive ends (regionprops convention).
-* Mask prompts (upstream: drawn polygons) are not wired up; lasso / scribble stay nnInteractive-only.
+* Lassos are upstream's mask prompts (a drawn polygon, filled), positive and on one axial slice only, as
+  ``PromptableSegmentation3D.add_mask_prompts`` with ``refine=True``: the lasso and its extent as a box are first
+  refined into the object on its slice (SAM 2 prompt encoder + mask decoder on that slice's features), then the
+  refined mask conditions the slice (``add_new_mask``). A later click on that slice replaces the mask conditioning
+  there (SAM 2 keeps either a mask or points / box per slice). Scribbles stay nnInteractive-only.
 * Timing: ``set_image`` is the initialization (encoding the whole volume + ``init_state``) and runs for every target,
   as nnInteractive's ``set_image`` preprocesses for every target; upstream encodes a volume once for all its objects.
   The embeddings run on this model's device only (upstream default: all visible GPUs) with upstream's batch size,
@@ -40,6 +44,8 @@ Benchmark choices / limitations:
 """
 
 from __future__ import annotations
+
+import gc
 
 import numpy as np
 import torch
@@ -51,6 +57,7 @@ from interbench.prompts.prompt_types import Prompt
 
 # At module level, like nnInteractive in its wrapper: the registry imports the libraries before the startup timing.
 from micro_sam.v1.prompt_based_segmentation import _process_box
+from micro_sam.v2.prompt_based_segmentation import PromptableSegmentation3D, _trim_cpu_heap
 from micro_sam.v2.util import get_sam2_model, precompute_image_embeddings
 
 _OBJ_ID = 1
@@ -75,7 +82,7 @@ class _MicroSAM2Base(InteractiveModel):
 
     model_type: str
     dim = 3
-    supported_prompt_types = {"points", "boxes"}
+    supported_prompt_types = {"points", "boxes", "lasso"}
 
     def _load_model(self) -> None:
         checkpoint = self.checkpoint_path if self.checkpoint_path and self.checkpoint_path.is_file() else None
@@ -94,7 +101,16 @@ class _MicroSAM2Base(InteractiveModel):
         dummy[2:6, 96:160, 96:160] += 4.0
         self.set_image(dummy, np.ones(3))
         self.predict(Prompt(points=np.array([[4, 128, 128]]), point_labels=np.array([1])))
+        self.release()
+
+    def release(self) -> None:
+        """Drop the target's state and the volume's embeddings (several GB in host memory for a large volume) and
+        hand the freed heap back (glibc keeps it otherwise; upstream's ``_trim_cpu_heap``). The CUDA cache stays."""
         self._state = None
+        self._slice_refiner = None
+        self._volume = None
+        gc.collect()
+        _trim_cpu_heap()
 
     # ------------------------------------------------------------------ #
     # Image
@@ -102,7 +118,8 @@ class _MicroSAM2Base(InteractiveModel):
 
     @torch.no_grad()
     def set_image(self, image, spacing, *, affine=None, image_path=None):
-        self._state = None  # the previous target's state and embeddings
+        # the runner's release() after the previous target already freed this (outside the timing); only references here
+        self._state = self._slice_refiner = self._volume = None
         volume = np.ascontiguousarray(image, dtype=np.float32)
         embeddings = _embeddings_to_numpy(
             precompute_image_embeddings(
@@ -110,10 +127,13 @@ class _MicroSAM2Base(InteractiveModel):
             )
         )
         self._state = self.predictor.init_state(volume=volume, volume_embeddings=embeddings)
+        self._volume = volume
+        self._slice_refiner = None
 
         self._shape = image.shape
         self._n_points = 0  # accumulated points already pushed to the state
         self._n_boxes = 0
+        self._n_masks = 0
         self._pushed_points: dict[int, list[tuple[np.ndarray, int]]] = {}  # frame -> [(xy, label)]
 
     # ------------------------------------------------------------------ #
@@ -143,6 +163,25 @@ class _MicroSAM2Base(InteractiveModel):
             clear_old_points=clear_old_points,
         )
 
+    def _add_mask(self, frame: int, mask: np.ndarray) -> None:
+        """Upstream ``PromptableSegmentation3D.add_mask_prompts(refine=True)`` for one mask on one slice."""
+        if self._slice_refiner is None:
+            # upstream's own methods on this state; built without __init__, which would make a new state
+            refiner = PromptableSegmentation3D.__new__(PromptableSegmentation3D)
+            refiner.predictor, refiner.inference_state, refiner.volume = self.predictor, self._state, self._volume
+            refiner._image_style_trafo = None
+            self._slice_refiner = refiner
+        ys, xs = np.nonzero(mask)
+        box = np.array([xs.min(), ys.min(), xs.max(), ys.max()], dtype="float32")
+        refined = self._slice_refiner._image_style_predict(frame, box=box, mask=mask)
+        self.predictor.add_new_mask(
+            inference_state=self._state,
+            frame_idx=int(frame),
+            obj_id=_OBJ_ID,
+            mask=self._slice_refiner._prepare_mask(refined),
+        )
+        self._pushed_points.pop(frame, None)  # SAM 2 drops the points of a slice that gets a mask
+
     def _push_new_prompts(self, prompt: Prompt) -> None:
         """Push the prompts added since the last ``predict`` (the runner passes the accumulated prompt)."""
         new_boxes: dict[int, np.ndarray] = {}
@@ -153,6 +192,22 @@ class _MicroSAM2Base(InteractiveModel):
                 frame, sam_box = self._box_on_frame(box)
                 new_boxes[frame] = sam_box
             self._n_boxes = len(prompt.boxes)
+
+        new_masks: list[tuple[int, np.ndarray]] = []
+        if prompt.has_image_prompts:
+            labels = np.asarray(prompt.image_prompt_labels)
+            for ip, label in zip(prompt.image_prompts[self._n_masks:], labels[self._n_masks:]):
+                if ip.kind != "lasso":
+                    raise ValueError(f"{self.name} takes lassos (mask prompts), not {ip.kind}")
+                if int(label) != 1:
+                    raise ValueError(f"{self.name} has no negative lassos")
+                (i0, i1), (j0, j1), (k0, k1) = ip.bbox  # half-open
+                if i1 - i0 != 1:
+                    raise ValueError(f"{self.name} takes lassos on one axial slice (axis 0) only")
+                mask = np.zeros(self._shape[1:], dtype=bool)
+                mask[j0:j1, k0:k1] = np.asarray(ip.image)[0] > 0
+                new_masks.append((int(i0), mask))
+            self._n_masks = len(prompt.image_prompts)
 
         new_points: list[tuple[int, np.ndarray, int]] = []
         if prompt.has_points:
@@ -177,6 +232,9 @@ class _MicroSAM2Base(InteractiveModel):
             for xy, lab in earlier:
                 self._add(frame, points_xy=xy, labels=np.array([lab], dtype=np.int32), clear_old_points=False)
             self._pushed_points[frame] = earlier + (same or [])
+
+        for frame, mask in new_masks:
+            self._add_mask(frame, mask)
 
         # One call per click, appended to the slice (on an empty slice the same as upstream's initial call).
         for frame, xy, lab in new_points:

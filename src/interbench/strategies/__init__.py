@@ -13,6 +13,7 @@ from interbench.strategies.scribble import *
 from interbench.strategies.scribble_interactive import *
 from interbench.strategies.lasso_then_scribble_interactive import *
 from interbench.strategies.random_interactive import *
+from interbench.strategies.usam2_protocol import *
 from interbench.strategies.registry import STRATEGY_REGISTRY, get_strategy
 
 __all__ = [

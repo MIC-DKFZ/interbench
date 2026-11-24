@@ -30,7 +30,9 @@ upstream citations; this file summarises them.
   library's own warm-up, e.g. torch.compile; Python imports excluded), in
   `$INTERBENCH_RESULTS/startup_times/<model>/<host>_<pid>_<time>.json` with host, GPU and LSF job id. After that
   the runner calls `model.warmup()` (benchmark only, recorded separately, not part of the startup), which keeps
-  one-off costs out of the first target's timed calls (nnInteractive, µSAM2; a no-op for the other models).
+  one-off costs out of the first target's timed calls (nnInteractive, µSAM2; a no-op for the other models). After
+  every target it calls `model.release()`, also untimed, which frees per-target state (µSAM2: the volume's
+  embeddings; a no-op for the other models).
 
 ## Overview
 
@@ -44,7 +46,7 @@ upstream citations; this file summarises them.
 | `scribbleprompt` | 2D | points, boxes | ScribblePrompt-UNet (`ScribblePrompt_unet_v1_nf192_res128.pt`) | accumulated clicks per slice, logits fed back |
 | `sam2video` | 3D | points, boxes | SAM 2.1 hiera-large video predictor | all clicks re-added to a fresh state every step |
 | `sam3video` | 3D | points, boxes | SAM 3 tracker head, video propagation | all clicks re-added to a fresh session every step |
-| `usam2_t` / `usam2_l` | 3D | points, boxes | µSAM2 `hvit_t_cells` / `hvit_l_cells` (SAM 2.1 hiera-tiny / -large, microscopy fine-tune) | every click added to one tracked state, re-propagated every step |
+| `usam2_t` / `usam2_l` | 3D | points, boxes, lasso | µSAM2 `hvit_t_cells` / `hvit_l_cells` (SAM 2.1 hiera-tiny / -large, microscopy fine-tune) | every click added to one tracked state, re-propagated every step |
 | `medsam2` | 3D | points, boxes | `MedSAM2_latest.pt` (SAM 2.1 hiera-tiny, 512 px) | all clicks re-added to a fresh state every step |
 | `sammed3d` | 3D | points | `sam_med3d_turbo.pth` | accumulated clicks + previous low-res logits |
 | `segvol` | 3D | points, boxes | `SegVol_v1.pth` | re-run from scratch with accumulated prompts |
@@ -214,8 +216,9 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 
 ### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
 - **Status:** wrapper and configs; not run on the benchmark yet.
-- **Configs:** the `sam3video` set: the four 3D point sampling schemes, boxes `3d_single_slice__axial`, box + point
-  `3d_single_slice__axial__all_axes_error`.
+- **Strategies:** µSAM2's own 3D evaluation protocol (`strategies/usam2_protocol.py`): point, box or lasso on the
+  middle slice, then a positive + negative click per step on the worst axial slice, 7 steps. Configs follow with the
+  test data.
 - Weights: two of the four microscopy generalists. `usam2_t` = `hvit_t_cells`, the authors' default (fastest; their
   interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
   case). `$INTERBENCH_MODELS/usam2/<model>.pt` if present, else micro_sam downloads its registered weights into its
@@ -235,12 +238,16 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Benchmark choices / limitations: prompts come from the interbench strategies, not from upstream's click protocol
   (one positive and one negative click on the worst slice per step). Boxes must be 2D boxes on one axial slice and
   positive; 3D, coronal or sagittal boxes and negative boxes raise. Boxes become upstream's `(y0, x0, y1, x1)` with
-  exclusive ends. Mask prompts (upstream: drawn polygons) are not wired up.
+  exclusive ends. Lassos are upstream's mask prompts (`add_mask_prompts(refine=True)`: the lasso and its extent as a box
+  are refined into the object on its slice, then condition that slice via `add_new_mask`); positive and axial only.
 - Timing: startup = loading the weights (micro_sam uses no torch.compile). `set_image` is the per-image
   initialization (encoding the whole volume + `init_state`) and runs for every target, as nnInteractive's `set_image`
   preprocesses for every target (upstream encodes a volume once for all its objects). Embeddings on the model's device
   only (upstream default: all visible GPUs), with upstream's batch size from the free VRAM. `predict` covers adding
-  the prompts and the full propagation. `warmup()`: a dummy `set_image` + `predict`.
+  the prompts and the full propagation. `warmup()`: a dummy `set_image` + `predict`. `release()`: drops the state
+  and embeddings and trims the heap (glibc keeps freed memory otherwise), keeps the CUDA cache.
+- Host memory: the embeddings of a volume take about 17 MB per slice (8.4 GB for 496 slices, both sizes) and
+  encoding peaks at about 2.3x that (19 GB for 496 slices), so jobs on volumes of ~1000 slices need ~48 GB.
 - References: Archit et al., Segment Anything for Microscopy 2 (bioRxiv 10.64898/2026.11.12.766082);
   computational-cell-analytics/micro-sam v2.0.1 `micro_sam/v2/evaluation/inference.py`
   (`run_interactive_segmentation_3d`, `_get_iteratively_prompted_segmentation_per_image_dir`),

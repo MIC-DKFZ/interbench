@@ -175,6 +175,23 @@ skeleton (centerline) of that region.
 | Scribble  | 3D Single Slice | All Axes | All Axes FN  | scribble__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps  |
 | Random    | 3D Single Slice | Random   | Per type     | random__interactive__3d_single_slice__random__3d_error__10steps              |
 
+### µSAM2's 3D evaluation protocol (`usam2_protocol.py`)
+
+| Type        | Scope           | Source       | Error Region            | Name                                                                                    |
+|-------------|-----------------|--------------|-------------------------|-----------------------------------------------------------------------------------------|
+| Point       | 3D              | Axial middle | Axial worst, pos + neg  | point__interactive__3d__axial_middle__axial_worst_posneg_error__7steps                  |
+| Box Point   | 3D Single Slice | Axial middle | Axial worst, pos + neg  | box_point__interactive__3d_single_slice__axial_middle__axial_worst_posneg_error__7steps |
+| Lasso Point | 3D Single Slice | Axial middle | Axial worst, pos + neg  | lasso_point__interactive__3d_single_slice__axial_middle__axial_worst_posneg_error__7steps |
+
+The protocol of µSAM2's interactive 3D evaluation (micro_sam 2.0.1, `run_interactive_segmentation_3d` with the
+defaults of its evaluation script: random clicks, no correction margin, 8 iterations = initial prompt + 7 corrections),
+usable with every model. Initial prompt on the middle slice of the object's extent along axis 0
+(`ceil(mean(z_min, z_max))`): the cross-section's pixel farthest from its border (point), its bounding box (box), or
+the cross-section itself (lasso; our addition, not part of µSAM2's protocol). Every correction: on the slice of the
+object with the most wrong pixels, one positive click at a random missed pixel and one negative click at a random
+wrongly added pixel (fallbacks: a correctly segmented pixel; a pixel of the object's bounding box widened by 3, outside
+the object). So every step adds two clicks. Details in the module docstring.
+
 `random` draws every interaction (the initial one included) uniformly from lasso, box, point and scribble, seeded per
 case and step. Each type uses its own clean strategy: lasso, box and scribble the `all_axes__all_axes_error` one, point
 `point__interactive__3d__all_axes__3d_error`. The name is kept from the benchmark v2 runs, whose box and point steps

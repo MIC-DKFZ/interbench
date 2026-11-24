@@ -102,6 +102,12 @@ class InteractiveModel(ABC):
         first target's ``set_image`` / ``predict`` include it. Default: nothing.
         """
 
+    def release(self) -> None:
+        """Benchmark-only: free per-target state; the runner calls it after every target, outside the timed calls.
+
+        Default: nothing.
+        """
+
     def supports(self, prompt: Prompt) -> bool:
         """Check whether this model supports at least one type in *prompt*."""
         return bool(self.supported_prompt_types & prompt.prompt_types)
