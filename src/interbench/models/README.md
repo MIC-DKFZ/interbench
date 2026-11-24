@@ -78,7 +78,7 @@ names (see `strategies/ReadMe.md`) read
 | `sammed3d` | `point__interactive__3d__3d__3d_error__10steps` | – (points only) |
 | `segvol` | `point__interactive__3d__3d__3d_fn_error__10steps` | `box__static__3d__3d` |
 | `vista3d` | `point__interactive__3d__axial__axial_error__10steps` | – (points only) |
-| `nninteractive` | `point__interactive__3d__3d__3d_error__10steps` (inference time from the timed `point__interactive__3d__all_axes__3d_error__10steps` run) | `box__static__3d_single_slice__all_axes` |
+| `nninteractive` | `point__interactive__3d__all_axes__3d_error__10steps` | `box__static__3d_single_slice__all_axes` |
 | `nninteractive_3dbbox` | – | `box__static__3d__3d` |
 
 **Box + point refinement** (initial box, then 10 point corrections, timed): each model starts

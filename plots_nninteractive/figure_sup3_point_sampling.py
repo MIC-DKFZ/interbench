@@ -170,7 +170,7 @@ def legend_groups() -> list[tuple[str, list]]:
         Line2D([0], [0], color=LEGEND_INK, linewidth=LEGEND_LINEWIDTH, linestyle=FN_LINESTYLE,
                label="Positive clicks only"),
         Line2D([0], [0], linestyle="None", marker="v", markersize=LEGEND_MARKER_SIZE,
-               color=BODY_INK_MARK, label="Best configuration"),
+               color=BODY_INK_MARK, label="Configuration in Figs. 3 and 4"),
     ]
     return [("Initial point / correction", schemes), ("", ink)]
 

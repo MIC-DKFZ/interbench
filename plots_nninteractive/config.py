@@ -172,7 +172,7 @@ POINT_CURVES = [('sam2video', 'point__interactive__3d__all_axes__all_axes_error_
  ('sammed3d', 'point__interactive__3d__3d__3d_error__10steps', 'Point'),
  ('segvol', 'point__interactive__3d__3d__3d_fn_error__10steps', 'Point'),
  ('vista3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
- ('nninteractive', 'point__interactive__3d__3d__3d_error__10steps', 'Point')]
+ ('nninteractive', 'point__interactive__3d__all_axes__3d_error__10steps', 'Point')]
 
 # Box + point curves of the main results. Benchmark v3 has none: nnInteractive's
 # box + point curve is read with the other interaction types (PROMPTING_STYLE_STRATEGIES).
@@ -183,13 +183,13 @@ POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__all_axes__all
  'sammed3d': 'point__interactive__3d__3d__3d_error__10steps',
  'segvol': 'point__interactive__3d__3d__3d_fn_error__10steps',
  'vista3d': 'point__interactive__3d__axial__axial_error__10steps',
- 'nninteractive': 'point__interactive__3d__3d__3d_error__10steps'}
+ 'nninteractive': 'point__interactive__3d__all_axes__3d_error__10steps'}
 
-# (model, strategy) -> strategy whose inference time stands in for it: the figure
-# strategy ran untimed (shared GPUs), the stand-in on the timed host group.
-TIME_STRATEGY_OVERRIDES = {
-    ('nninteractive', 'point__interactive__3d__3d__3d_error__10steps'): 'point__interactive__3d__all_axes__3d_error__10steps',
-}
+# (model, strategy) -> strategy whose inference time stands in for it, for a figure
+# strategy that ran untimed (shared GPUs). Empty: every figure strategy is a timed run.
+# (23-24 Nov 2026 nnInteractive was on 3D / 3D with the all axes / 3D time as stand-in;
+# it is back on all axes / 3D, its scheme fixed before the v3 comparison.)
+TIME_STRATEGY_OVERRIDES = {}
 
 # Box + point refinement (development figure 1): step 0 is the model's box of figure 3b,
 # the ten corrections are points placed as in its point strategy. All timed runs.
@@ -252,7 +252,7 @@ PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__all_axes__all
  ('lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Lasso'),
  ('lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps',
   'Lasso + scribble'),
- ('point__interactive__3d__3d__3d_error__10steps', 'Point'),
+ ('point__interactive__3d__all_axes__3d_error__10steps', 'Point'),
  ('scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Scribble')]
 
 # The point curve is taken from the main results, so panel d shows the same run as panel c.
