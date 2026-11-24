@@ -9,6 +9,7 @@ import torch
 
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
+from interbench.prompts.masks.mask_prompts import LassoPrompt, ScribblePrompt
 from interbench.prompts.prompt_types import Prompt
 
 from nnInteractive.inference.inference_session import nnInteractiveInferenceSession
@@ -57,14 +58,26 @@ class nnInteractiveModel(InteractiveModel):
         self.model = session
 
     def warmup(self) -> None:
-        """One dummy target, so that one-off costs of the set_image / interaction path (kernel loading,
-        buffers, threads) do not land in the first timed call of a job; the network itself is warmed up
-        by the session."""
+        """Dummy targets through every interaction type the benchmark uses (click, second click, box, lasso,
+        scribble), so that one-off costs of the set_image / interaction path (kernel loading, buffers, threads)
+        do not land in a timed call; the network itself is warmed up by the session."""
         rng = np.random.default_rng(0)
         dummy = rng.normal(0.0, 1.0, (48, 160, 160)).astype(np.float32)
-        dummy[16:32, 60:100, 60:100] += 4.0
-        self.set_image(dummy, np.ones(3))
-        self.predict(Prompt(points=np.array([[24, 80, 80]]), point_labels=np.array([1])))
+        obj = np.zeros(dummy.shape, dtype=np.uint8)
+        obj[16:32, 60:100, 60:100] = 1
+        dummy += 4.0 * obj
+        click = Prompt(points=np.array([[24, 80, 80]]), point_labels=np.array([1]))
+        two_clicks = Prompt(points=np.array([[24, 80, 80], [24, 50, 80]]), point_labels=np.array([1, 0]))
+        box = Prompt(boxes=np.array([[[24, 24], [60, 99], [60, 99]]]), box_labels=np.array([1]))
+        for steps in (
+            [click, two_clicks],
+            [box],
+            [LassoPrompt._generate(obj, axis=0, slice=24)],
+            [ScribblePrompt._generate(obj, axis=0, slice=24)],
+        ):
+            self.set_image(dummy, np.ones(3))
+            for prompt in steps:
+                self.predict(prompt)
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
         self.model.reset_interactions()

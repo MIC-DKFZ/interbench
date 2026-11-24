@@ -215,7 +215,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Reference: transformers `models/sam3_tracker_video/modeling_sam3_tracker_video.py`.
 
 ### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
-- **Status:** wrapper and configs; not run on the benchmark yet.
+- **Status:** wrapper; not run on the benchmark yet, configs follow with the test data.
 - **Strategies:** the axial schemes, closest to µSAM2's own 3D evaluation (initial prompt on one axial slice, each
   correction on the axial slice with the error): `point__interactive__3d__axial__axial_error`,
   `box_point__interactive__3d_single_slice__axial__axial_error` and
@@ -224,8 +224,8 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   with the most wrong pixels, 7 steps.
 - Weights: two of the four microscopy generalists. `usam2_t` = `hvit_t_cells`, the authors' default (fastest; their
   interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
-  case). `$INTERBENCH_MODELS/usam2/<model>.pt` if present, else micro_sam downloads its registered weights into its
-  cache (`$MICROSAM_CACHEDIR`, default `~/.cache/micro_sam`).
+  case). `$INTERBENCH_MODELS/usam2/<model>.pt` (micro_sam's registered files); a missing file raises, since the
+  cluster nodes cannot download.
 - Install: `pip install -e ".[usam2]"` (the packages the inference path imports), then
   `pip install --no-deps micro_sam==2.0.1`. With its dependencies, micro_sam would add napari / PyQt6 / bioimageio /
   trackastra, a second distribution of the `sam2` module and `segment-anything-py` in place of the `segment_anything`
@@ -241,14 +241,20 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Benchmark choices / limitations: prompts come from the interbench strategies, not from upstream's click protocol
   (one positive and one negative click on the worst slice per step). Boxes must be 2D boxes on one axial slice and
   positive; 3D, coronal or sagittal boxes and negative boxes raise. Boxes become upstream's `(y0, x0, y1, x1)` with
-  exclusive ends. Lassos are upstream's mask prompts (`add_mask_prompts(refine=True)`: the lasso and its extent as a box
+  exclusive ends and pushed as `add_box_prompts` does (the box alone, then the slice's earlier clicks again). Lassos
+  are upstream's mask prompts (`add_mask_prompts(refine=True)`: the lasso and its extent as a box
   are refined into the object on its slice, then condition that slice via `add_new_mask`); positive and axial only.
 - Timing: startup = loading the weights (micro_sam uses no torch.compile). `set_image` is the per-image
   initialization (encoding the whole volume + `init_state`) and runs for every target, as nnInteractive's `set_image`
   preprocesses for every target (upstream encodes a volume once for all its objects). Embeddings on the model's device
-  only (upstream default: all visible GPUs), with upstream's batch size from the free VRAM. `predict` covers adding
-  the prompts and the full propagation. `warmup()`: a dummy `set_image` + `predict`. `release()`: drops the state
-  and embeddings and trims the heap (glibc keeps freed memory otherwise), keeps the CUDA cache.
+  only (upstream default: all visible GPUs). `predict` covers adding the prompts and the full propagation.
+  `warmup()`: dummy targets through every path (32 slices = the largest encoder batch, a second click on the same
+  slice, a box, a lasso and a click on its slice). `release()`: drops the state and embeddings, then upstream's
+  `_free_device_memory` (gc, CUDA cache, glibc heap trim) as its `reset_predictor` does. micro_sam sizes the encoder
+  batch and the per-slice feature cache from the free VRAM, so freeing the CUDA cache gives every target the same
+  sizes as a fresh process (16 slices per batch on an L40S, 8 on a 24 GB card). After the warm-up the first and a repeated target
+  have the same `predict` times; the first `set_image` of a job was ~1 s slower (8.9 vs 7.4-7.7 s for 496 slices,
+  hvit_t), most likely the OS mapping fresh host memory for the embeddings, not a GPU first-use cost.
 - Host memory: the embeddings of a volume take about 17 MB per slice (8.4 GB for 496 slices, both sizes) and
   encoding peaks at about 2.3x that (19 GB for 496 slices), so jobs on volumes of ~1000 slices need ~48 GB.
 - References: Archit et al., Segment Anything for Microscopy 2 (bioRxiv 10.64898/2026.11.12.766082);
