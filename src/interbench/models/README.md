@@ -216,9 +216,12 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 
 ### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
 - **Status:** wrapper and configs; not run on the benchmark yet.
-- **Strategies:** µSAM2's own 3D evaluation protocol (`strategies/usam2_protocol.py`): point, box or lasso on the
-  middle slice, then a positive + negative click per step on the worst axial slice, 7 steps. Configs follow with the
-  test data.
+- **Strategies:** the axial schemes, closest to µSAM2's own 3D evaluation (initial prompt on one axial slice, each
+  correction on the axial slice with the error): `point__interactive__3d__axial__axial_error`,
+  `box_point__interactive__3d_single_slice__axial__axial_error` and
+  `lasso_point__interactive__3d_single_slice__axial__axial_error` (10 steps, as everywhere). µSAM2's own evaluation
+  differs: first prompt on the middle slice of the object, then a random positive + negative click per step on the slice
+  with the most wrong pixels, 7 steps.
 - Weights: two of the four microscopy generalists. `usam2_t` = `hvit_t_cells`, the authors' default (fastest; their
   interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
   case). `$INTERBENCH_MODELS/usam2/<model>.pt` if present, else micro_sam downloads its registered weights into its
