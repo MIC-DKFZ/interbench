@@ -11,9 +11,13 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import socket
 import sys
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 import hashlib
 
@@ -32,7 +36,7 @@ from interbench.io.datasets import (
 )
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import ExportPool
-from interbench.models.registry import get_model
+from interbench.models.registry import _register_all, get_model
 from interbench.strategies import get_strategy, InteractivePromptStrategy
 from interbench.prompts.prompt_types import merge_prompts
 from interbench.evaluation.metrics import dice_score
@@ -91,6 +95,40 @@ def _sync_time(device: str) -> float:
 # work in the process (exporting, prompt generation), a ~100 ms predict reads up to ~11 ms longer; 20 ms of idle
 # time removes that (no change between 20 and 50 ms).
 SETTLE_BEFORE_TIMING_S = 0.02
+
+
+def load_model_timed(model_name: str, results_root: Path, run_info: dict):
+    """Build a model and record its startup time, one JSON per job in ``<results>/startup_times/<model>/``.
+
+    Startup = model construction: loading the weights and the library's own warm-up (e.g. nnInteractive's
+    torch.compile pass), everything until the model takes an image. The Python imports of the model modules
+    happen before (registry, untimed). The benchmark-only ``model.warmup()`` runs afterwards and is recorded
+    separately; it keeps one-off costs out of the first target's timed ``set_image`` / ``predict``.
+    """
+    _register_all()
+    t0 = time.perf_counter()  # nothing on the GPU yet; creating the CUDA context is part of the startup
+    model = get_model(model_name)
+    t1 = _sync_time(model.device)
+    model.warmup()
+    t2 = _sync_time(model.device)
+    on_cuda = torch.cuda.is_available() and str(model.device).startswith("cuda")
+    now = datetime.now()
+    record = {
+        "model": model_name,
+        "startup_time_s": round(t1 - t0, 3),
+        "benchmark_warmup_time_s": round(t2 - t1, 3),
+        "host": socket.gethostname(),
+        "gpu": torch.cuda.get_device_name(model.device) if on_cuda else None,
+        "lsf_job_id": os.environ.get("LSB_JOBID"),
+        "torch": torch.__version__,
+        "started": now.isoformat(timespec="seconds"),
+        **run_info,
+    }
+    out = results_root / "startup_times" / model_name / f"{record['host']}_{os.getpid()}_{now:%Y%m%d-%H%M%S}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(record, indent=2))
+    logger.info(f"  startup {t1 - t0:.1f}s, benchmark warm-up {t2 - t1:.1f}s ({record['gpu']})")
+    return model
 
 
 @contextmanager
@@ -424,7 +462,11 @@ def _run_models(
 ) -> None:
     for model_name in cfg.models:
         logger.info(f"=== Model: {model_name} ===")
-        model = get_model(model_name)
+        model = load_model_timed(
+            model_name,
+            results_root,
+            {"datasets": datasets, "part": part, "nparts": nparts, "strategies": list(cfg.prompt_strategies)},
+        )
 
         for ds_cfg in cfg.datasets:
             if datasets is not None and ds_cfg.identifier not in datasets:

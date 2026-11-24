@@ -94,6 +94,14 @@ class InteractiveModel(ABC):
         """
         ...
 
+    def warmup(self) -> None:
+        """Benchmark-only: pay one-off costs (kernel loading, buffers) before the first timed call.
+
+        The runner times model construction (``__init__``: loading and the library's own warm-up, e.g.
+        torch.compile) as the startup time, then calls this untimed, so neither the startup time nor the
+        first target's ``set_image`` / ``predict`` include it. Default: nothing.
+        """
+
     def supports(self, prompt: Prompt) -> bool:
         """Check whether this model supports at least one type in *prompt*."""
         return bool(self.supported_prompt_types & prompt.prompt_types)

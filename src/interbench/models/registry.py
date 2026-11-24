@@ -38,6 +38,9 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     # SAM 3 tracker: snapshot directory of facebook/sam3 if present, else the HF hub (gated)
     "sam3": "sam3",
     "sam3video": "sam3",
+    # µSAM2 generalists; if missing, micro_sam downloads its registered weights into its own cache
+    "usam2_t": "usam2/hvit_t_cells.pt",
+    "usam2_l": "usam2/hvit_l_cells.pt",
 }
 
 
@@ -58,6 +61,7 @@ _MODEL_MODULES = (
     "scribbleprompt",
     "vista3d",
     "nninteractive",
+    "usam2",
 )
 
 # module name → import error, for models whose optional deps are not installed.

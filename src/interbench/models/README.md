@@ -26,6 +26,11 @@ upstream citations; this file summarises them.
   exists). Slices without a prompt are empty.
 - **Timing.** The runner times `set_image` and each `predict` separately (CUDA-synchronised);
   the figures use `predict` time. What falls into `predict` differs by model (noted below).
+  Once per job and model it also records the startup: the model construction (loading the weights and the
+  library's own warm-up, e.g. torch.compile; Python imports excluded), in
+  `$INTERBENCH_RESULTS/startup_times/<model>/<host>_<pid>_<time>.json` with host, GPU and LSF job id. After that
+  the runner calls `model.warmup()` (benchmark only, recorded separately, not part of the startup), which keeps
+  one-off costs out of the first target's timed calls (nnInteractive, µSAM2; a no-op for the other models).
 
 ## Overview
 
@@ -39,6 +44,7 @@ upstream citations; this file summarises them.
 | `scribbleprompt` | 2D | points, boxes | ScribblePrompt-UNet (`ScribblePrompt_unet_v1_nf192_res128.pt`) | accumulated clicks per slice, logits fed back |
 | `sam2video` | 3D | points, boxes | SAM 2.1 hiera-large video predictor | all clicks re-added to a fresh state every step |
 | `sam3video` | 3D | points, boxes | SAM 3 tracker head, video propagation | all clicks re-added to a fresh session every step |
+| `usam2_t` / `usam2_l` | 3D | points, boxes | µSAM2 `hvit_t_cells` / `hvit_l_cells` (SAM 2.1 hiera-tiny / -large, microscopy fine-tune) | every click added to one tracked state, re-propagated every step |
 | `medsam2` | 3D | points, boxes | `MedSAM2_latest.pt` (SAM 2.1 hiera-tiny, 512 px) | all clicks re-added to a fresh state every step |
 | `sammed3d` | 3D | points | `sam_med3d_turbo.pth` | accumulated clicks + previous low-res logits |
 | `segvol` | 3D | points, boxes | `SegVol_v1.pth` | re-run from scratch with accumulated prompts |
@@ -206,6 +212,41 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Frames stay on the CPU for volumes with 600 or more slices.
 - Reference: transformers `models/sam3_tracker_video/modeling_sam3_tracker_video.py`.
 
+### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
+- **Status:** wrapper and configs; not run on the benchmark yet.
+- **Configs:** the `sam3video` set: the four 3D point sampling schemes, boxes `3d_single_slice__axial`, box + point
+  `3d_single_slice__axial__all_axes_error`.
+- Weights: two of the four microscopy generalists. `usam2_t` = `hvit_t_cells`, the authors' default (fastest; their
+  interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
+  case). `$INTERBENCH_MODELS/usam2/<model>.pt` if present, else micro_sam downloads its registered weights into its
+  cache (`$MICROSAM_CACHEDIR`, default `~/.cache/micro_sam`).
+- Install: `pip install -e ".[usam2]"` (the packages the inference path imports), then
+  `pip install --no-deps micro_sam==2.0.1`. With its dependencies, micro_sam would add napari / PyQt6 / bioimageio /
+  trackastra, a second distribution of the `sam2` module and `segment-anything-py` in place of the `segment_anything`
+  that `sam` and `medsam` use.
+- Follows the release's 3D interactive evaluation (`micro_sam/v2/evaluation/inference.py`): micro_sam's video
+  predictor (`get_sam2_model(..., input_type="videos")`; corrected frames become conditioning frames, as in training);
+  the whole volume encoded (`precompute_image_embeddings(..., ndim=3)`: 2nd / 98th percentile of the volume, from at
+  most 32 evenly spaced slices, to [0, 1], longest side resized to 1024 and padded to a square, ImageNet mean / std;
+  no CT window), then `init_state`; the initial prompt is one `add_new_points_or_box` call on its slice, every later click its own call with
+  `clear_old_points=False` on the same state (SAM 2 feeds back the previous logits of the slice); after every step
+  forward propagation, backward only if the forward pass did not cover the volume (slices of both passes keep the
+  forward result); logits > 0, cropped from the padded square.
+- Benchmark choices / limitations: prompts come from the interbench strategies, not from upstream's click protocol
+  (one positive and one negative click on the worst slice per step). Boxes must be 2D boxes on one axial slice and
+  positive; 3D, coronal or sagittal boxes and negative boxes raise. Boxes become upstream's `(y0, x0, y1, x1)` with
+  exclusive ends. Mask prompts (upstream: drawn polygons) are not wired up.
+- Timing: startup = loading the weights (micro_sam uses no torch.compile). `set_image` is the per-image
+  initialization (encoding the whole volume + `init_state`) and runs for every target, as nnInteractive's `set_image`
+  preprocesses for every target (upstream encodes a volume once for all its objects). Embeddings on the model's device
+  only (upstream default: all visible GPUs), with upstream's batch size from the free VRAM. `predict` covers adding
+  the prompts and the full propagation. `warmup()`: a dummy `set_image` + `predict`.
+- References: Archit et al., Segment Anything for Microscopy 2 (bioRxiv 10.64898/2026.11.12.766082);
+  computational-cell-analytics/micro-sam v2.0.1 `micro_sam/v2/evaluation/inference.py`
+  (`run_interactive_segmentation_3d`, `_get_iteratively_prompted_segmentation_per_image_dir`),
+  `micro_sam/v2/prompt_based_segmentation.py` (`PromptableSegmentation3D`), `micro_sam/v2/util.py`
+  (`FINETUNED_MODELS`, `get_sam2_model`, `precompute_image_embeddings`).
+
 ### `medsam2` — MedSAM2
 - **Benchmark strategies:** points `3d__axial__axial_error` (mixed positive/negative corrections); boxes `3d_single_slice__axial`.
 - Weights: `MedSAM2_latest.pt`, SAM 2.1 hiera-tiny at 512 px, with the official
@@ -277,5 +318,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   `np.random.seed(0)` per target.
 - `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),
   used for the static 3D-box runs (`box__static__3d__3d`).
-- Note: `torch.compile` warm-up falls into the first target of a job, and the 8 torch threads
-  differ from the other models (`OMP_NUM_THREADS=1` in the job environment).
+- Timing: startup includes the session's own warm-up at load (`torch.compile`, cuDNN autotuning; nnInteractive
+  >= 2.2). `set_image` waits for the background preprocessing, so it is the per-image initialization. `warmup()`: a
+  dummy `set_image` + `predict`, so no one-off cost lands in a timed call. The 8 torch threads differ from the other
+  models (`OMP_NUM_THREADS=1` in the job environment).

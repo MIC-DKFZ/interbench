@@ -52,8 +52,19 @@ class nnInteractiveModel(InteractiveModel):
             # interaction and again in a background thread after each prediction.
             session._snapshot_state = lambda: None
             session.supports_undo = False
+        # nnInteractive >= 2.2 warms the network up here (torch.compile, cuDNN autotuning)
         session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
+
+    def warmup(self) -> None:
+        """One dummy target, so that one-off costs of the set_image / interaction path (kernel loading,
+        buffers, threads) do not land in the first timed call of a job; the network itself is warmed up
+        by the session."""
+        rng = np.random.default_rng(0)
+        dummy = rng.normal(0.0, 1.0, (48, 160, 160)).astype(np.float32)
+        dummy[16:32, 60:100, 60:100] += 4.0
+        self.set_image(dummy, np.ones(3))
+        self.predict(Prompt(points=np.array([[24, 80, 80]]), point_labels=np.array([1])))
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
         self.model.reset_interactions()
