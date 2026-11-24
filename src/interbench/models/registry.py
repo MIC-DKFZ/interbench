@@ -33,6 +33,8 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "vista3d": "model.pt",
     "nninteractive": "nnInteractive_v2.0",
     "nninteractive_3dbbox": "nnInteractive_v2.0_3DBBox",
+    # first public release (Dataset225 ...bs24 fold_0, checkpoint md5 02045d3c...); internal comparisons only
+    "nninteractive_v1": "nnInteractive_v1.0",
     "medsam2": "MedSAM2_latest.pt",
     "sam2video": "",  # downloaded from HuggingFace at runtime
     # SAM 3 tracker: snapshot directory of facebook/sam3 if present, else the HF hub (gated)

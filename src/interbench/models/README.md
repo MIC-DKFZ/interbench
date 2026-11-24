@@ -332,6 +332,8 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   (positive includes, negative excludes); boxes get exclusive ends (+1); lasso and scribble
   prompts via `add_lasso_interaction` / `add_scribble_interaction` (nnInteractive only).
   `np.random.seed(0)` per target.
+- `nninteractive_v1` is the same wrapper with `nnInteractive_v1.0`, the first public release (the checkpoint
+  Archit et al. used as nnInteractive baseline in the µSAM2 preprint); for internal comparisons only.
 - `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),
   used for the static 3D-box runs (`box__static__3d__3d`).
 - Timing: startup includes the session's own warm-up at load (`torch.compile`, cuDNN autotuning; nnInteractive

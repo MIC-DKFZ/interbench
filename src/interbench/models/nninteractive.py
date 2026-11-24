@@ -238,3 +238,11 @@ class nnInteractiveModel3DBBox(nnInteractiveModel):
     name = "nninteractive_3dbbox"
     dim = 3
     supported_prompt_types = {"points", "boxes", "mask", "lasso", "scribble"}
+
+
+@register_model
+class nnInteractiveModelV1(nnInteractiveModel):
+    """nnInteractive v1.0, the first public release (the checkpoint Archit et al. used as their nnInteractive
+    baseline). Same wrapper and timing as ``nninteractive`` (v2.0); for internal comparisons only."""
+
+    name = "nninteractive_v1"
