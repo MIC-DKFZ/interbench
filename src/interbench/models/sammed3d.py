@@ -60,6 +60,7 @@ class SAMMed3DModel(InteractiveModel):
     dim = 3
     supported_prompt_types = {"points"}
     _target_spacing = np.array([1.5, 1.5, 1.5])
+    resample_spacing = (1.5, 1.5, 1.5)
     _patch_size = 128
 
     def _load_model(self) -> None:

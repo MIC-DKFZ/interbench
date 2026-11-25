@@ -67,6 +67,7 @@ class Vista3DModel(InteractiveModel):
     name = "vista3d"
     dim = 3
     supported_prompt_types = {"points"}
+    resample_spacing = (1.5, 1.5, 1.5)  # the bundle's Spacingd
 
     def _load_model(self) -> None:
         interbench_root = os.path.dirname(interbench.__file__)

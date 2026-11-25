@@ -34,6 +34,7 @@ from interbench.io.datasets import (
     get_label_dict,
     get_modality,
 )
+from interbench.evaluation.mappings import NATIVE_GRID_DATASETS
 from interbench.io.loading import load_nifti_canonical
 from interbench.io.saving import ExportPool
 from interbench.models.registry import _register_all, get_model
@@ -129,6 +130,18 @@ def load_model_timed(model_name: str, results_root: Path, run_info: dict):
     out.write_text(json.dumps(record, indent=2))
     logger.info(f"  startup {t1 - t0:.1f}s, benchmark warm-up {t2 - t1:.1f}s ({record['gpu']})")
     return model
+
+
+def model_geometry(model, dataset_id: int, spacing: np.ndarray, affine: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Spacing and affine handed to the model. For NATIVE_GRID_DATASETS, a model that resamples to a fixed physical
+    spacing gets a header claiming that spacing, so it runs on the native voxel grid (see mappings.NATIVE_GRID_DATASETS).
+    Prompts and predictions are in voxel space, so nothing else changes."""
+    target = getattr(model, "resample_spacing", None)
+    if target is None or dataset_id not in NATIVE_GRID_DATASETS:
+        return spacing, affine
+    fake_affine = np.array(affine, dtype=float, copy=True)
+    fake_affine[:3, :3] = np.diag(np.asarray(target, dtype=float))
+    return np.asarray(target, dtype=float), fake_affine
 
 
 @contextmanager
@@ -532,6 +545,7 @@ def _run_models(
                                 f"using the label's"
                             )
                             spacing, inv_transform, affine = gt_spacing, gt_inv_transform, gt_affine
+                        spacing, affine = model_geometry(model, ds_cfg.identifier, spacing, affine)
 
                         # Expand grouped instance labels into individual
                         # instances that are actually present in this GT.

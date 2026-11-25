@@ -29,6 +29,10 @@ class InteractiveModel(ABC):
     inside ``set_image`` / ``predict`` and map outputs back.
     """
 
+    # Physical spacing (mm, canonical z, y, x) the model resamples every volume to, or None if it does not use spacing.
+    # The runner passes this spacing (and a matching affine) for the datasets in mappings.NATIVE_GRID_DATASETS.
+    resample_spacing: tuple[float, float, float] | None = None
+
     name: str
     dim: int  # 2 or 3
     supported_prompt_types: set[str]
