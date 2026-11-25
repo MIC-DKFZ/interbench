@@ -43,6 +43,8 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     # µSAM2 generalists; if missing, micro_sam downloads its registered weights into its own cache
     "usam2_t": "usam2/hvit_t_cells.pt",
     "usam2_l": "usam2/hvit_l_cells.pt",
+    "usam2_s_em_mito": "usam2/hvit_s_em_mito.pt",
+    "usam2_s_em_nuclei": "usam2/hvit_s_em_nuclei.pt",
 }
 
 

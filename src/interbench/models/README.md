@@ -217,7 +217,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Reference: transformers `models/sam3_tracker_video/modeling_sam3_tracker_video.py`.
 
 ### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
-- **Status:** wrapper; not run on the benchmark yet, configs follow with the test data.
+- **Status:** running on the 21 µSAM2 microscopy test sets of benchmark v3 (configs_v3_microscopy/, scripts/make_microscopy_runs.py).
 - **Strategies:** the axial schemes, closest to µSAM2's own 3D evaluation (initial prompt on one axial slice, each
   correction on the axial slice with the error): `point__interactive__3d__axial__axial_error`,
   `box_point__interactive__3d_single_slice__axial__axial_error` and
@@ -228,6 +228,11 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
   case). `$INTERBENCH_MODELS/usam2/<model>.pt` (micro_sam's registered files); a missing file raises, since the
   cluster nodes cannot download.
+- EM organelle specialists: `usam2_s_em_mito` = `hvit_s_em_mito` and `usam2_s_em_nuclei` = `hvit_s_em_nuclei`, the
+  models µSAM2's preprint uses for EM mitochondria and EM nuclei (Fig. 6, "µSAM2*"). The generalists are not trained on
+  these structures (the authors keep them apart because their mitochondria and nucleus training sets leave each other's
+  structure unlabelled). Run each specialist only on its own structure, as µSAM2's best case there; the generalists stay
+  the main comparison. Same interactive path; the specialists' parameter family only changes automatic segmentation.
 - Install: `pip install -e ".[usam2]"` (the packages the inference path imports), then
   `pip install --no-deps micro_sam==2.0.1`. With its dependencies, micro_sam would add napari / PyQt6 / bioimageio /
   trackastra, a second distribution of the `sam2` module and `segment-anything-py` in place of the `segment_anything`

@@ -274,3 +274,25 @@ class MicroSAM2LargeModel(_MicroSAM2Base):
 
     name = "usam2_l"
     model_type = "hvit_l_cells"
+
+
+@register_model
+class MicroSAM2EMMitoModel(_MicroSAM2Base):
+    """µSAM2 ``hvit_s_em_mito``: the authors' specialist for mitochondria in EM (their Fig. 6 µSAM2*).
+
+    Not a generalist: run it only on EM mitochondria, as µSAM2's best case there.
+    """
+
+    name = "usam2_s_em_mito"
+    model_type = "hvit_s_em_mito"
+
+
+@register_model
+class MicroSAM2EMNucleiModel(_MicroSAM2Base):
+    """µSAM2 ``hvit_s_em_nuclei``: the authors' specialist for nuclei in EM (their Fig. 6 µSAM2*).
+
+    Not a generalist: run it only on EM nuclei, as µSAM2's best case there.
+    """
+
+    name = "usam2_s_em_nuclei"
+    model_type = "hvit_s_em_nuclei"
