@@ -102,7 +102,8 @@ def main() -> None:
         for f in checkpoint_files(m):
             lines.append(f"{m}: {f} {md5(f)}")
     lines += ["```", "", "## configs", "", "```"]
-    cfgs = sorted(Path(args.configs).rglob("*.yaml"))
+    cfg_root = Path(args.configs) if Path(args.configs).is_absolute() else ROOT / args.configs
+    cfgs = sorted(cfg_root.rglob("*.yaml"))
     ids = set()
     for c in cfgs:
         lines.append(f"{c.relative_to(ROOT)} {md5(c)}")
