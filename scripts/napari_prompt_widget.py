@@ -330,7 +330,6 @@ def main(label_layer: str | None = None) -> None:
 
 
 if __name__ == "__main__":
-    label_layer = (
-        "/path/to/demo_data/AbdominalOrganSegmentation_img0004_labels.nii.gz"
-    )
-    main(label_layer)
+    import sys
+
+    main(sys.argv[1])  # path to a label volume (.nii.gz)

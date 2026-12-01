@@ -119,7 +119,7 @@ def load_model_timed(model_name: str, results_root: Path, run_info: dict):
         "benchmark_warmup_time_s": round(t2 - t1, 3),
         "host": socket.gethostname(),
         "gpu": torch.cuda.get_device_name(model.device) if on_cuda else None,
-        "lsf_job_id": os.environ.get("LSB_JOBID"),
+        "job_id": next((os.environ[k] for k in ("SLURM_JOB_ID", "LSB_JOBID", "PBS_JOBID") if k in os.environ), None),
         "torch": torch.__version__,
         "started": now.isoformat(timespec="seconds"),
         **run_info,

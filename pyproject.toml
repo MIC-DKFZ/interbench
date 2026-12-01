@@ -5,7 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "interbench"
 version = "0.1.0"
-description = "InterBench — A benchmark framework for interactive 3D medical image segmentation models."
+description = "interbench: a framework for fair benchmarking of interactive 3D segmentation models."
+readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
     "torch",
@@ -40,7 +42,7 @@ vista3d = ["monai"]
 nninteractive = [
     "nnunetv2",
     "batchgeneratorsv2 @ git+https://github.com/MIC-DKFZ/batchgeneratorsv2.git",
-    #"nninteractive"
+    "nninteractive>=2.7.1",
 ]
 # µSAM2: micro_sam itself has to be installed without its dependencies, `pip install --no-deps micro_sam==2.0.1`.
 # They include the GUI / training stack (napari, PyQt6, bioimageio, trackastra, torch-em), the PyPI upload `sam2`
@@ -48,6 +50,7 @@ nninteractive = [
 # `segment_anything` of sam / medsam). These are the packages its inference path imports.
 usam2 = ["SAM-2 @ git+https://github.com/facebookresearch/sam2.git", "segment_anything", "pooch", "xxhash", "z5py",
          "zarr", "python-elf", "bioimage-cpp"]
+test = ["pytest", "openpyxl"]
 all = ["interbench[sam,sam2,medsam,medsam2,sam2video,sam3,sam3video,sammed2d,sammed3d,segvol,scribbleprompt,vista3d,nninteractive,usam2]"]
 
 [project.scripts]

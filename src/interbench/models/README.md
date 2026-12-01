@@ -29,12 +29,33 @@ upstream citations; this file summarises them.
   Every `set_image` gets its own C-contiguous copy of the volume, made before the timed call.
   Once per job and model it also records the startup: the model construction (loading the weights and the
   library's own warm-up, e.g. torch.compile; Python imports excluded), in
-  `$INTERBENCH_RESULTS/startup_times/<model>/<host>_<pid>_<time>.json` with host, GPU and LSF job id. After that
+  `$INTERBENCH_RESULTS/startup_times/<model>/<host>_<pid>_<time>.json` with host, GPU and scheduler job id. After that
   the runner calls `model.warmup()` (benchmark only, recorded separately, not part of the startup), which keeps
   one-off costs out of the first target's timed calls (µSAM2; a no-op for the other models, nnInteractive warms up
   itself at load). After
   every target it calls `model.release()`, also untimed, which frees per-target state (µSAM2: the volume's
   embeddings; a no-op for the other models).
+
+### What is timed
+
+`predict` times are what the paper reports as inference time; `set_image` runs once per target (it resets all state)
+and is recorded separately. Where each model's encoding falls:
+
+| Model | `set_image` (recorded separately) | `predict` (timed per step) |
+|---|---|---|
+| `sam`, `sam2`, `sam3` | intensity preparation | encoding of every prompted slice not yet encoded (cached per target), decoding |
+| `sammed2d` | stores the volume | encoding of every prompted slice not yet encoded (cached per target), decoding |
+| `medsam` | intensity preparation | encoding and decoding of every prompted slice |
+| `scribbleprompt` | stores the volume | the full UNet on every prompted slice (no separate encoder) |
+| `sam2video`, `medsam2`, `sam3video` | intensity preparation and resizing of all slices | a fresh state, encoding of every slice, all prompts re-added, both propagation passes |
+| `sammed3d` | resampling to 1.5 mm | first step: the 128³ crop around the first click and its encoding; then decoding |
+| `segvol` | intensity preparation and the zoom-out resize | zoom-out encoding of the volume and the zoom-in windows, every step |
+| `vista3d` | the bundle's preprocessing (temporary NIfTI, resampling) | one window per accumulated click, every step |
+| `usam2_t`, `usam2_l`, `usam2_s_*` | encoding of the whole volume and `init_state` (as upstream's per-image initialization) | adding the prompts, full propagation |
+| `nninteractive*` | the session's preprocessing (no separate encoder) | the network on the interaction's region, every step |
+
+So µSAM2's image encoder runs in `set_image` and is not part of its reported inference time, while every other method
+encodes inside `predict`. A step with nothing left to correct (Dice 1 or no error region) records a predict time of 0.
 
 ## Overview
 
@@ -56,10 +77,9 @@ upstream citations; this file summarises them.
 | `nninteractive` | 3D | points, boxes, lasso, scribble, mask | `nnInteractive_v2.0` | incremental interactions in one session |
 | `nninteractive_3dbbox` | 3D | as above, 3D boxes | `nnInteractive_v2.0_3DBBox` | as above |
 
-## Strategies used in the benchmark
+## Strategies used in the paper
 
-Every model runs one point strategy (Fig 3a/c, Fig 4) and one box strategy (Fig 3b). Strategy
-names (see `strategies/ReadMe.md`) read
+Strategy names (see `strategies/ReadMe.md`) read
 `{type}__{static|interactive}__{scope}__{initial slice/point}__{error}_error__{n}steps`:
 
 - **Initial prompt.** `3d`: click at the EDT centre of the 3D object. `axial`: click at the 2D
@@ -76,48 +96,27 @@ names (see `strategies/ReadMe.md`) read
   slice.
 - **Boxes.** `box__static__2d_per_slice__3d__interpolation_1parts`: the 3D bounding box of the
   object, given as the same 2D box on every axial slice of its z-range.
-  `box__static__3d_single_slice__{axial|all_axes}`: the 2D bounding box on the slice with the
-  most foreground (axial / over all axes). `box__static__3d__3d`: the 3D bounding box.
+  `box__static__3d_single_slice__axial`: the 2D bounding box on the axial slice with the most
+  foreground. `box__static__3d__3d`: the 3D bounding box.
+
+The paper runs one point scheme for all volumetric methods (axial initial click, axial corrections) and the slice-wise
+axial scheme for all 2D methods. SegVol gets positive corrections only, because its zoom-in stage only uses positive
+points (upstream). The other three 3D sampling schemes are compared in a supplementary figure. Every run is listed in
+`paper/nninteractive/recipes.yaml`.
 
 | Model | Point strategy | Box strategy |
 |---|---|---|
-| `sam`, `sam2`, `sammed2d`, `scribbleprompt` | `point__interactive__2d_slice_wise__axial__axial_error__10steps` | `box__static__2d_per_slice__3d__interpolation_1parts` |
+| `sam`, `sam2`, `sam3`, `sammed2d`, `scribbleprompt` | `point__interactive__2d_slice_wise__axial__axial_error__10steps` | `box__static__2d_per_slice__3d__interpolation_1parts` |
 | `medsam` | – (box only) | `box__static__2d_per_slice__3d__interpolation_1parts` |
-| `sam2video` | `point__interactive__3d__all_axes__all_axes_error__10steps` | `box__static__3d_single_slice__axial` |
-| `medsam2` | `point__interactive__3d__axial__axial_error__10steps` | `box__static__3d_single_slice__axial` |
-| `sammed3d` | `point__interactive__3d__3d__3d_error__10steps` | – (points only) |
-| `segvol` | `point__interactive__3d__3d__3d_fn_error__10steps` | `box__static__3d__3d` |
-| `vista3d` | `point__interactive__3d__axial__axial_error__10steps` | – (points only) |
-| `nninteractive` | `point__interactive__3d__all_axes__3d_error__10steps` | `box__static__3d_single_slice__all_axes` |
+| `sam2video`, `medsam2`, `usam2_t`, `usam2_l`, `nninteractive` | `point__interactive__3d__axial__axial_error__10steps` | `box__static__3d_single_slice__axial` |
+| `sammed3d`, `vista3d` | `point__interactive__3d__axial__axial_error__10steps` | – (points only) |
+| `segvol` | `point__interactive__3d__axial__axial_fn_error__10steps` | `box__static__3d__3d` |
 | `nninteractive_3dbbox` | – | `box__static__3d__3d` |
-
-**Box + point refinement** (initial box, then 10 point corrections, timed): each model starts
-from its box of figure 3b and is corrected with points as in its point strategy.
-
-| Model | Box + point strategy |
-|---|---|
-| `sam`, `sam2`, `sammed2d`, `scribbleprompt` | `box_point__interactive__2d_slice_wise__axial__axial_error__10steps` (the tight 2D box on every axial slice, then slice-wise clicks) |
-| `sam2video` | `box_point__interactive__3d_single_slice__axial__all_axes_error__10steps` |
-| `medsam2` | `box_point__interactive__3d_single_slice__axial__axial_error__10steps` |
-| `nninteractive` | `box_point__interactive__3d_single_slice__all_axes__3d_error__10steps` |
-| `nninteractive_3dbbox` | `box_point__interactive__3d__3d__3d_error__10steps` |
-
-Not run: `medsam` (boxes only), `sammed3d` and `vista3d` (points only), `segvol` (a box and
-points cannot be combined; upstream `monai_inferers_utils.py` asserts
-`not (use_box and use_point)`).
-
-All 2D models use the same slice-wise axial strategy. The single-slice box
-uses the slice choice of the model's point strategy, except for SAM2 Video, which gets the
-axial box because its wrapper cannot take coronal or sagittal boxes. The configs are in
-`configs_v3/` (generated from `configs/` by `scripts/make_v3_configs.py`); the job lists in
-`scripts/generate_lsf_runs.py` (`POINT_FINAL`, `BOX_STATIC`) and the figure settings in
-`plots_nninteractive/config.py` (`POINT_STRATEGIES_BY_MODEL`,
-`SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL`) use the same choices.
 
 ## 2D models
 
 ### `sam` — Segment Anything
-- **Benchmark strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts` (one 2D box per axial slice).
+- **Strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts` (one 2D box per axial slice).
 - Intensity: volume clipped to its 0.5/99.5 percentiles, scaled to uint8 RGB (no medical
   reference upstream; benchmark choice). SAM's `ResizeLongestSide` to 1024, pixel mean/std,
   bottom-right padding.
@@ -129,7 +128,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   L115-120), `notebooks/predictor_example.ipynb`, SAM paper (Kirillov et al. 2023, App. A).
 
 ### `sam2` — Segment Anything 2 (image predictor)
-- **Benchmark strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts`.
+- **Strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts`.
 - Weights: SAM 2.1 hiera-large, config `configs/sam2.1/sam2.1_hiera_l.yaml` (current official
   release, also used by `sam2video`), with the official dynamic-multimask-via-stability
   post-processing.
@@ -140,10 +139,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   docstring L261-266), sam2 README (SAM 2.1 checkpoints).
 
 ### `sam3` — Segment Anything 3 (tracker head, image)
-- **Status:** run on benchmark v3 (timed: point refinement, static box, box + point) and
-  part of the figures (`plots_nninteractive`).
-- **Configs:** the strategies of `sam2` (points `2d_slice_wise__axial__axial_error`, boxes
-  `interpolation_1parts`, box + point `2d_slice_wise__axial__axial_error`).
+- **Strategies:** as `sam2` (points `2d_slice_wise__axial__axial_error`, boxes `interpolation_1parts`).
 - SAM 3 has a concept detector (text / exemplar prompts) and a tracker, the SAM 2 style
   promptable segmenter. The benchmark prompts are points and boxes, so only the tracker is
   used: `transformers.Sam3TrackerModel` (needs `transformers>=5.8`), which loads the tracker
@@ -156,7 +152,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Reference: transformers `models/sam3_tracker/modeling_sam3_tracker.py`; facebookresearch/sam3.
 
 ### `medsam` — MedSAM (box only)
-- **Benchmark strategies:** boxes `interpolation_1parts` (no points).
+- **Strategies:** boxes `interpolation_1parts` (no points).
 - Intensity as the official data preparation: CT window WL 40 / WW 400 = [-160, 240] HU;
   non-CT 0.5/99.5 percentiles of voxels > 0 of the whole volume with zero voxels kept at 0;
   uint8; per slice 3 channels, `skimage.transform.resize` to 1024 (order 3, anti-aliasing),
@@ -167,7 +163,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   `MedSAM_Inference.py` (L44-70, L121-126).
 
 ### `sammed2d` — SAM-Med2D
-- **Benchmark strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts`.
+- **Strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts`.
 - Intensity: plain per-slice min-max to [0, 255] ("Self-Min-Max" of SA-Med2D-20M), pixel
   mean/std, nearest resize to 256.
 - Accumulated clicks; the previous prediction is fed back as **sigmoid probabilities** (this
@@ -176,7 +172,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   `DataLoader.py` L57-58, `utils.py` L166 and `generate_point` L198-201, `test.py` L99-103.
 
 ### `scribbleprompt` — ScribblePrompt-UNet
-- **Benchmark strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts`.
+- **Strategies:** points `2d_slice_wise__axial__axial_error`; boxes `interpolation_1parts`.
 - Per-slice min-max to [0, 1], bilinear resize to 128; click/box coordinates scaled to 128 and
   truncated (as upstream `rescale_inputs`).
 - The model returns logits (`return_logits=True`); they are fed back as `mask_input`;
@@ -187,15 +183,15 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 ## 3D models
 
 ### `sam2video` — SAM 2.1 video predictor on slices as frames
-- **Benchmark strategies:** points `3d__all_axes__all_axes_error`; boxes `3d_single_slice__axial`.
+- **Strategies:** points `3d__axial__axial_error`; boxes `3d_single_slice__axial`.
 - Weights: SAM 2.1 hiera-large (natural-image weights, no medical fine-tuning).
 - Intensity: volume 0.5/99.5 percentiles to uint8 (benchmark choice), PIL resize to 1024,
   ImageNet normalisation (as SAM2 `load_video_frames`).
 - Every `predict` builds a fresh inference state, adds all accumulated clicks/boxes per slice
   as conditioning frames, propagates forward, resets, propagates backward and ORs the two
   passes; logits > 0. This re-application of all clicks is a benchmark design: the official
-  notebook adds corrections to the already tracked state instead, but our tracked-state
-  implementation of that refined much worse on v3 (AUC 15.0 vs 29.0) and was dropped.
+  notebook adds corrections to the already tracked state instead; re-applying all clicks gave
+  SAM2 video the better refinement.
 - The whole volume is re-propagated each step, so `predict` time includes frame encoding.
 - Limitation: boxes are treated as axial (one 2D box per axial slice of the box's z-range);
   use axial single-slice boxes only (`box__static__3d_single_slice__axial`). A coronal or
@@ -204,11 +200,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   `notebooks/video_predictor_example.ipynb`).
 
 ### `sam3video` — SAM 3 tracker on slices as frames
-- **Status:** not run on the benchmark and not part of the figures. Checked on one case
-  with the released weights (static box); a prediction took several times as long as
-  `sam2video`'s, so only `sam3` is in the job batch (`scripts/generate_lsf_runs.py`).
-- **Configs:** the four 3D point sampling schemes, boxes `3d_single_slice__axial`, box + point
-  `3d_single_slice__axial__all_axes_error` (the `sam2video` choices).
+- Not used in the paper: a prediction took several times as long as `sam2video`'s.
 - `transformers.Sam3TrackerVideoModel`, weights and preprocessing as `sam3`.
 - Inference scheme of `sam2video`: every `predict` builds fresh sessions with all accumulated
   clicks / boxes as conditioning frames, one propagated forward and one backward from the
@@ -217,7 +209,6 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - Reference: transformers `models/sam3_tracker_video/modeling_sam3_tracker_video.py`.
 
 ### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
-- **Status:** running on the 21 µSAM2 microscopy test sets of benchmark v3 (configs_v3_microscopy/, scripts/make_microscopy_runs.py).
 - **Strategies:** the axial schemes, closest to µSAM2's own 3D evaluation (initial prompt on one axial slice, each
   correction on the axial slice with the error): `point__interactive__3d__axial__axial_error`,
   `box_point__interactive__3d_single_slice__axial__axial_error` and
@@ -226,8 +217,8 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   with the most wrong pixels, 7 steps.
 - Weights: two of the four microscopy generalists. `usam2_t` = `hvit_t_cells`, the authors' default (fastest; their
   interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
-  case). `$INTERBENCH_MODELS/usam2/<model>.pt` (micro_sam's registered files); a missing file raises, since the
-  cluster nodes cannot download.
+  case). `$INTERBENCH_MODELS/usam2/<model>.pt` (micro_sam's registered files); a missing file raises instead of
+  downloading.
 - EM organelle specialists: `usam2_s_em_mito` = `hvit_s_em_mito` and `usam2_s_em_nuclei` = `hvit_s_em_nuclei`, the
   models µSAM2's preprint uses for EM mitochondria and EM nuclei (Fig. 6, "µSAM2*"). The generalists are not trained on
   these structures (the authors keep them apart because their mitochondria and nucleus training sets leave each other's
@@ -269,7 +260,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   (`FINETUNED_MODELS`, `get_sam2_model`, `precompute_image_embeddings`).
 
 ### `medsam2` — MedSAM2
-- **Benchmark strategies:** points `3d__axial__axial_error` (mixed positive/negative corrections); boxes `3d_single_slice__axial`.
+- **Strategies:** points `3d__axial__axial_error` (mixed positive/negative corrections); boxes `3d_single_slice__axial`.
 - Weights: `MedSAM2_latest.pt`, SAM 2.1 hiera-tiny at 512 px, with the official
   post-processing overrides.
 - Intensity: CT window WL 40 / WW 400 (soft tissue; upstream scripts take dataset-specific
@@ -286,7 +277,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   `medsam2_infer_CT_lesion_npz_recist.py`; MedSAM2 paper (arXiv:2504.03600).
 
 ### `sammed3d` — SAM-Med3D
-- **Benchmark strategies:** points `3d__3d__3d_error` (no boxes).
+- **Strategies:** points `3d__axial__axial_error` (no boxes).
 - Weights: `sam_med3d_turbo.pth` (the release the official README recommends).
 - Axis order as upstream TorchIO `ToCanonical`: the canonical volume is transposed to
   (X, Y, Z) (spacing reversed), clicks mapped (z, y, x) -> (x, y, z), output transposed back.
@@ -300,7 +291,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   L257-270), `readme.md` (turbo checkpoint).
 
 ### `segvol` — SegVol
-- **Benchmark strategies:** points `3d__3d__3d_fn_error` (positive corrections only); boxes `box__static__3d__3d`.
+- **Strategies:** points `3d__axial__axial_fn_error` (positive corrections only); boxes `box__static__3d__3d`.
 - Official zoom-out / zoom-in pipeline: ForegroundNorm, MinMax, CropForeground, resize to the
   zoom-out grid, sliding-window zoom-in (no spacing resampling, as upstream).
 - Points and boxes are not combined (upstream asserts `not (use_box and use_point)`); only the
@@ -313,7 +304,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
 - References: BAAI-DCAI/SegVol `inference_demo.py` (`main` L196), `utils/monai_inferers_utils.py`.
 
 ### `vista3d` — VISTA3D
-- **Benchmark strategies:** points `3d__axial__axial_error` (no boxes).
+- **Strategies:** points `3d__axial__axial_error` (no boxes).
 - Runs the bundle's own MONAI pipeline (`configs/infer.yaml`: HU scaling -963.8..1053.7,
   `Orientationd(RAS)`, 1.5 mm `Spacingd`) on a temporary NIfTI written in RAS (X, Y, Z) order
   with the matching affine; clicks given as (x, y, z) floats, mapped with
@@ -329,7 +320,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   L254-258), `scripts/debugger.py` (L59-62, L77-79, L93, L141), `configs/infer.yaml`.
 
 ### `nninteractive` / `nninteractive_3dbbox` — nnInteractive
-- **Benchmark strategies:** points `3d__3d__3d_error` (figures; inference time from the timed `3d__all_axes__3d_error` run); boxes `3d_single_slice__all_axes` (`nninteractive`) and `box__static__3d__3d` (`nninteractive_3dbbox`).
+- **Strategies:** points `3d__axial__axial_error`; boxes `3d_single_slice__axial` (`nninteractive`) and `box__static__3d__3d` (`nninteractive_3dbbox`); the paper's prompt-type comparison also lasso, scribble, lasso then scribble and random prompts.
 - Our own method, run through the `nnInteractive` inference session
   (`use_torch_compile=True`, `torch_n_threads=8`); `set_image` resets the interactions and
   preprocesses in the background. The session does not use the spacing (voxel space).
@@ -338,7 +329,7 @@ axial box because its wrapper cannot take coronal or sagittal boxes. The configs
   prompts via `add_lasso_interaction` / `add_scribble_interaction` (nnInteractive only).
   `np.random.seed(0)` per target.
 - `nninteractive_v1` is the same wrapper with `nnInteractive_v1.0`, the first public release (the checkpoint
-  Archit et al. used as nnInteractive baseline in the µSAM2 preprint); for internal comparisons only.
+  Archit et al. used as nnInteractive baseline in the µSAM2 preprint); the paper's pre-release comparison.
 - `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),
   used for the static 3D-box runs (`box__static__3d__3d`).
 - Timing: startup includes the session's own warm-up at load (`torch.compile`, cuDNN autotuning; nnInteractive
