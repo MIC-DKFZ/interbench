@@ -10,8 +10,8 @@ Inputs (in results/, written by interbench from the benchmark runs; see README.m
 Steps (outputs in DIR, default output/):
   1. merged/      137 + 139 (same images, different targets) merged into one dataset per image
   2. analysis/    per-case µSAM2 comparison tables (416 + 433 pooled per image)
-  3. figures/     Figs. 3 and 4, Suppl. Figs. 1-4, 8-10 and Suppl. Table 1 (PNG, PDF, SVG and data tables)
-  4. statistics.txt, Supplementary_Data_1.xlsx
+  3. figures/     Figs. 3 and 4 and the supplementary figures from the benchmark (PNG, PDF, SVG and data tables)
+  4. statistics.txt, Supplementary_Data_1.xlsx, refinement_auc_table.{csv,tex} (Suppl. Table 4)
 """
 
 from __future__ import annotations
@@ -53,6 +53,7 @@ def main() -> None:
     with open(out / "statistics.txt", "w") as f:
         run(["analysis/statistics.py", merged / "main"], env, stdout=f)
     run(["analysis/supplementary_data_1.py", out / "Supplementary_Data_1.xlsx"], env)
+    run(["analysis/refinement_auc_table.py", merged, analysis, out], env, stdout=subprocess.DEVNULL)
     print(f"done: {out}")
 
 

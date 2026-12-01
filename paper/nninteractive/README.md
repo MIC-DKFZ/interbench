@@ -29,8 +29,9 @@ It takes about 20 s and writes to `paper/nninteractive/output/`:
 2. `analysis/`: the µSAM2 comparison on its 21 test sets, per case (`analysis/microscopy_per_case.py`; 416 and 433 are
    the same volumes with different targets and are pooled per image where all datasets are summarised).
 3. `figures/`: one folder per figure with PNG, PDF, SVG and the tables the panels were drawn from.
-4. `statistics.txt` (paired Wilcoxon signed-rank tests with Holm correction for Fig. 3a-c, `analysis/statistics.py`)
-   and `Supplementary_Data_1.xlsx` (`analysis/supplementary_data_1.py`).
+4. `statistics.txt` (paired Wilcoxon signed-rank tests with Holm correction for Fig. 3a-c, `analysis/statistics.py`),
+   `Supplementary_Data_1.xlsx` (`analysis/supplementary_data_1.py`) and `refinement_auc_table.{csv,tex}` (Suppl.
+   Table 4, `analysis/refinement_auc_table.py`).
 
 | Output folder | Paper | Content |
 |---|---|---|

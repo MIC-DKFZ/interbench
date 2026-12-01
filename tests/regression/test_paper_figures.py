@@ -5,13 +5,14 @@ Runs paper/nninteractive/reproduce.py on the published result summaries (paper/n
   installed matplotlib is the version the paper figures were rendered with (other versions draw slightly different
   pixels); PDF and SVG embed a creation date and are not compared,
 - the statistics output byte for byte,
-- every cell of Supplementary Data 1 (value and number format).
+- every cell of Supplementary Data 1 (value and number format), and every value of Suppl. Table 4.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import warnings
@@ -62,6 +63,8 @@ def test_reproduce_paper(tmp_path):
     assert _md5(tmp_path / "statistics.txt") == reference["statistics.txt"], "statistics output changed"
     assert workbook_digest(tmp_path / "Supplementary_Data_1.xlsx") == reference["Supplementary_Data_1.xlsx"], \
         "Supplementary Data 1 changed"
+    table = re.findall(r"& (\d+\.\d) & (\d+\.\d) & (\d+\.\d) \\\\", (tmp_path / "refinement_auc_table.tex").read_text())
+    assert [list(v) for v in table] == reference["refinement_auc_table"], "Suppl. Table 4 changed"
     if not same_matplotlib:
         warnings.warn(f"PNGs not compared: matplotlib {matplotlib.__version__}, the paper figures were rendered "
                       f"with {reference['matplotlib']}")
