@@ -165,7 +165,7 @@ class nnInteractiveModel(InteractiveModel):
                 "napari is required for debug visualization. Install with `pip install napari pyqt5`."
             ) from exc
 
-        viewer = napari.Viewer(title="interbench.nninteractivev2 debug")
+        viewer = napari.Viewer(title="interbench.nninteractive debug")
         viewer.add_image(self._image.astype(np.float32), name="image", colormap="gray")
         viewer.add_labels(seg.astype(np.uint8), name="seg")
 

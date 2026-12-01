@@ -59,7 +59,7 @@ AX = 'point__interactive__3d__axial__axial_error__10steps'
 POINT = {**{m: 'point__interactive__2d_slice_wise__axial__axial_error__10steps' for m in TWO_D},
          **{m: AX for m in ['sam2video', 'medsam2', 'sammed3d', 'vista3d', 'usam2_t', 'usam2_l', 'usam2_rec', 'nninteractive']},
          'segvol': 'point__interactive__3d__axial__axial_fn_error__10steps'}
-# Every point run has its own timed run (no stand-in times).
+# Every point run has its own timed run.
 TIME_STRATEGY = {}
 AXBOX = 'box__static__3d_single_slice__axial'
 BOX = {m: 'box__static__2d_per_slice__3d__interpolation_1parts' for m in ['sam', 'sam2', 'sam3', 'sammed2d', 'scribbleprompt', 'medsam']}
