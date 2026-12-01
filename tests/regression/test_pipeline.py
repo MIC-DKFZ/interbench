@@ -131,3 +131,9 @@ def test_run_evaluate_pool(tmp_path, monkeypatch):
             df = df[[c for c in df.columns if "time" not in c]]
             out[f"csv|{csv.name}"] = json.loads(df.round(10).to_json(orient="split"))
     check_reference("pipeline", out)
+
+    from interbench.evaluation.export_objects import export_objects
+
+    table = export_objects(results, tmp_path / "objects.csv.gz", datasets=[DATASET_ID])
+    expected = sorted(round(v["dice"], 10) for k, v in out.items() if k.startswith("result|"))
+    assert sorted(table["dice"].round(10)) == expected  # every evaluated object exactly once

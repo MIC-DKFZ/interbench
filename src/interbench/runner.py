@@ -639,6 +639,14 @@ def _cmd_pool(args) -> None:
     process_results(results_root, overwrite=args.overwrite)
 
 
+def _cmd_objects(args) -> None:
+    from interbench.evaluation.export_objects import export_objects
+
+    results_root = Path(args.results_dir) if args.results_dir else get_results_root()
+    df = export_objects(results_root, Path(args.out), datasets=args.datasets, models=args.models)
+    logger.info(f"Wrote {len(df)} rows to {args.out}")
+
+
 def _cmd_all(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
     from interbench.evaluation.collect_results import process_results
@@ -712,6 +720,13 @@ def main() -> None:
     p_pool.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_pool.add_argument("--overwrite", action="store_true", help="Overwrite existing summary CSVs")
     p_pool.set_defaults(func=_cmd_pool)
+
+    p_obj = sub.add_parser("objects", help="Export the per-object results (results.json) as one table")
+    p_obj.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
+    p_obj.add_argument("--out", required=True, help="Output table (.csv, .tsv, optionally .gz)")
+    p_obj.add_argument("--datasets", type=int, nargs="+", default=None, help="Only these dataset identifiers")
+    p_obj.add_argument("--models", nargs="+", default=None, help="Only these models")
+    p_obj.set_defaults(func=_cmd_objects)
 
     p_all = sub.add_parser("all", help="Run inference + evaluate + pool")
     p_all.add_argument("-c", "--config", default="configs/sam.yaml")
