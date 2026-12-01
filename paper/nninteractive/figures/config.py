@@ -18,10 +18,10 @@ import pandas as pd
 
 
 # --- Inputs and outputs ---------------------------------------------------
-# Inputs: the paper's result summaries (collect_results output, 137 + 139 merged per image), see ../README.md.
-# Override the folder with INTERBENCH_PAPER_RESULTS, the output folder with INTERBENCH_PAPER_FIGURES.
+# Inputs: the paper's result summaries with 137 + 139 merged per image, written by ../reproduce.py (step 1) to
+# output/merged. Override the folder with INTERBENCH_PAPER_RESULTS, the output folder with INTERBENCH_PAPER_FIGURES.
 PAPER_DIR = Path(__file__).resolve().parents[1]
-RESULTS_DIR = Path(os.environ.get("INTERBENCH_PAPER_RESULTS", PAPER_DIR / "results" / "merged"))
+RESULTS_DIR = Path(os.environ.get("INTERBENCH_PAPER_RESULTS", PAPER_DIR / "output" / "merged"))
 
 # Benchmark v3. Per-model results of the point and box runs: dice_summary*, time_summary*
 INPUT_DIR = RESULTS_DIR / "main"

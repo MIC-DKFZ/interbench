@@ -1,0 +1,32 @@
+dataset	name	modality	target	images	objects
+081	Mouse tumour micro-CT	micro-CT, whole-body mouse	subcutaneous tumours	452	590
+096	Pediatric-CT-SEG	CT, paediatric	organs	50	750
+137	HCC-TACE-Seg	CT, abdomen	liver (including tumours) and liver tumours	65	160
+138	Adrenal-ACC-Ki67-Seg	CT, abdomen	adrenocortical carcinoma	52	52
+140	RIDER Lung CT	CT, chest	lung tumours	58	59
+164	VEELA	CT, abdomen	liver, hepatic and portal veins	20	60
+204	BrainMetShare	MRI (T1, post-contrast)	brain metastases	105	684
+258	Bladder cancer MRI	MRI (T2), pelvis, multicentre	bladder cancer	221	278
+268	SATA 2013 canine legs	MRI (2 sequences), dog	thigh muscles (7–8 per image)	44	312
+275	Calf muscle MRI	MRI (Dixon), calf	9 muscles or muscle groups	25	225
+276	Thigh muscle MRI	MRI (Dixon), thigh	13 muscles	25	325
+285	RECIST CT	CT, thorax and abdomen	primary tumours, metastases, lymph nodes	58	434
+288	Spinal-Multiple-Myeloma-SEG	dual-energy CT (40 keV), spine	bone lesions	67	335
+291	WORC lipomatous tumours	MRI (T1)	lipoma, well-differentiated liposarcoma	114	115
+293	WORC liver tumours	MRI (mostly T2), liver	HCC, cholangiocarcinoma, adenoma, FNH	186	187
+294	WORC GIST	CT, abdomen	GIST and tumours that mimic it	247	247
+297	PENGWIN 2026	CT, pelvis and femur	bone fragments after trauma	100	656
+330	TRUSTED	3D ultrasound, abdomen	kidney	59	59
+331	ColonVessels, arteries	CT, arterial phase	mesenteric arteries	25	375
+332	ColonVessels, veins	CT, venous phase	mesenteric veins	25	373
+336	AHFP pig cardiac CT	cardiac CT with contrast, pig	whole heart, left ventricle cavity	10	20
+341	Ant brains	micro-CT, ant heads	brain	28	28
+342	SKM-TEA	MRI (qDESS), knee	cartilage (4), menisci (2)	50	300
+355	PlantSeg ovules	confocal, Arabidopsis ovules	cells	31	200
+361	CShaper	confocal, C. elegans embryos	cells	75	200
+362	BlastoSPIM	light-sheet, mouse preimplantation embryos	nuclei	200	200
+378	NISB	synthetic EM and expansion LM	neurites	32	200
+399	MitoNet benchmark volumes	volume EM, five tissues and species	mitochondria	5	200
+410	MitoANF	SBF-SEM, mouse auditory nerve fibres	mitochondria	12	200
+435	Mouse embryo ultrasound	high-frequency ultrasound (40 MHz), mouse embryos in utero	body, brain ventricles	88	290
+751	ACRIN 6668	FDG-PET	lung cancer lesions	44	77

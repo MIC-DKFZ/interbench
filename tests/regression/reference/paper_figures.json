@@ -1,4 +1,5 @@
 {
+ "Supplementary_Data_1.xlsx": "daef8b9b8c8d32769ec6bf131d0ddbc3",
  "files": {
   "Figure3 - Quantitative Results/Figure3 - Quantitative Results.png": "6445ed1c77de8051b2196f181a286806",
   "Figure3 - Quantitative Results/Figure3 - Quantitative Results_curves.csv": "ffdefd7cd3608e1928319218349e4ca4",
@@ -22,6 +23,12 @@
   "FigureSup4 - Quantitative Results CT Datasets/inputs/dice_summary_interactive_dense.csv": "93eaaf9c417407c3345a16074391c853",
   "FigureSup4 - Quantitative Results CT Datasets/inputs/iteration_types_dice_summary_interactive.csv": "79d1affe476613f70c5c35ccb56a3f58",
   "FigureSup4 - Quantitative Results CT Datasets/inputs/iteration_types_dice_summary_interactive_dense.csv": "ad26de704fe02bd9b319a703d1dfef58",
+  "SuppFig10_prerelease/SuppFig10_prerelease.png": "933ac6653c899a8f44650c49c8aa6bff",
+  "SuppFig10_prerelease/SuppFig10_prerelease_curves.csv": "f68ae0d0d240c59ae37e3bb5d42368e9",
+  "SuppFig1_by_image_type/SuppFig1_by_image_type.png": "5ee3fb9821a75931c5bf2cbf6b9381d8",
+  "SuppFig1_by_image_type/SuppFig1_by_image_type_curves.csv": "9a7bdf5c6d0e5f1ba35102e8d8ab3540",
+  "SuppFig9_musam2/SuppFig9_musam2.png": "97fbe45ac10eee914d16fa000d077ae5",
+  "SuppFig9_musam2/SuppFig9_musam2_curves.csv": "597d89a2ec966e62e19e9e303c821e55",
   "TableSup1 - Method Overview/TableSup1 - Method Overview.png": "cae7caa06cb1cde79b92dcd94a272ba7",
   "TableSup1 - Method Overview/TableSup1 - Method Overview_data.csv": "4731d2196ef4d2de8090af0e6fe5098e",
   "TableSup1 - Method Overview/TableSup1 - Method Overview_table.md": "c7cfc0529f668e882233ecf327eb331b",
@@ -29,5 +36,6 @@
  },
  "matplotlib": "3.10.5",
  "note": "The two _timings.md notes differ from the paper exports on purpose: their text described an earlier, untimed stand-in run.",
- "source": "the figure exports used in the paper"
+ "source": "the figure exports, statistics output and Supplementary Data 1 used in the paper",
+ "statistics.txt": "bfbe11085d6f902af62e765f138178a2"
 }

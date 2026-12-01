@@ -1,0 +1,14 @@
+model,strategy,seed,n_datasets,iter_0,iter_1,iter_2,iter_3,iter_4,iter_5,iter_6,iter_7,iter_8,iter_9,iter_10,auc
+medsam2,point__interactive__3d__axial__axial_error__10steps,42,32,0.4713,0.4,0.4563,0.4845,0.507,0.5343,0.5449,0.5603,0.5763,0.5863,0.5942,0.5196
+nninteractive,point__interactive__3d__axial__axial_error__10steps,42,32,0.6476,0.7504,0.8052,0.8375,0.8558,0.8686,0.8779,0.8841,0.8895,0.8937,0.8971,0.837
+sam,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.1687,0.4389,0.6304,0.7356,0.7961,0.8317,0.8549,0.8713,0.8831,0.8917,0.8988,0.7274
+sam2,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.251,0.4131,0.532,0.6197,0.6836,0.7307,0.7656,0.7903,0.8086,0.8248,0.8381,0.6598
+sam2video,point__interactive__3d__axial__axial_error__10steps,42,32,0.1884,0.2477,0.2839,0.3027,0.3175,0.3391,0.3566,0.3753,0.3995,0.4172,0.4316,0.3327
+sam3,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.3975,0.5766,0.6898,0.7634,0.8097,0.8395,0.8596,0.8734,0.8828,0.8904,0.8972,0.7709
+sammed2d,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.4378,0.4946,0.5309,0.5578,0.5795,0.5982,0.6147,0.6292,0.6424,0.6542,0.665,0.5822
+sammed3d,point__interactive__3d__axial__axial_error__10steps,42,32,0.3605,0.4294,0.4727,0.5044,0.5278,0.5453,0.5588,0.5691,0.5765,0.5805,0.5832,0.5189
+scribbleprompt,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.4717,0.6457,0.7347,0.7847,0.8153,0.8354,0.8496,0.8599,0.868,0.8743,0.8788,0.7835
+segvol,point__interactive__3d__axial__axial_fn_error__10steps,42,32,0.2629,0.3101,0.3386,0.3509,0.3586,0.361,0.3637,0.3675,0.3697,0.3711,0.3718,0.3478
+usam2_l,point__interactive__3d__axial__axial_error__10steps,42,32,0.3004,0.2905,0.2869,0.2875,0.2894,0.2907,0.2933,0.2963,0.2986,0.3004,0.3034,0.2943
+usam2_t,point__interactive__3d__axial__axial_error__10steps,42,32,0.3292,0.3472,0.3622,0.375,0.3851,0.3939,0.4028,0.4089,0.4155,0.4203,0.4264,0.3879
+vista3d,point__interactive__3d__axial__axial_error__10steps,42,32,0.3059,0.3376,0.3637,0.3899,0.4121,0.4299,0.4474,0.4604,0.4766,0.4868,0.4997,0.4191

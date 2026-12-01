@@ -1,0 +1,6 @@
+model,strategy,seed,n_datasets,iter_0,iter_1,iter_2,iter_3,iter_4,iter_5,iter_6,iter_7,iter_8,iter_9,iter_10
+nninteractive,box__interactive__3d_single_slice__all_axes__all_axes_error__10steps,42,32,0.521,0.3258,0.3251,0.3133,0.3055,0.3007,0.292,0.2866,0.2946,0.2966,0.2869
+nninteractive,lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps,42,32,0.433,0.2405,0.2304,0.2214,0.2131,0.2073,0.216,0.2107,0.2062,0.1999,0.2011
+nninteractive,lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps,42,32,0.4559,0.2822,0.2628,0.2583,0.2443,0.2345,0.2336,0.2307,0.2282,0.2274,0.2283
+nninteractive,random__interactive__3d_single_slice__random__3d_error__10steps,42,32,0.455,0.2995,0.2753,0.2581,0.2497,0.2426,0.2359,0.2343,0.2312,0.2223,0.226
+nninteractive,scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps,42,32,0.5588,0.3768,0.2928,0.2662,0.2457,0.2518,0.2321,0.2242,0.2211,0.2235,0.2192

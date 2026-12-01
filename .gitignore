@@ -28,3 +28,6 @@ configs/reruns/
 **/playground
 **/plotting
 **/paper_plots
+
+# outputs of paper/nninteractive/reproduce.py
+paper/nninteractive/output/

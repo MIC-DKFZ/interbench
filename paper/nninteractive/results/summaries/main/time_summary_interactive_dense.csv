@@ -1,0 +1,14 @@
+model,strategy,seed,n_datasets,iter_0,iter_1,iter_2,iter_3,iter_4,iter_5,iter_6,iter_7,iter_8,iter_9,iter_10
+medsam2,point__interactive__3d__axial__axial_error__10steps,42,32,3.622,3.6516,3.6581,3.6776,3.683,3.6988,3.7058,3.7223,3.7257,3.7424,3.7463
+nninteractive,point__interactive__3d__axial__axial_error__10steps,42,32,0.1879,0.1391,0.1309,0.1213,0.1153,0.1137,0.1105,0.1121,0.1076,0.1071,0.1104
+sam,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,19.0183,0.3227,0.2935,0.2938,0.2922,0.293,0.2923,0.2937,0.2934,0.295,0.2972
+sam2,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,6.7508,0.3234,0.2916,0.292,0.2914,0.2921,0.2916,0.2926,0.2915,0.2959,0.2946
+sam2video,point__interactive__3d__axial__axial_error__10steps,42,32,33.3499,34.6511,35.6249,36.5653,37.3755,38.1194,38.7805,39.4277,39.9711,40.4987,40.9435
+sam3,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,15.7323,0.3766,0.3332,0.3332,0.3326,0.3345,0.3329,0.3338,0.3337,0.3378,0.3376
+sammed2d,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,1.3533,0.2594,0.2594,0.2597,0.2603,0.2598,0.2604,0.2598,0.2599,0.2598,0.2635
+sammed3d,point__interactive__3d__axial__axial_error__10steps,42,32,0.5175,0.4562,0.4543,0.4569,0.455,0.4542,0.4578,0.4571,0.4569,0.4567,0.4551
+scribbleprompt,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.1238,0.1224,0.1221,0.1224,0.1225,0.1224,0.1225,0.1222,0.1225,0.1225,0.1227
+segvol,point__interactive__3d__axial__axial_fn_error__10steps,42,32,1.4218,0.7031,0.606,0.5732,0.5647,0.5578,0.5529,0.5468,0.5452,0.5451,0.543
+usam2_l,point__interactive__3d__axial__axial_error__10steps,42,32,2.9847,2.5662,2.5704,2.6896,2.8107,2.935,3.0522,3.1701,3.2878,3.4118,3.5299
+usam2_t,point__interactive__3d__axial__axial_error__10steps,42,32,2.9886,2.5965,2.6071,2.7132,2.822,2.9441,3.0601,3.1769,3.2832,3.4036,3.5199
+vista3d,point__interactive__3d__axial__axial_error__10steps,42,32,2.5719,3.8594,3.9759,4.0977,4.2157,4.3536,4.4876,4.6183,4.7596,4.9071,5.0572
