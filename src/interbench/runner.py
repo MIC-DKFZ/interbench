@@ -668,6 +668,13 @@ def _cmd_fetch_upstream(args) -> None:
     fetch_upstream(args.names)
 
 
+def _cmd_plot(args) -> None:
+    from interbench.plotting import plot_all
+
+    written = plot_all(Path(args.summaries), Path(args.out))
+    logger.info(f"Wrote {len(written)} plots and tables to {args.out}")
+
+
 def _cmd_all(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
     from interbench.evaluation.collect_results import process_results
@@ -762,6 +769,11 @@ def main() -> None:
     p_jobs.add_argument("--parts", default=None, help="YAML mapping dataset id -> number of case shards (default 1)")
     p_jobs.add_argument("--profile", default=None, help="Cluster profile; wraps the commands for its scheduler")
     p_jobs.set_defaults(func=_cmd_jobs)
+
+    p_plot = sub.add_parser("plot", help="Standard plots from the summaries of interbench pool")
+    p_plot.add_argument("--summaries", required=True, help="Folder with the CSVs written by interbench pool")
+    p_plot.add_argument("--out", required=True)
+    p_plot.set_defaults(func=_cmd_plot)
 
     p_up = sub.add_parser("fetch-upstream", help="Fetch the upstream code of the methods at their pinned commits")
     p_up.add_argument("names", nargs="*", help="Only these (default: all; see interbench.models.upstream)")

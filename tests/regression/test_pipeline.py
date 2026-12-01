@@ -147,3 +147,15 @@ def test_run_evaluate_pool(tmp_path, monkeypatch):
         full = full[full.model == "regression_dummy_3d"].reset_index(drop=True)
         cols = [c for c in full.columns if "time" not in c]
         pd.testing.assert_frame_equal(part[cols], full[cols])
+
+    # standard plots: every interactive and static strategy, and the AUC table equal to the pooled one
+    from interbench.plotting import plot_all
+
+    written = plot_all(results, tmp_path / "plots")
+    assert all(p.exists() for p in written)
+    names = {p.name for p in written}
+    assert {f"refinement__{s}.png" for s in STRATEGIES_3D + STRATEGIES_2D if "interactive" in s} <= names
+    auc = pd.read_csv(tmp_path / "plots" / "auc.csv")
+    dense = pd.read_csv(results / "dice_summary_interactive_dense.csv")
+    merged = auc.merge(dense[["model", "strategy", "seed", "auc"]], on=["model", "strategy", "seed"])
+    assert len(merged) == len(dense) and (merged.auc_x == merged.auc_y).all()

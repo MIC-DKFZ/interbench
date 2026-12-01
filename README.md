@@ -89,6 +89,7 @@ interbench run -c config.yaml [--datasets 140] [--part 0 --nparts 4]   # inferen
 interbench evaluate -c config.yaml --workers 8                         # Dice (and optionally NSD) per object
 interbench pool --results-dir $INTERBENCH_RESULTS                       # summary tables
 interbench objects --results-dir $INTERBENCH_RESULTS --out objects.csv.gz   # per-object results as one table
+interbench plot --summaries $INTERBENCH_RESULTS --out plots/              # refinement curves, Dice vs time, static Dice, AUC
 ```
 
 `run` skips objects whose predictions exist, so interrupted jobs can simply be started again.
