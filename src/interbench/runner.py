@@ -626,8 +626,8 @@ def _cmd_run(args) -> None:
 def _cmd_evaluate(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
 
-    cfg = load_config(args.config)
-    results_root = get_results_root()
+    cfg = load_config(args.config) if args.config else None
+    results_root = Path(args.results_dir) if args.results_dir else get_results_root()
     evaluate_all(results_root, n_workers=args.workers, cfg=cfg)
 
 
@@ -662,6 +662,12 @@ def _cmd_jobs(args) -> None:
     logger.info(f"Wrote {len(jobs)} jobs to {args.out}")
 
 
+def _cmd_fetch_upstream(args) -> None:
+    from interbench.models.upstream import main as fetch_upstream
+
+    fetch_upstream(args.names)
+
+
 def _cmd_all(args) -> None:
     from interbench.evaluation.evaluate import evaluate_all
     from interbench.evaluation.collect_results import process_results
@@ -681,7 +687,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command")
 
     p_run = sub.add_parser("run", help="Run inference (save predictions only)")
-    p_run.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_run.add_argument("-c", "--config", required=True)
     p_run.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
 
     p_run.add_argument(
@@ -721,7 +727,9 @@ def main() -> None:
     p_run.set_defaults(func=_cmd_run)
 
     p_eval = sub.add_parser("evaluate", help="Compute metrics from saved predictions")
-    p_eval.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_eval.add_argument("-c", "--config", default=None,
+                        help="Evaluate only the settings of this config (default: every setting in the results folder)")
+    p_eval.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_eval.add_argument("--workers", type=int, default=4)
     p_eval.set_defaults(func=_cmd_evaluate)
 
@@ -755,8 +763,12 @@ def main() -> None:
     p_jobs.add_argument("--profile", default=None, help="Cluster profile; wraps the commands for its scheduler")
     p_jobs.set_defaults(func=_cmd_jobs)
 
+    p_up = sub.add_parser("fetch-upstream", help="Fetch the upstream code of the methods at their pinned commits")
+    p_up.add_argument("names", nargs="*", help="Only these (default: all; see interbench.models.upstream)")
+    p_up.set_defaults(func=_cmd_fetch_upstream)
+
     p_all = sub.add_parser("all", help="Run inference + evaluate + pool")
-    p_all.add_argument("-c", "--config", default="configs/sam.yaml")
+    p_all.add_argument("-c", "--config", required=True)
     p_all.add_argument("--workers", type=int, default=4)
     p_all.add_argument(
         "--overwrite-summaries",

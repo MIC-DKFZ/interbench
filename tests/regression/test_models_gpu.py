@@ -127,6 +127,13 @@ def test_model(model, data_root, tmp_path):
         pytest.skip(reason)
     if not _checkpoint_available(model):
         pytest.skip(f"no checkpoint for {model} below INTERBENCH_MODELS")
+    upstream = {"medsam": "medsam", "medsam2": "medsam2", "sammed2d": "sammed2d", "sammed3d": "sammed3d",
+                "segvol": "segvol", "vista3d": "vista3d"}.get(model)
+    if upstream:
+        from interbench.models.upstream import checkout
+
+        if not checkout(upstream).is_dir():
+            pytest.skip(f"upstream code of {model} not fetched (interbench fetch-upstream {upstream})")
     main, every = MODELS[model]
     strategies = [main] if MODE == "quick" else every
     name = f"gpu_{MODE}_{model}"

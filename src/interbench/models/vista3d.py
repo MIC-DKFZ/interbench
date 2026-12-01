@@ -47,17 +47,10 @@ import torch
 import torch.nn.functional as F
 from loguru import logger
 
-import interbench
 from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
-from interbench.models.utils.vista3d.scripts.infer import InferClass
-from interbench.models.utils.vista3d.scripts.infer import infer_wrapper
-from interbench.models.utils.vista3d.scripts.sliding_window import point_based_window_inferer
-from interbench.models.utils.vista3d.scripts.utils.trans_utils import (
-    get_largest_connected_component_point,
-)
 from monai.data import decollate_batch, list_data_collate
 import monai
 
@@ -70,13 +63,19 @@ class Vista3DModel(InteractiveModel):
     resample_spacing = (1.5, 1.5, 1.5)  # the bundle's Spacingd
 
     def _load_model(self) -> None:
-        interbench_root = os.path.dirname(interbench.__file__)
-        config_file = os.path.join(
-            interbench_root, "models", "utils", "vista3d", "configs", "infer.yaml"
+        from interbench.models.upstream import load, path
+
+        # The upstream inference code (VISTA @ f73d7c2, see interbench.models.upstream) with its bundle config; the
+        # checkpoint comes from INTERBENCH_MODELS instead of the config's Hugging Face download.
+        infer, sliding_window, trans_utils = load(
+            "vista3d", "scripts.infer", "scripts.sliding_window", "scripts.utils.trans_utils"
         )
-        self.model = InferClass(
-            config_file=config_file,
-            checkpoint_path=str(self.checkpoint_path),
+        self._infer_wrapper = infer.infer_wrapper
+        self._point_based_window_inferer = sliding_window.point_based_window_inferer
+        self._largest_cc_point = trans_utils.get_largest_connected_component_point
+        self.model = infer.InferClass(
+            config_file=str(path("vista3d", "vista3d/configs/infer.yaml")),
+            **{"infer#ckpt_name": str(self.checkpoint_path), "huggingface#enabled": False},
         )
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
@@ -143,7 +142,7 @@ class Vista3DModel(InteractiveModel):
     def _infer(self, point: np.ndarray, point_label: np.ndarray):
         """One upstream ``InferClass.infer`` step (infer.py L184-277) on the cached batch."""
         batch_data = deepcopy(self._batch_data)
-        sw_inferer = partial(point_based_window_inferer, point_start=0)
+        sw_inferer = partial(self._point_based_window_inferer, point_start=0)
 
         device_pairs = [
             (self.device, self.device),
@@ -161,7 +160,7 @@ class Vista3DModel(InteractiveModel):
                             inputs=batch_data["image"].to(dev_in),
                             roi_size=self.model.patch_size,
                             sw_batch_size=1,
-                            predictor=partial(infer_wrapper, model=self.model.model),
+                            predictor=partial(self._infer_wrapper, model=self.model.model),
                             mode="gaussian",
                             overlap=0.625,
                             progress=True,
@@ -186,7 +185,7 @@ class Vista3DModel(InteractiveModel):
                     # batch_data["pred"], so the in-place LCC below also applies to it.
                     self._prev_mask = batch_data["pred"]
 
-                    batch_data["pred"] = get_largest_connected_component_point(
+                    batch_data["pred"] = self._largest_cc_point(
                         batch_data["pred"], point_coords=point, point_labels=point_label
                     )
                     batch_data["image"] = batch_data["image"].to("cpu")

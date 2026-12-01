@@ -116,9 +116,7 @@ class MedSAM2Model(InteractiveModel):
     # ------------------------------------------------------------------ #
 
     def _load_model(self) -> None:
-        from interbench.models.utils.MedSAM2.build import (
-            build_medsam2_video_predictor,
-        )
+        from interbench.models.medsam2_build import build_medsam2_video_predictor
 
         self.predictor = build_medsam2_video_predictor(
             config_file="sam2.1_hiera_t512.yaml",

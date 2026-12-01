@@ -35,13 +35,15 @@ class SAMMed2DModel(InteractiveModel):
     _image_size = 256
 
     def _load_model(self) -> None:
-        from interbench.models.utils.SAMMed2D_segment_anything import sam_model_registry  # type: ignore
+        from interbench.models.upstream import load, torch_load_full
 
+        (segment_anything,) = load("sammed2d", "segment_anything")  # SAM-Med2D's segment_anything (with adapters)
         args = Namespace()
         args.image_size = self._image_size
         args.encoder_adapter = True
         args.sam_checkpoint = str(self.checkpoint_path)
-        self.model = sam_model_registry["vit_b"](args).to(self.device).eval()
+        with torch_load_full():  # the released checkpoint holds more than tensors
+            self.model = segment_anything.sam_model_registry["vit_b"](args).to(self.device).eval()
         self._pixel_mean = self.model.pixel_mean.squeeze().cpu().numpy()
         self._pixel_std = self.model.pixel_std.squeeze().cpu().numpy()
 

@@ -28,7 +28,6 @@ Any other missing / unexpected key is not reconciled: the load then falls back t
 from __future__ import annotations
 
 import os
-import sys
 from argparse import Namespace
 from pathlib import Path
 
@@ -41,11 +40,48 @@ from interbench.models.base import InteractiveModel
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
-from interbench.models.utils.SegVol_segment_anything.monai_inferers_utils import (
-    sliding_window_inference,
-)
-from interbench.models.utils.SegVol_segment_anything import sam_model_registry
-from interbench.models.utils.SegVol_segment_anything.network.model import SegVol
+
+def _load_segvol():
+    """The upstream modules (SegVol @ 733f71f, see interbench.models.upstream), with two adaptations applied once:
+    - MONAI >= 1.4 renamed ViT's ``pos_embed`` argument to ``proj_type``; the encoder is built with the new name.
+    - Clicks are clamped into the volume before they become the binary point map of a zoom-in window (a click at the
+      border of a window can otherwise round to one voxel outside it).
+    """
+    from interbench.models.upstream import load
+
+    sav, build_sam, network_model, inferers = load(
+        "segvol", "segment_anything_volumetric", "segment_anything_volumetric.build_sam", "network.model",
+        "utils.monai_inferers_utils",
+    )
+    if not getattr(inferers, "_interbench_adapted", False):
+        vit = build_sam.ViT
+
+        def ViT(*args, pos_embed=None, **kwargs):  # noqa: N802 - replaces the class name
+            return vit(*args, proj_type=pos_embed, **kwargs)
+
+        build_points = inferers.build_binary_points
+
+        def build_binary_points(points, labels, shape):
+            points = torch.clamp(points, min=torch.tensor([0, 0, 0]), max=torch.tensor(shape) - 1)
+            return build_points(points, labels, shape)
+
+        build_sam.ViT = ViT
+        inferers.build_binary_points = build_binary_points
+        inferers._interbench_adapted = True
+    return sav.sam_model_registry, network_model.SegVol, inferers.sliding_window_inference
+
+
+def _tokenizer_dir() -> str:
+    """The CLIP tokenizer files of the released model (Hugging Face BAAI/SegVol), in a folder of their own, so the
+    tokenizer loads without the repository's custom model code."""
+    from huggingface_hub import snapshot_download
+
+    from interbench.models.upstream import upstream_root
+
+    return snapshot_download(
+        "BAAI/SegVol", local_dir=upstream_root() / "segvol-tokenizer",
+        allow_patterns=["tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt", "special_tokens_map.json"],
+    )
 
 _TEXT_MODEL_PREFIX = "text_encoder.clip_text_model.text_model."
 _UNUSED_CROSS_ATTN = (".cross_attn.", ".norm_cross_attn.")
@@ -154,17 +190,14 @@ class SegVolModel(InteractiveModel):
     _spatial_size = (32, 256, 256)
 
     def _load_model(self) -> None:
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        if script_dir not in sys.path:
-            sys.path.append(script_dir)
-
+        sam_model_registry, SegVol, self._sliding_window_inference = _load_segvol()  # noqa: N806
         args = Namespace(
             test_mode=True,
             resume=str(self.checkpoint_path),
             infer_overlap=0.5,
             spatial_size=self._spatial_size,
             patch_size=(4, 16, 16),
-            clip_ckpt=str(self.checkpoint_path),
+            clip_ckpt=_tokenizer_dir(),
         )
         sam = sam_model_registry["vit"](args=args)
         model = SegVol(
@@ -313,7 +346,7 @@ class SegVolModel(InteractiveModel):
             prompt_ref = (bp_crop[None, None], global_pred[None, None])
 
         # Zoom-in with sliding window inference and prompt reflection
-        logits_roi = sliding_window_inference(
+        logits_roi = self._sliding_window_inference(
             img_crop_roi.cuda(),
             prompt_ref,
             spatial,

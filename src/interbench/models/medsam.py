@@ -63,9 +63,10 @@ class MedSAMModel(InteractiveModel):
     supported_prompt_types = {"boxes"}
 
     def _load_model(self) -> None:
-        from interbench.models.utils.MedSAM_segment_anything import sam_model_registry
+        from interbench.models.upstream import load
 
-        self.model = sam_model_registry["vit_b"](checkpoint=str(self.checkpoint_path))
+        (segment_anything,) = load("medsam", "segment_anything")  # MedSAM's copy of segment_anything
+        self.model = segment_anything.sam_model_registry["vit_b"](checkpoint=str(self.checkpoint_path))
         self.model = self.model.to(self.device).eval()
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):

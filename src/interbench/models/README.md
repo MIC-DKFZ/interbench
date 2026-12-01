@@ -2,7 +2,9 @@
 
 Each model is a thin wrapper (`<name>.py`) around the official release, registered under its
 name in `registry.py` (default checkpoints in `CHECKPOINT_REGISTRY`, relative to
-`INTERBENCH_MODELS`). Vendored upstream code lives in `utils/` and is treated as third party.
+`INTERBENCH_MODELS`). Methods that are not installable packages use the code of their official repository at a
+pinned commit, fetched with `interbench fetch-upstream` (`upstream.py` lists repositories, commits and licenses);
+nothing of it is copied into this repository.
 The wrappers follow the official inference code as closely as possible; where the benchmark
 needs something upstream does not provide (e.g. multi-round refinement, 2D models on 3D
 volumes), the choice is ours and listed below. Each module docstring has the line-level

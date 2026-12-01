@@ -94,7 +94,7 @@ def _build_sam2_video(models_root, device: str):
             device=device,
             mode="eval",
             hydra_overrides_extra=[
-                "++model._target_=interbench.models.utils.MedSAM2.predictor_npz.SAM2VideoPredictorNPZ",
+                "++model._target_=interbench.models.sam2_npz_predictor.SAM2VideoPredictorNPZ",
             ],
         )
 

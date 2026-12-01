@@ -64,11 +64,10 @@ class SAMMed3DModel(InteractiveModel):
     _patch_size = 128
 
     def _load_model(self) -> None:
-        from interbench.models.utils.SAMMed3D_segment_anything.build_sam3D import (
-            build_sam3D_vit_b_ori,
-        )
+        from interbench.models.upstream import load
 
-        model = build_sam3D_vit_b_ori(checkpoint=None)
+        (build_sam3D,) = load("sammed3d", "segment_anything.build_sam3D")
+        model = build_sam3D.build_sam3D_vit_b_ori(checkpoint=None)
         if self.checkpoint_path is not None:
             state = torch.load(
                 str(self.checkpoint_path), map_location=self.device, weights_only=False

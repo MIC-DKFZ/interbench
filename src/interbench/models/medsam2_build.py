@@ -1,7 +1,8 @@
 """Build a MedSAM2 video predictor from checkpoint + Hydra config.
 
 Mirrors ``sam2.build_sam.build_sam2_video_predictor_npz`` from the official
-MedSAM2 repository but uses our vendored :class:`SAM2VideoPredictorNPZ`.
+MedSAM2 repository, with the SAM 2 package and our :class:`SAM2VideoPredictorNPZ`. The model config is the
+release's ``sam2/configs/sam2.1_hiera_t512.yaml`` (MedSAM2 @ 0037c91, see interbench.models.upstream).
 """
 
 from __future__ import annotations
@@ -17,12 +18,8 @@ from hydra.utils import instantiate
 
 logger = logging.getLogger(__name__)
 
-_CONFIGS_DIR = str(Path(__file__).resolve().parent / "configs")
-
-# Fully-qualified target for our vendored NPZ predictor
-_NPZ_TARGET = (
-    "interbench.models.utils.MedSAM2.predictor_npz.SAM2VideoPredictorNPZ"
-)
+# Fully-qualified target of the NPZ predictor
+_NPZ_TARGET = "interbench.models.sam2_npz_predictor.SAM2VideoPredictorNPZ"
 
 
 def build_medsam2_video_predictor(
@@ -35,7 +32,7 @@ def build_medsam2_video_predictor(
     Parameters
     ----------
     config_file : str
-        YAML config file name inside the vendored ``configs/`` directory.
+        YAML config file name inside the release's ``sam2/configs/`` directory.
     ckpt_path : str or Path, optional
         Path to a MedSAM2 checkpoint (e.g. ``MedSAM2_latest.pt``).
     device : str
@@ -51,9 +48,10 @@ def build_medsam2_video_predictor(
         "++model.fill_hole_area=8",
     ]
 
-    # Use our vendored configs directory
+    from interbench.models.upstream import path
+
     GlobalHydra.instance().clear()
-    with initialize_config_dir(config_dir=_CONFIGS_DIR, version_base="1.2"):
+    with initialize_config_dir(config_dir=str(path("medsam2", "sam2/configs")), version_base="1.2"):
         cfg = compose(config_name=config_file, overrides=hydra_overrides)
     OmegaConf.resolve(cfg)
     model = instantiate(cfg.model, _recursive_=True)

@@ -63,13 +63,9 @@ class SAMModel(InteractiveModel):
     supported_prompt_types = {"points", "boxes"}
 
     def _load_model(self) -> None:
-        from interbench.models.utils.SAMMed3D_segment_anything import sam_model_registry  # type: ignore
+        from segment_anything import sam_model_registry  # the official package (pip install segment_anything)
 
-        args = Namespace()
-        args.image_size = 1024
-        args.sam_checkpoint = str(self.checkpoint_path)
-        args.model_type = "vit_h"
-        self.model = sam_model_registry["vit_h"](args).to(self.device)
+        self.model = sam_model_registry["vit_h"](checkpoint=str(self.checkpoint_path)).to(self.device)
         self.model.eval()
         self._resize = _ResizeLongestSide(self.model.image_encoder.img_size)
         self._pixel_mean = self.model.pixel_mean
