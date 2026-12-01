@@ -34,9 +34,8 @@ X_LIMITS = (0.4, 5000)
 X_MARGIN = (0.8, 1.3)  # multiplicative padding on a log axis
 # For the timings note written beside the annotation-time figures.
 INFERENCE_NOTE = (
-    "Recorded per prediction on the timed host group (one GPU type, exclusive GPU) and "
-    "summed over the steps. nnInteractive's point curve is the 3D / 3D sampling scheme, "
-    "which ran untimed; its inference time is taken from the timed all axes / 3D run."
+    "Measured per prediction, with the same GPU type for every method and the GPU to itself, "
+    "and summed over the steps."
 )
 # MedSAM has no point strategy, so it appears in neither figure.
 HIDDEN_MODELS = {"medsam"}

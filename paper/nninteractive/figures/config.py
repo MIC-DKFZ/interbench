@@ -60,9 +60,7 @@ MODEL_DISPLAY = {'sam': 'SAM',
  'nninteractive_3dbbox': 'nnInteractive',
  'usam2_t': 'µSAM2',
  'usam2_l': 'µSAM2 (hvit_l)',
- 'nninteractive_v1': 'nnInteractive (pre-release)',
- 'nninteractive_dev': 'nnInteractive_dev',
- 'nninteractivev2': 'nnInteractivev2'}
+ 'nninteractive_v1': 'nnInteractive (pre-release)',}
 
 # One distinct hue per model - used by the paper figures
 MODEL_COLORS_CLASSIC = {'sam': '#4E9CB3',
@@ -80,9 +78,7 @@ MODEL_COLORS_CLASSIC = {'sam': '#4E9CB3',
  'usam2_l': '#5B7A8C',
  'nninteractive_v1': '#E3A1A3',
  'nninteractive': '#C44E52',
- 'nninteractive_3dbbox': '#C44E52',
- 'nninteractive_dev': '#E3A1A3',
- 'nninteractivev2': '#D88487'}
+ 'nninteractive_3dbbox': '#C44E52'}
 
 # Alternative: a green ramp for 2D models, a blue one for 3D
 MODEL_COLORS_RAMP = {'sam': '#e6d24a',
@@ -100,9 +96,7 @@ MODEL_COLORS_RAMP = {'sam': '#e6d24a',
  'usam2_l': '#5B7A8C',
  'nninteractive_v1': '#E3A1A3',
  'nninteractive': '#d14a61',
- 'nninteractive_3dbbox': '#d14a61',
- 'nninteractive_dev': '#e9825f',
- 'nninteractivev2': '#9e3474'}
+ 'nninteractive_3dbbox': '#d14a61',}
 
 # What the paper uses: classic hues, with nnInteractive taken from the
 # interaction ramp so it matches the Point curve
@@ -121,9 +115,7 @@ MODEL_COLORS_HYBRID = {'sam': '#4E9CB3',
  'usam2_l': '#5B7A8C',
  'nninteractive_v1': '#E3A1A3',
  'nninteractive': '#d14a61',
- 'nninteractive_3dbbox': '#d14a61',
- 'nninteractive_dev': '#E3A1A3',
- 'nninteractivev2': '#D88487'}
+ 'nninteractive_3dbbox': '#d14a61',}
 
 MODEL_COLORS = dict(MODEL_COLORS_HYBRID)
 
@@ -188,7 +180,7 @@ POINT_CURVES = [('sam2video', 'point__interactive__3d__axial__axial_error__10ste
  ('segvol', 'point__interactive__3d__axial__axial_fn_error__10steps', 'Point'),
  ('vista3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('usam2_t', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
- ('nninteractive', 'point__interactive__3d__axial__axial_error__10steps', 'Point')]  # FINAL 30 Nov (author 26 Nov): one axial scheme for all; SegVol positive-only
+ ('nninteractive', 'point__interactive__3d__axial__axial_error__10steps', 'Point')]
 
 # Box + point curves of the main results. Benchmark v3 has none: nnInteractive's
 # box + point curve is read with the other interaction types (PROMPTING_STYLE_STRATEGIES).
@@ -200,23 +192,11 @@ POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__axial__axial_
  'segvol': 'point__interactive__3d__axial__axial_fn_error__10steps',
  'vista3d': 'point__interactive__3d__axial__axial_error__10steps',
  'usam2_t': 'point__interactive__3d__axial__axial_error__10steps',
- 'nninteractive': 'point__interactive__3d__axial__axial_error__10steps'}  # FINAL 30 Nov: axial for all
+ 'nninteractive': 'point__interactive__3d__axial__axial_error__10steps'}
 
-# (model, strategy) -> strategy whose inference time stands in for it: the figure
-# strategy ran untimed (shared GPUs), the stand-in on the timed host group.
-TIME_STRATEGY_OVERRIDES = {}  # FINAL 30 Nov: every point run is timed (clean L40S runs)
-
-# Box + point refinement (development figure 1): step 0 is the model's box of figure 3b,
-# the ten corrections are points placed as in its point strategy. All timed runs.
-# nnInteractive corrects on all axes / 3D error, its point strategy when the runs
-# were made.
-BOX_POINT_STRATEGIES_BY_MODEL = {
-    **{model: 'box_point__interactive__2d_slice_wise__axial__axial_error__10steps'
-       for model in TWO_D_MODELS},
-    'sam2video': 'box_point__interactive__3d_single_slice__axial__all_axes_error__10steps',
-    'medsam2': 'box_point__interactive__3d_single_slice__axial__axial_error__10steps',
-    'nninteractive': 'box_point__interactive__3d_single_slice__all_axes__3d_error__10steps',
-}
+# (model, strategy) -> strategy whose inference times are used for it instead of its own. Empty: every figure
+# strategy has its own timed run.
+TIME_STRATEGY_OVERRIDES = {}
 
 # Static one-slice box runs (dice_summary.csv), on the slice choice of each model's
 # point strategy.
@@ -225,37 +205,11 @@ BOX_POINT_STRATEGIES_BY_MODEL = {
 SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL = {'sam2video': 'box__static__3d_single_slice__axial',
  'medsam2': 'box__static__3d_single_slice__axial',
  'usam2_t': 'box__static__3d_single_slice__axial',
- 'nninteractive': 'box__static__3d_single_slice__axial'}  # FINAL 30 Nov (author 27 Nov): nnInteractive's box axial too
+ 'nninteractive': 'box__static__3d_single_slice__axial'}
 
 BOX_3D_STRATEGY = 'box__static__3d__3d'
 
 TWO_D_POINT_STRATEGY = 'point__interactive__2d_slice_wise__axial__axial_error__10steps'
-
-# Seconds per human interaction, by type, in the development figures (box + point,
-# best configuration). The paper figures use one cost for every interaction
-# (SECONDS_PER_INTERACTION in figure4_annotation_time.py, 1 s), which equals the
-# point cost here.
-INTERACTION_SECONDS = {'point': 1.0, 'box': 2.0, 'scribble': 3.0, 'lasso': 4.0}
-
-# The point run of each model that ran on the timed host group (the point_interactive
-# batch of scripts/generate_lsf_runs.py). The other sampling schemes ran untimed.
-TIMED_POINT_STRATEGIES_BY_MODEL = {
-    **{model: TWO_D_POINT_STRATEGY for model in TWO_D_MODELS},
-    **POINT_STRATEGIES_BY_MODEL,
-    **{model: time_strategy for (model, _), time_strategy in TIME_STRATEGY_OVERRIDES.items()},
-}
-# Every timed refinement run per model: its point run, its box + point run and
-# nnInteractive's lasso-then-scribble run (development figure 2).
-TIMED_STRATEGIES = {
-    model: {
-        strategy,
-        *([BOX_POINT_STRATEGIES_BY_MODEL[model]] if model in BOX_POINT_STRATEGIES_BY_MODEL else []),
-    }
-    for model, strategy in TIMED_POINT_STRATEGIES_BY_MODEL.items()
-}
-TIMED_STRATEGIES['nninteractive'].add(
-    'lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps'
-)
 
 # One-box interpolation: the object's 3D bounding box as the same 2D box on every
 # axial slice of its z-range (figure 3b, "2D box per slice").
@@ -268,7 +222,7 @@ PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__all_axes__all
  ('lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Lasso'),
  ('lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps',
   'Lasso + scribble'),
- ('point__interactive__3d__axial__axial_error__10steps', 'Point'),  # FINAL 30 Nov: axial (= Fig. 3c)
+ ('point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Scribble')]
 
 # The point curve is taken from the main results, so panel d shows the same run as panel c.
@@ -321,10 +275,9 @@ def point_sampling_strategy(scheme: str, fn_only: bool) -> str:
     return f"point__interactive__3d__{scheme}_{'fn_' if fn_only else ''}error__10steps"
 
 
-# Mean number of annotated slices: one 2D refinement step costs this
-# many human interactions
-# (benchmark v3: mean over the 25 datasets of mean_n_x in summary.csv; v2 was 54.78)
-TWO_D_INTERACTION_X = 68.03181141703365  # FINAL: mean over the 31 datasets of mean_n_x (137+139 merged); 25 datasets: 73.9
+# Mean number of annotated slices: one 2D refinement step costs this many human interactions
+# (mean over the datasets of mean_n_x of the 2D point runs, n_x_2d_point_runs.csv; 137 + 139 merged)
+TWO_D_INTERACTION_X = 68.03181141703365
 
 
 # --- Shared helpers -------------------------------------------------------

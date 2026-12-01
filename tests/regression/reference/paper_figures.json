@@ -5,13 +5,13 @@
   "Figure3 - Quantitative Results/Figure3 - Quantitative Results_data.csv": "e2667f3de79e4be44c235c28011d152f",
   "Figure4 - Annotation Time/Figure4 - Annotation Time.png": "99d9bcac0fa1df32c75b41d1c2455a75",
   "Figure4 - Annotation Time/Figure4 - Annotation Time_data.csv": "785c6ec90d65ea70c8b733e38629e645",
-  "Figure4 - Annotation Time/Figure4 - Annotation Time_timings.md": "ae5b8d111a70cd1cec8c6af6a1f0d138",
+  "Figure4 - Annotation Time/Figure4 - Annotation Time_timings.md": "a65ad20820dcc84242f7d16b7d036dc9",
   "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time.png": "9f5233915647b8468e9e413bfaa9c573",
   "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time_data.csv": "4b559d23d35df9e92a10747accc9376d",
   "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time_time.csv": "55697398b171e9f70e047513c4860040",
   "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity.png": "21a565e0b34b29fff2f963e5c0a5d464",
   "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity_data.csv": "69e11beb933a38016ba1edc6fd00d9b7",
-  "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity_timings.md": "afa7a1b24ccfa4ca3e9c3cdfc2de265c",
+  "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity_timings.md": "94bc72bc98a48eeab90aa02ce6279ce7",
   "FigureSup3 - Point Sampling Strategies/FigureSup3 - Point Sampling Strategies.png": "c340e5d25b1a34c5a08f4dd2d6c50fec",
   "FigureSup3 - Point Sampling Strategies/FigureSup3 - Point Sampling Strategies_data.csv": "7124d8964824f9e422c617e85b5ef4a2",
   "FigureSup4 - Quantitative Results CT Datasets/FigureSup4 - Quantitative Results CT Datasets.png": "c45553ba2fccfb995788bb025a810baa",
@@ -28,5 +28,6 @@
   "TableSup1 - Method Overview/TableSup1 - Method Overview_table.txt": "c31d50dc3fe3a18905b87faa2a67e9a4"
  },
  "matplotlib": "3.10.5",
+ "note": "The two _timings.md notes differ from the paper exports on purpose: their text described an earlier, untimed stand-in run.",
  "source": "the figure exports used in the paper"
 }

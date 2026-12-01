@@ -309,7 +309,7 @@ def build_prompting_style_table(
             and interaction_label in PROMPTING_STYLE_MAIN_RESULT_OVERRIDES
         )
         if strategy not in available_strategies
-        if interaction_label != "2D box + point"  # FINAL 30 Nov: dropped from Fig. 3d, not exported
+        if interaction_label != "2D box + point"  # not shown in Fig. 3d
     ]
     if missing_strategies:
         missing = ", ".join(missing_strategies)
@@ -327,7 +327,7 @@ def build_prompting_style_table(
 
     records = []
     for type_index, (strategy, interaction_label) in enumerate(PROMPTING_STYLE_STRATEGIES):
-        if interaction_label == "2D box + point":  # FINAL 30 Nov: dropped from Fig. 3d, not exported
+        if interaction_label == "2D box + point":  # not shown in Fig. 3d
             continue
         if (
             main_results_dense_table is not None
