@@ -1,333 +1,168 @@
 # interbench
 
-Benchmark framework for interactive 3D medical image segmentation models. It supports static prompts, perturbed prompts, iterative refinement with points or bounding boxes, Dice evaluation, CSV result collection, and napari-based prompt visualization.
+interbench is a framework for benchmarking interactive 3D segmentation methods under the same conditions. It simulates
+the prompts of a user (points, boxes, lassos, scribbles) from the ground truth, runs every method on the same images
+with the same prompts, refines over a fixed number of correction steps, measures each method's inference time the same
+way, and evaluates and aggregates the results.
 
-## Quick Start
+It was used for the benchmark of the nnInteractive paper; everything needed to reproduce the paper's
+figures and tables is in [`paper/nninteractive/`](paper/nninteractive/README.md).
 
-```bash
-# Core package
-pip install -e .
+## What makes the comparison fair
 
-# Install selected model dependencies
-pip install -e ".[sam,nninteractive]"
+- **Same inputs.** Every method gets the images as they are (no per-method cropping or tiling) and does its own
+  preprocessing, as in its official inference code. The wrappers follow the official releases; deviations and benchmark
+  choices are documented per model in [`src/interbench/models/README.md`](src/interbench/models/README.md).
+- **Same prompts.** Prompts are simulated deterministically from the ground truth. The seed of every object is derived
+  from the run seed, dataset, strategy, case and label, so all methods get identical prompts for the same strategy,
+  independent of which other cases or methods run.
+- **Same interaction budget.** Interactive strategies start with one prompt and add one correction per step, placed on
+  the largest error of the previous prediction (10 steps in the paper). 2D methods get one prompt per slice of the
+  object, which is counted as such.
+- **Same timing.** Each `predict` call is timed with CUDA synchronisation, after a short idle pause and with the
+  prediction export paused. What falls into the timed call differs by model and is listed per model.
+- **Same aggregation.** Dice per object, averaged over the objects of each image, then over the images of a dataset,
+  then over datasets.
 
-# Install all optional model dependencies
-pip install -e ".[all]"
-```
-
-Required environment variables:
-
-| Variable | Purpose |
-| --- | --- |
-| `INTERBENCH_DATA` | Root folder containing nnU-Net-style datasets |
-| `INTERBENCH_MODELS` | Root folder containing model checkpoints |
-| `INTERBENCH_RESULTS` | Root folder for predictions, prompts, metadata, and results |
-
-```bash
-export INTERBENCH_DATA=/path/to/datasets
-export INTERBENCH_MODELS=/path/to/checkpoints
-export INTERBENCH_RESULTS=/path/to/results
-```
-
-## CLI
+## Installation
 
 ```bash
-interbench <command> [options]
-python -m interbench <command> [options]
+git clone <this repository> && cd interbench
+pip install -e .                          # core
+pip install -e ".[sam,nninteractive]"     # the dependencies of the models you run
+pip install -e ".[all,test]"              # everything
+interbench fetch-upstream                 # official code of MedSAM, MedSAM2, SAM-Med2D, SAM-Med3D, SegVol, VISTA3D
 ```
 
-| Command | Description | Common flags |
-| --- | --- | --- |
-| `run` | Run inference and save predictions, prompts, and metadata | `-c config.yaml`, `--results-dir DIR`, `--export-workers N`, `--export-queue N` |
-| `evaluate` | Compute metrics from saved predictions | `-c config.yaml`, `--workers N` |
-| `pool` | Collect `results.json` files into summary CSVs | `--results-dir DIR`, `--overwrite` |
-| `all` | Run inference, evaluate, and collect CSV summaries | `-c config.yaml`, `--workers N`, `--overwrite-summaries` |
+Some methods are not installable packages; `interbench fetch-upstream` clones their official repositories at pinned
+commits into `$INTERBENCH_UPSTREAM` (default `~/.cache/interbench/upstream`), see
+[`src/interbench/models/upstream.py`](src/interbench/models/upstream.py). µSAM2 additionally needs
+`pip install --no-deps micro_sam==2.0.1` (see the models README).
 
-Example:
+Three environment variables are required:
 
 ```bash
-interbench all -c configs/points_interactive/sam_points_s42.yaml --workers 8
+export INTERBENCH_DATA=/path/to/datasets       # nnU-Net style datasets (below)
+export INTERBENCH_MODELS=/path/to/checkpoints  # model weights, names in src/interbench/models/registry.py
+export INTERBENCH_RESULTS=/path/to/results     # outputs
 ```
 
-For evaluating already finished result folders directly:
+Model weights are not distributed with interbench; download them from the official releases. Their licenses and
+terms of use apply.
 
-```bash
-python src/interbench/evaluation/evaluate_dirs.py \
-  --results-root "$INTERBENCH_RESULTS" \
-  --require-expected-file-count \
-  --workers 16 \
-  --collect-results
-```
+## Datasets
 
-For collecting CSV summaries only:
-
-```bash
-python src/interbench/evaluation/collect_results.py \
-  --results-root "$INTERBENCH_RESULTS" \
-  --overwrite
-```
-
-## Config Files
-
-Configs live in `configs/` and are grouped by prompt family:
-
-| Folder | Purpose |
-| --- | --- |
-| `configs/points/` | Static point prompts |
-| `configs/points_interactive/` | Interactive point refinement |
-| `configs/points_perturbed/` | Perturbed point prompts |
-| `configs/boxes/` | Static bounding-box prompts |
-| `configs/boxes_interactive/` | Interactive bounding-box refinement |
-| `configs/boxes_perturbed/` | Perturbed bounding-box prompts |
-| `configs/archive/` | Old configs kept for reference |
-
-Example:
-
-```yaml
-seeds: [42]
-
-models:
-  - nninteractivev2
-
-datasets:
-  - identifier: 140
-    excluded_labels: [0]
-
-prompting:
-  prompt_strategies:
-    - box_2d_middle_slice_from_3d_interactive_5steps
-    - box_2d_middle_slice_from_3d_interactive_positiveonly_5steps
-
-debug: false
-overwrite: false
-```
-
-## Dataset Format
-
-Datasets follow the nnU-Net layout under `$INTERBENCH_DATA`:
+Datasets follow the nnU-Net layout below `$INTERBENCH_DATA`:
 
 ```text
 Dataset140_Name/
-├── dataset.json
-├── dataset_interbench.json
-├── imagesTr/
-│   ├── case001_0000.nii.gz
-│   └── ...
-└── labelsTr/
-    ├── case001.nii.gz
-    └── ...
+├── dataset.json                 # labels, channel_names (the modality, e.g. "CT")
+├── dataset_interbench.json      # optional: label groups, e.g. {"labels": {"nodule": [4, 5]}}
+├── imagesTr/case001_0000.nii.gz
+└── labelsTr/case001.nii.gz
 ```
 
-`dataset_interbench.json` is optional and preferred when custom label mappings are needed. Images and labels are loaded in canonical `(Z, Y, X)` voxel space; predictions are saved back in the original image orientation.
+Every label value is one target object. In `dataset_interbench.json` a label can list several values that are
+instances of one class; each instance present in an image is a target. Images and labels are read in canonical
+`(Z, Y, X)` voxel space; predictions are written back in the original orientation of the image.
 
-## Available Models
+## Running a benchmark
 
-The model table below reflects the current wrappers and their declared prompt support. A wrapper may still ignore unsupported prompt labels internally unless the model file explicitly implements them.
+A config lists models, prompt strategies, datasets and seeds; every compatible model and strategy pair runs:
 
-| Model | Dim | Prompt types | Default checkpoint |
-| --- | --- | --- | --- |
-| `medsam` | 2D | boxes_2d | `medsam_vit_b.pth` |
-| `medsam2` | 3D | points, boxes_3d, boxes_2d | `MedSAM2_latest.pt` |
-| `nninteractive` | 3D | points, boxes_2d, mask | `nnInteractive_v1.0` |
-| `nninteractivev2` | 3D | points, boxes_3d, boxes_2d, mask | `nnInteractive_v2.0` |
-| `nninteractive_dev` | 3D | points, boxes_2d, mask | `nnInteractive_dev` |
-| `sam` | 2D | points, boxes_2d | `sam_vit_h_4b8939.pth` |
-| `sam2` | 2D | points, boxes_2d | HuggingFace/runtime |
-| `sam2video` | 3D | points, boxes_3d, boxes_2d | HuggingFace/runtime |
-| `sam3` | 2D | points, boxes_2d | `sam3/` (snapshot of the gated `facebook/sam3`), else HuggingFace |
-| `sam3video` | 3D | points, boxes_3d, boxes_2d | as `sam3`; wrapper only, not run on the benchmark |
-| `usam2_t`, `usam2_l` | 3D | points, boxes_2d (axial), lasso (axial) | `usam2/hvit_t_cells.pt`, `usam2/hvit_l_cells.pt`, else micro_sam's registry (µSAM2); not run on the benchmark yet |
-| `sammed2d` | 2D | points, boxes_2d | `sam-med2d_b.pth` |
-| `sammed3d` | 3D | points | `sam_med3d.pth` |
-| `scribbleprompt` | 2D | points, boxes_2d | `ScribblePrompt_unet_v1_nf192_res128.pt` |
-| `segvol` | 3D | points, boxes_3d | `SegVol_v1.pth` |
-| `vista3d` | 3D | points | `model.pt` |
-
-Model classes are registered lazily through `src/interbench/models/registry.py`.
-
-## Prompt Representation
-
-The canonical prompt type is `Prompt` in `src/interbench/prompts/prompt_types.py`.
-
-| Field | Meaning |
-| --- | --- |
-| `points`, `point_labels` | Point coordinates and labels, where `1` is foreground and `0` is background |
-| `boxes_3d`, `boxes_3d_label` | One 3D box and its foreground/background label |
-| `boxes_2d`, `boxes_2d_labels` | Slice-indexed 2D boxes and their labels |
-| `mask` | Previous logits or mask for models that support iterative state |
-
-Interactive prompts are accumulated with `merge_prompts()`. Points are concatenated. 2D boxes are merged by slice with newer corrections replacing older boxes on the same slice. 3D boxes, 3D labels, and masks prefer the newer prompt when present.
-
-## Prompt Strategies
-
-Strategies are defined in `src/interbench/strategies/` and registered in `src/interbench/strategies/registry.py`.
-
-Static point strategies:
-
-| Strategy | Dim | Description |
-| --- | --- | --- |
-| `point_3d_centroid` | 3D | Centroid of the foreground object |
-| `point_3d_edt_center` | 3D | EDT center of the foreground object |
-| `points_2d_centroid_per_slice` | 2D | One centroid point per active slice |
-| `points_2d_edt_center_per_slice` | 2D | One EDT-center point per active slice |
-
-Perturbed point strategies:
-
-| Strategy pattern | Dim | Description |
-| --- | --- | --- |
-| `point_3d_edt_center_perturbed_{low,medium,high}` | 3D | EDT center with perturbation strength |
-| `points_2d_edt_center_per_slice_perturbed_{low,medium,high}` | 2D | Per-slice EDT centers with perturbation strength |
-
-Static box strategies:
-
-| Strategy | Dim | Description |
-| --- | --- | --- |
-| `box_3d` | 3D | Tight foreground 3D bounding box |
-| `boxes_2d_per_slice` | 2D | Tight 2D box per active slice |
-| `boxes_2d_per_slice_from_3d` | 2D | Projected 3D box as one 2D box per active slice |
-| `box_2d_middle_slice` | 3D | One 2D box on the middle foreground slice |
-| `box_2d_middle_slice_from_3d` | 3D | Middle-slice 2D box from the 3D box extent |
-
-Perturbed box strategies add `_perturbed_low`, `_perturbed_medium`, or `_perturbed_high` to each static box strategy name.
-
-Interactive point strategies:
-
-| Strategy pattern | Dim | Correction behavior |
-| --- | --- | --- |
-| `point_3d_centroid_interactive_5steps` | 3D | Initial centroid, then one misclassified voxel per step |
-| `point_3d_edt_center_interactive_5steps` | 3D | Initial EDT center, then one misclassified voxel per step |
-| `points_2d_centroid_per_slice_interactive_5steps` | 2D | Initial per-slice centroids, then one misclassified point per active slice |
-| `points_2d_edt_center_per_slice_interactive_5steps` | 2D | Initial per-slice EDT centers, then one misclassified point per active slice |
-| `*_interactive_positiveonly_5steps` | 2D/3D | Uses false-negative corrections only |
-
-Interactive box strategies:
-
-| Strategy pattern | Dim | Correction behavior |
-| --- | --- | --- |
-| `box_3d_interactive_5steps` | 3D | 3D box over the largest connected FN or FP error component |
-| `boxes_2d_per_slice_interactive_5steps` | 2D | One 2D box per slice over the largest connected FN or FP error area |
-| `boxes_2d_per_slice_from_3d_interactive_5steps` | 2D | 3D largest-error component projected to per-slice 2D boxes |
-| `box_2d_middle_slice_interactive_5steps` | 3D | One middle-slice box over the largest connected FN or FP error area |
-| `box_2d_middle_slice_from_3d_interactive_5steps` | 3D | Middle-slice box from the largest 3D error component |
-| `*_interactive_positiveonly_5steps` | 2D/3D | Uses false-negative boxes only |
-
-For box labels, `1` means positive/foreground and `0` means negative/background. Positive-only strategies should be used for models that accept boxes but do not support negative box interactions.
-
-## Napari Visualization
-
-Two helper widgets are available:
+```yaml
+seeds: [42]
+models: [sam2video, nninteractive]
+datasets:
+  - identifier: 140
+    excluded_labels: [0]
+  - identifier: 81
+    native_grid: true   # far from clinical scale: models that resample to a fixed spacing keep the voxel grid
+prompting:
+  prompt_strategies:
+    - point__interactive__3d__axial__axial_error__10steps
+    - box__static__3d_single_slice__axial
+```
 
 ```bash
-python scripts/napari_prompt_widget.py
-python scripts/napari_interactive_prompt_widget.py
+interbench run -c config.yaml [--datasets 140] [--part 0 --nparts 4]   # inference; --part/--nparts shard the cases
+interbench evaluate -c config.yaml --workers 8                         # Dice (and optionally NSD) per object
+interbench pool --results-dir $INTERBENCH_RESULTS                       # summary tables
+interbench objects --results-dir $INTERBENCH_RESULTS --out objects.csv.gz   # per-object results as one table
 ```
 
-`napari_prompt_widget.py` visualizes static prompt generation from a labels layer. `napari_interactive_prompt_widget.py` visualizes the initial prompt and the next correction prompt, optionally using a prediction layer or a generated deformed mask.
+`run` skips objects whose predictions exist, so interrupted jobs can simply be started again.
 
-Visualization conventions:
+### Many runs and clusters
 
-| Prompt | Visualization |
-| --- | --- |
-| Positive points | Green for correction points, yellow for initial points |
-| Negative points | Red for correction points, yellow for initial points |
-| Positive 2D boxes | Green polygon outlines |
-| Negative 2D boxes | Red polygon outlines |
-| Positive 3D boxes | Green label overlay |
-| Negative 3D boxes | Red label overlay |
+A recipe file names dataset groups and lists which models and strategies run on them (see
+[`src/interbench/jobs.py`](src/interbench/jobs.py) and the paper's
+[`recipes.yaml`](paper/nninteractive/recipes.yaml)). `interbench jobs` turns it into one config per model and strategy
+and one `interbench run` command per model, strategy and dataset:
 
-The interactive widget is useful for checking whether a strategy is producing the intended correction target before running large experiments.
+```bash
+interbench jobs --recipes recipes.yaml --out jobs/ --results-dir $INTERBENCH_RESULTS [--parts parts.yaml]
+interbench jobs --recipes recipes.yaml --out jobs/ --profile my_cluster.yaml   # also writes jobs/submit.sh
+interbench pool --results-dir $INTERBENCH_RESULTS --recipes recipes.yaml --select main --output-dir summaries/main
+```
 
-## Results Structure
+`jobs.txt` holds plain commands for any scheduler. A cluster profile wraps them for a scheduler;
+[`examples/cluster_profiles/lsf_example.yaml`](examples/cluster_profiles/lsf_example.yaml) is a blueprint for LSF. Runs
+whose inference times are compared (`timed: true` in a recipe) should each have a GPU to themselves, and all methods
+should be timed on the same GPU type.
 
-Inference writes one folder per model, dataset, strategy, and seed:
+## Results
 
 ```text
-$INTERBENCH_RESULTS/
-└── {model}/Dataset{NNN}/{strategy}/seed{N}/
-    ├── {case}_label{L}_pred.nii.gz
-    ├── {case}_label{L}_prompt.json
-    ├── {case}_label{L}_meta.json
-    └── results.json
+$INTERBENCH_RESULTS/{model}/Dataset{NNN}/{strategy}/seed{N}/[iter_{k}/]
+    {case}_label{L}_pred.nii.gz     prediction
+    {case}_label{L}_prompt.json     the (accumulated) prompt
+    {case}_label{L}_meta.json       case, label, seed, set_image_time_s, predict_time_s
+    results.json                    per object: Dice, extent in slices (n_x, n_y, n_z), times   (evaluate)
+    results_summary.json            per dataset: means over cases and over objects              (evaluate)
 ```
 
-Interactive strategies write one folder per iteration:
+Interactive strategies write `iter_0` (initial prompt) to `iter_{n}`. `pool` writes `summary.csv`, `dice_summary.csv`
+and `time_summary.csv` (static strategies) and `dice_summary_interactive[_dense].csv` /
+`time_summary_interactive[_dense].csv` (interactive strategies, per dataset and averaged over datasets, with the area
+under the refinement curve).
 
-```text
-$INTERBENCH_RESULTS/
-└── {model}/Dataset{NNN}/{strategy}/seed{N}/
-    ├── iter_0/
-    ├── iter_1/
-    └── ...
+## Models and strategies
+
+| Model | Dim | Method |
+|---|---|---|
+| `sam`, `sam2`, `sam3` | 2D | Segment Anything 1, 2.1, 3 (tracker head) |
+| `medsam`, `sammed2d`, `scribbleprompt` | 2D | MedSAM, SAM-Med2D, ScribblePrompt-UNet |
+| `sam2video`, `sam3video`, `medsam2` | 3D | SAM 2.1 / SAM 3 video predictors on slices, MedSAM2 |
+| `sammed3d`, `segvol`, `vista3d` | 3D | SAM-Med3D (turbo), SegVol, VISTA3D |
+| `usam2_t`, `usam2_l`, `usam2_s_em_mito`, `usam2_s_em_nuclei` | 3D | µSAM2 (Segment Anything for Microscopy 2) |
+| `nninteractive`, `nninteractive_3dbbox`, `nninteractive_v1` | 3D | nnInteractive |
+
+Prompts, refinement and timing per model: [`src/interbench/models/README.md`](src/interbench/models/README.md).
+Prompt strategies and their naming scheme: [`src/interbench/strategies/ReadMe.md`](src/interbench/strategies/ReadMe.md);
+`python scripts/print_interaction_options.py` lists all registered strategies.
+
+**Adding a model:** subclass `InteractiveModel` in `src/interbench/models/<name>.py` (`name`, `dim`,
+`supported_prompt_types`, `_load_model`, `set_image`, `predict`), decorate it with `@register_model`, add the module to
+`_MODEL_MODULES` and its weights to `CHECKPOINT_REGISTRY` in `registry.py`, and an extra in `pyproject.toml`. `predict`
+receives the accumulated prompt in canonical voxel space and returns `(binary mask, logits or None)`.
+
+**Adding a strategy:** subclass `PromptStrategy` (static) or an `InteractivePromptStrategy` base in
+`src/interbench/strategies/`, decorate it with `@register_static_strategy` / `@register_interactive_strategy` and
+import the module in `strategies/__init__.py`.
+
+## Tests
+
+`tests/regression` checks that a change does not alter any result: the prompts of every strategy, the
+run / evaluate / pool pipeline, every model wrapper's predictions (on a GPU) and the paper's figures and tables. See
+[`tests/regression/README.md`](tests/regression/README.md).
+
+```bash
+pytest tests/regression
 ```
 
-`collect_results.py` writes:
+## License
 
-| File | Meaning |
-| --- | --- |
-| `summary.csv` | Static-result means per model, dataset, and strategy |
-| `summary_interactive.csv` | Interactive-result means per model, dataset, strategy, and iteration |
-| `dice_summary.csv` | Static Dice pivot table |
-| `time_summary.csv` | Static prediction-time pivot table |
-| `dice_summary_interactive.csv` | Interactive Dice pivot table over iterations |
-| `time_summary_interactive.csv` | Interactive prediction-time pivot table over iterations |
-
-## Project Layout
-
-```text
-src/interbench/
-├── runner.py                  # CLI entry point and benchmark loop
-├── config.py                  # YAML loading and env var resolution
-├── models/                    # Model wrappers and model registry
-├── prompts/                   # Prompt dataclass and prompt-generation helpers
-├── strategies/                # Strategy classes and strategy registry
-├── evaluation/                # Metric evaluation and result collection
-├── plotting/                  # Plotting helpers for collected CSVs
-├── io/                        # Dataset loading, orientation handling, and saving
-└── archive/                   # Deprecated code kept for reference
-```
-
-## Adding a New Model
-
-1. Create `src/interbench/models/mymodel.py`.
-2. Subclass `InteractiveModel`.
-3. Decorate the class with `@register_model`.
-4. Add a default checkpoint entry in `CHECKPOINT_REGISTRY` if needed.
-5. Add optional dependencies to `pyproject.toml` if the wrapper needs them.
-6. Import the module in `_register_all()` in `src/interbench/models/registry.py`.
-
-```python
-from interbench.models.base import InteractiveModel
-from interbench.models.registry import register_model
-
-
-@register_model
-class MyModel(InteractiveModel):
-    name = "mymodel"
-    dim = 3
-    supported_prompt_types = {"points", "boxes_3d"}
-
-    def _load_model(self):
-        ...
-
-    def set_image(self, image, spacing, *, affine=None, image_path=None):
-        ...
-
-    def predict(self, prompt):
-        ...
-```
-
-## Adding a New Strategy
-
-1. Add a class in one of the files under `src/interbench/strategies/`, or create a new strategy module.
-2. Inherit from `PromptStrategy` for static strategies or from one of the interactive base classes in `points_interactive.py` or `boxes_interactive.py`.
-3. Implement `generate(gt, seed)` and, for interactive strategies, `generate_correction(pred, gt, seed)`.
-4. Add the strategy class to `ALL_STRATEGIES` in `src/interbench/strategies/registry.py`.
-5. Add or update configs that reference the strategy name.
-
-## Current Code Notes
-
-- `run` writes predictions from a pool of worker processes (`--export-workers`, default 6; `--export-queue`, default 4, bounds RAM). The workers pause during every timed `set_image` / `predict`, and each timed call starts after 20 ms of idle time (`SETTLE_BEFORE_TIMING_S` in `runner.py`), so measured times do not depend on what the process did just before.
-- `interbench pool` now uses `evaluation.collect_results.process_results`; plotting is handled separately under `src/interbench/plotting/`.
-- `evaluate_dirs.py --require-expected-file-count` only evaluates folders whose meta, prediction, and prompt counts match `DATASET_LEN`.
-- Interactive refinement now supports both point and box corrections. Models may still differ in whether they use negative box labels.
-- `sammed3d_turbo` has a checkpoint registry entry but no active model wrapper class. Add a wrapper before documenting or running it as a model.
+interbench is licensed under the Apache License 2.0 ([LICENSE](LICENSE)). The benchmarked methods are not part of this
+repository: their code is installed from their packages or fetched from their official repositories, and their
+weights are downloaded from the official releases, each under its own license ([THIRD_PARTY.md](THIRD_PARTY.md)).

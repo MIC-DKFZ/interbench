@@ -93,12 +93,6 @@ def _add_auc(wide: pd.DataFrame, iter_cols: list[str]) -> pd.DataFrame:
 
     A curve missing any step gets NaN rather than a mean over the steps that are
     there, so an incomplete run cannot pass for a finished one.
-
-    Also used by ``import_iteration_types``, which writes the four imported
-    interaction-type curves to ``dice_summary_interactive_dense_iteration_types.csv``.
-    That file is a one-off copy: after changing this function, re-run
-    ``python -m interbench.evaluation.import_iteration_types --overwrite`` or its
-    AUC will disagree with the collected summaries.
     """
     wide = wide.copy()
     wide["auc"] = wide[iter_cols].mean(axis=1, skipna=False)

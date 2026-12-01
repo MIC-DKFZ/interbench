@@ -73,7 +73,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results-dir", required=True)
     parser.add_argument("--models", nargs="+", required=True)
-    parser.add_argument("--configs", default=str(ROOT / "configs_v3_microscopy"))
+    parser.add_argument("--configs", required=True, help="folder of the configs the results root is run with")
     args = parser.parse_args()
     out = Path(args.results_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -94,8 +94,7 @@ def main() -> None:
     lines.append(sh("python -c \"import torch; print('torch cuda', torch.version.cuda, 'cudnn', "
                     "torch.backends.cudnn.version())\""))
     lines += ["```", "", "## environment", "", "```"]
-    for k in ("INTERBENCH_DATA", "INTERBENCH_MODELS", "INTERBENCH_BENCHMARK", "nnUNet_raw_waitingroom",
-              "nnInteractive_benchmarkv3_base", "OMP_NUM_THREADS"):
+    for k in ("INTERBENCH_DATA", "INTERBENCH_MODELS", "INTERBENCH_UPSTREAM", "OMP_NUM_THREADS"):
         lines.append(f"{k}={os.environ.get(k)}")
     lines += ["```", "", "## checkpoints (md5)", "", "```"]
     for m in args.models:

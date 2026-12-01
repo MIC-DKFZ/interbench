@@ -758,9 +758,8 @@ def dense_auc(
 ) -> dict[tuple[str, str], float]:
     """(model, strategy) -> refinement AUC in Dice %, from the dense summaries.
 
-    The AUC is read, never recomputed: ``_add_auc`` in ``collect_results`` (and
-    ``import_iteration_types``, which calls it) is the one definition, and the
-    figure exports carry exactly the number it produced. Scaled by 100 only to
+    The AUC is read, never recomputed: ``_add_auc`` in ``collect_results`` is the one
+    definition, and the figure exports carry exactly the number it produced. Scaled by 100 only to
     match the Dice % of the exported curve columns.
     """
     # The main results last: a curve in both files (nnInteractive's point curve) takes
@@ -774,8 +773,7 @@ def dense_auc(
         frame = read_csv(source)
         if "auc" not in frame.columns:
             raise ValueError(
-                f"{source.name} has no auc column - re-run collect_results (or, for the "
-                "iteration-types file, import_iteration_types --overwrite)."
+                f"{source.name} has no auc column - re-run interbench pool."
             )
         for row in frame.itertuples():
             lookup[(row.model, row.strategy)] = float(row.auc) * 100.0

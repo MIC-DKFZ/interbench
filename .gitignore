@@ -1,33 +1,20 @@
-_old
-*.egg-info
-.pyc
-__pycache__
+# Python
 __pycache__/
-*.ipynb
-submission_script.py
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Editors
 .vscode/
-.idea
-.vscode/launch.json
-build
+.idea/
+
+# Data and logs: images, labels and predictions never belong in the repository
 *.nii.gz
 *.nii
 *.log
-*.sh
-*.bashrc*
-src/interbench.egg-info/
-configs/temp/
-configs/reruns/
-
-
-# Local tooling folders
-.agents/
-.codex/
-
-# Archive folders anywhere in the repo
-**/archive/
-**/playground
-**/plotting
-**/paper_plots
+*.ipynb
 
 # outputs of paper/nninteractive/reproduce.py
 paper/nninteractive/output/

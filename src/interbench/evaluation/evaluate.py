@@ -347,9 +347,7 @@ def _run_setting(
 def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> Path | None:
     """Evaluate all ``*_pred.nii.gz`` in a single flat directory (sequential).
 
-    Retained for :mod:`interbench.evaluation.evaluate_dirs`, which parallelizes
-    across directories itself.  A flat directory has no ``iter_*`` subdirs, so
-    this is just :func:`_run_setting` on the static layout.
+    A flat directory has no ``iter_*`` subdirs, so this is just :func:`_run_setting` on the static layout.
     """
     written = _run_setting(Path(directory), overwrite, map)
     return written[-1] if written else None
