@@ -1,0 +1,161 @@
+{
+ "entries": {
+  "Dataset990/box__static__3d_single_slice__axial/seed42/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.96488,
+   "md5": "9f88fa272349f9cf",
+   "prompt": "121127f99482afde",
+   "size": 13547
+  },
+  "Dataset990/box__static__3d_single_slice__axial/seed42/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.131191,
+   "md5": "39a9ab81043ce50c",
+   "prompt": "290a4675a8e1b723",
+   "size": 3545
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.96488,
+   "md5": "9f88fa272349f9cf",
+   "prompt": "121127f99482afde",
+   "size": 13547
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.131191,
+   "md5": "39a9ab81043ce50c",
+   "prompt": "290a4675a8e1b723",
+   "size": 3545
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.978645,
+   "md5": "f358168eff080500",
+   "prompt": "fd2e27a403386c86",
+   "size": 13074
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.149594,
+   "md5": "101c2c313963c6b5",
+   "prompt": "ae3ffd9e4bab48f6",
+   "size": 3078
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.979269,
+   "md5": "1e863b3ba65990bc",
+   "prompt": "04811e6f5a3f47b7",
+   "size": 12990
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.140797,
+   "md5": "560ea70530f729af",
+   "prompt": "ff38085106c309be",
+   "size": 3286
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.984314,
+   "md5": "b099a8a993b7e479",
+   "prompt": "d267916a63beffb4",
+   "size": 12857
+  },
+  "Dataset990/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.217183,
+   "md5": "f6734fc8377a4320",
+   "prompt": "1019dc0c85d94bb3",
+   "size": 2042
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.964657,
+   "md5": "c26cdab51374ec4c",
+   "prompt": "99914b932bd37a50",
+   "size": 13408
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.167231,
+   "md5": "256af6d9fbfd3e6e",
+   "prompt": "99914b932bd37a50",
+   "size": 2703
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.975167,
+   "md5": "9fcc7871085dfb45",
+   "prompt": "b96526abeb9d3178",
+   "size": 13253
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.154762,
+   "md5": "f9d2db2aa6bba86d",
+   "prompt": "c1c5ae2cd20f6c79",
+   "size": 2941
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.973323,
+   "md5": "54c13f494aa604c3",
+   "prompt": "68041e2d1e7f26a1",
+   "size": 13428
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.163685,
+   "md5": "809948d5c88deb64",
+   "prompt": "366898fba77c11e1",
+   "size": 2767
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.980118,
+   "md5": "17a698c81e36425e",
+   "prompt": "32331bf8c4a3249a",
+   "size": 13243
+  },
+  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.154762,
+   "md5": "9c676b08d62b074e",
+   "prompt": "e2f744cff3201ae3",
+   "size": 2941
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.772093,
+   "md5": "beadbabdf3277e7d",
+   "prompt": "e45795f81465b4d2",
+   "size": 18371
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.109368,
+   "md5": "c6df8bd7fa7546cb",
+   "prompt": "9485aab55613e583",
+   "size": 4211
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.675492,
+   "md5": "196d4d12e364bb77",
+   "prompt": "998ae87ed9cb3b6c",
+   "size": 9019
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.133662,
+   "md5": "3ba569bd2d68f99e",
+   "prompt": "d98e4714c08172b3",
+   "size": 3400
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.743385,
+   "md5": "faefed8f00c1b99a",
+   "prompt": "ddd013c6416615e1",
+   "size": 10092
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.146503,
+   "md5": "a956e2dc3bba3935",
+   "prompt": "80f8823d1f5385a4",
+   "size": 3080
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.775014,
+   "md5": "3cf6ec7173398b84",
+   "prompt": "b6e47b19b1e4dfd4",
+   "size": 11644
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.081701,
+   "md5": "3489e1cad2152e40",
+   "prompt": "1ab07854d2354370",
+   "size": 5722
+  }
+ },
+ "exact": true
+}

@@ -1,0 +1,65 @@
+{
+ "entries": {
+  "Dataset990/box__static__2d_per_slice__3d__interpolation_1parts/seed42/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.850608,
+   "md5": "55c9d2133916960e",
+   "prompt": "d618f17452279978",
+   "size": 16638
+  },
+  "Dataset990/box__static__2d_per_slice__3d__interpolation_1parts/seed42/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.934394,
+   "md5": "76d03ef376fb9c7f",
+   "prompt": "732685c2408ebcc9",
+   "size": 252
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.95371,
+   "md5": "da0ef26bbdce9b24",
+   "prompt": "0ddc0e05becabca7",
+   "size": 12270
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.845455,
+   "md5": "b457b0a0d815ad01",
+   "prompt": "725e5846d1a4b6ac",
+   "size": 189
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.977408,
+   "md5": "cf68e0ce9fffb35e",
+   "prompt": "29f1bff563b0082a",
+   "size": 12976
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.939709,
+   "md5": "ceb6e2242fe51ef2",
+   "prompt": "ec13ebe5cab50d27",
+   "size": 230
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.98092,
+   "md5": "c9e755db8bb2b876",
+   "prompt": "b43960423d5d5362",
+   "size": 13191
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.968,
+   "md5": "487c60fe96abbbe9",
+   "prompt": "cc66abdda1ae96e3",
+   "size": 249
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.983818,
+   "md5": "2f619cb572b0ae1a",
+   "prompt": "275540d4bd9bd20d",
+   "size": 13240
+  },
+  "Dataset990/point__interactive__2d_slice_wise__axial__axial_error__10steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.970646,
+   "md5": "82d73edb7c4776a1",
+   "prompt": "8a18a35e926d7677",
+   "size": 260
+  }
+ },
+ "exact": true
+}
