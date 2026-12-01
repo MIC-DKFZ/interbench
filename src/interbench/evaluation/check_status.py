@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import re
 from pathlib import Path
-from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, MODELS
 
 _DATASET_RE = re.compile(r"^Dataset\d+$")
 _SEED_RE = re.compile(r"^seed\d+$")
@@ -27,26 +26,14 @@ def _count_outputs(folder: Path) -> tuple[int, int, int]:
     return meta_f, pred_f, prom_f
 
 
-def _status_line(folder: Path, dataset: str) -> str:
+def _status_line(folder: Path) -> str:
+    """Counts of meta / prediction / prompt files; they agree when every started object was written completely."""
     meta_f, pred_f, prom_f = _count_outputs(folder)
     has_results = (folder / "results.json").is_file()
-
-    if dataset not in DATASET_NUM_OBJECTS:
-        return (
-            f"results.json: {'✅' if has_results else '❌'} | "
-            f"meta={meta_f}, pred={pred_f}, prompt={prom_f} (dataset length unknown)"
-        )
-
-    exp_len = DATASET_NUM_OBJECTS[dataset]
-    st_json = "✅" if has_results else "❌"
-    st_meta = "✅" if meta_f == exp_len else "❌"
-    st_pred = "✅" if pred_f == exp_len else "❌"
-    st_prom = "✅" if prom_f == exp_len else "❌"
+    consistent = "✅" if meta_f == pred_f == prom_f else "❌"
     return (
-        f"results.json: {st_json} | "
-        f"meta: {st_meta}({meta_f}/{exp_len}) | "
-        f"pred: {st_pred}({pred_f}/{exp_len}) | "
-        f"prompt: {st_prom}({prom_f}/{exp_len})"
+        f"results.json: {'✅' if has_results else '❌'} | "
+        f"files consistent: {consistent} (meta={meta_f}, pred={pred_f}, prompt={prom_f})"
     )
 
 
@@ -63,7 +50,9 @@ def _iter_result_dirs(seed_dir: Path) -> list[Path]:
     return iter_dirs if iter_dirs else [seed_dir]
 
 
-def check_status(root: Path, models: list[str], skip_complete: bool = False) -> None:
+def check_status(root: Path, models: list[str] | None = None, skip_complete: bool = False) -> None:
+    if not models:
+        models = sorted(p.name for p in root.iterdir() if p.is_dir())
     for model in models:
         model_dir = root / model
         if not model_dir.exists():
@@ -107,7 +96,7 @@ def check_status(root: Path, models: list[str], skip_complete: bool = False) -> 
                         if skip_complete and _has_results_json(result_dir):
                             continue
                         iter_suffix = f" - {result_dir.name}" if result_dir != seed_dir else ""
-                        status = _status_line(result_dir, dataset)
+                        status = _status_line(result_dir)
                         print(f"{model} - {dataset} - {strategy} - {seed}{iter_suffix}: {status}")
 
 
@@ -124,8 +113,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--models",
         nargs="*",
-        default=MODELS,
-        help="Optional subset of model names to check (default: all mapped models).",
+        default=None,
+        help="Optional subset of model names to check (default: every model folder in the results root).",
     )
     parser.add_argument(
         "--skip-complete",

@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 from loguru import logger
 from natsort import natsorted
-from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, DATASET_NUM_CASES
 
 _DATASET_RE = re.compile(r"^Dataset\d+$")
 _SEED_RE = re.compile(r"^seed\d+$")

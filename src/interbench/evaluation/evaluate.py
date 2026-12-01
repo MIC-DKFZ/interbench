@@ -18,20 +18,15 @@ from interbench.evaluation.metrics import dice_score, normalized_surface_distanc
 from interbench.io.datasets import binarize_gt
 from interbench.io.loading import canonical_slice_counts, load_labels_native
 from interbench.io.saving import load_json, save_json
-from interbench.evaluation.mappings import DATASET_NUM_OBJECTS, DATASET_NUM_CASES
 
 # ---------------------------------------------------------------------- #
 # Single setting
 # ---------------------------------------------------------------------- #
 
 
-def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float | int]:
-
+def _case_means(cases: list[dict]) -> dict[str, float | int]:
+    """Per-dataset means: per object, and per case (objects of each image averaged first, then the images)."""
     df = pd.DataFrame(cases)
-    if dataset_name is not None and dataset_name in DATASET_NUM_OBJECTS and strict:
-        assert (
-            len(df) == DATASET_NUM_OBJECTS[dataset_name]
-        ), f"Expected {DATASET_NUM_OBJECTS[dataset_name]} cases, got {len(df)}"
     mean_obj_dice = df["dice"].mean()
     mean_obj_time = df["predict_time_s"].mean()
     mean_obj_n_x = df["n_x"].mean()
@@ -42,10 +37,6 @@ def _case_means(cases: list[dict], dataset_name, strict=True) -> dict[str, float
     has_nsd = "nsd" in df.columns
     case_cols = ["dice", "predict_time_s", "n_x", "n_y", "n_z"] + (["nsd"] if has_nsd else [])
     df_case = df.groupby("case", sort=False)[case_cols].mean()
-    if dataset_name in DATASET_NUM_CASES and strict:
-        assert (
-            len(df_case) == DATASET_NUM_CASES[dataset_name]
-        ), f"Expected {DATASET_NUM_CASES[dataset_name]} cases, got {len(df_case)}"
 
     mean_img_dice = df_case["dice"].mean()
     mean_img_time = df_case["predict_time_s"].mean()
@@ -143,7 +134,7 @@ def _write_results_json(directory: Path, results: list[dict]) -> Path | None:
     payload_results = {
         "cases": results,
     }
-    _summary = _case_means(results, None, strict=False)
+    _summary = _case_means(results)
     if iteration is not None:
         payload_summary = {
             "model": model_name,

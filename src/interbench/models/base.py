@@ -30,7 +30,7 @@ class InteractiveModel(ABC):
     """
 
     # Physical spacing (mm, canonical z, y, x) the model resamples every volume to, or None if it does not use spacing.
-    # The runner passes this spacing (and a matching affine) for the datasets in mappings.NATIVE_GRID_DATASETS.
+    # The runner passes this spacing (and a matching affine) for datasets configured with native_grid: true.
     resample_spacing: tuple[float, float, float] | None = None
 
     name: str

@@ -42,6 +42,10 @@ def get_results_root() -> Path:
 class DatasetConfig:
     identifier: int
     excluded_labels: list[int] = field(default_factory=lambda: [0])
+    # Datasets whose physical scale is far from human clinical imaging (small-animal CT, microscopy, ...): models that
+    # resample every volume to a fixed physical spacing (InteractiveModel.resample_spacing) get a header claiming that
+    # spacing, so they run on the native voxel grid like every other model instead of a meaningless resampling.
+    native_grid: bool = False
 
 
 @dataclass
@@ -70,6 +74,7 @@ def load_config(path: str | Path) -> BenchmarkConfig:
         datasets.append(DatasetConfig(
             identifier=d["identifier"],
             excluded_labels=d.get("excluded_labels", d.get("excluded_classes", [0])),
+            native_grid=bool(d.get("native_grid", False)),
         ))
 
     return BenchmarkConfig(
