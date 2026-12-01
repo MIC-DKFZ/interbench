@@ -68,7 +68,7 @@ BAND_ALPHA = 0.30
 
 PANEL_LETTERS = {
     f"(A) {MODEL_DISPLAY[model]}": (letter, MODEL_DISPLAY[model])
-    for letter, model in zip("abcdef", THREE_D_POINT_MODELS)
+    for letter, model in zip("abcdefg", THREE_D_POINT_MODELS)
 }
 
 # Legend handles are drawn after the style pass, so at their final size.

@@ -8,6 +8,7 @@ drawn lives in ``style.py`` and ``panels.py``, and how it is loaded in
 
 from __future__ import annotations
 
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,26 +18,27 @@ import pandas as pd
 
 
 # --- Inputs and outputs ---------------------------------------------------
+# Inputs: the paper's result summaries (collect_results output, 137 + 139 merged per image), see ../README.md.
+# Override the folder with INTERBENCH_PAPER_RESULTS, the output folder with INTERBENCH_PAPER_FIGURES.
+PAPER_DIR = Path(__file__).resolve().parents[1]
+RESULTS_DIR = Path(os.environ.get("INTERBENCH_PAPER_RESULTS", PAPER_DIR / "results" / "merged"))
+
 # Benchmark v3. Per-model results of the point and box runs: dice_summary*, time_summary*
-INPUT_DIR = Path("/path/to/results/interbench_new_testset/results_point_interactive")
+INPUT_DIR = RESULTS_DIR / "main"
 
 # nnInteractive's interaction-type curves (2D box, box + point, lasso, lasso then
-# scribble, scribble, random), collected from their own results root.
-ITERATION_TYPES_INPUT = Path(
-    "/path/to/results/interbench_new_testset/results_interaction_types"
-) / "dice_summary_interactive_dense.csv"
+# scribble, scribble, random).
+ITERATION_TYPES_INPUT = RESULTS_DIR / "iteration_types" / "dice_summary_interactive_dense.csv"
 
-# Supplementary figure 3 (point sampling schemes): the benchmark v3 runs of every scheme
-# (the point_sampling batch), collected into the main results root. The benchmark v2
-# runs it showed before are in /path/to/results/interbench_final/results_only.
-POINT_SAMPLING_INPUT_DIR = INPUT_DIR
+# Supplementary figure 3 (point sampling schemes): the runs of every scheme.
+POINT_SAMPLING_INPUT_DIR = RESULTS_DIR / "point_sampling"
 
 # The human CT datasets of benchmark v3 (supplementary figure 4). Left out: the micro-CT
 # datasets (81 mice, 341 ant heads), the pig cardiac CT (336) and dataset 751, which is
-# FDG-PET (its dataset.json names the channels "CT").
-CT_DATASETS = [96, 137, 138, 139, 140, 164, 285, 288, 294, 297, 331, 332]
+# FDG-PET (its dataset.json names the channels "CT"). Dataset 139 is merged into 137.
+CT_DATASETS = [96, 137, 138, 140, 164, 285, 288, 294, 297, 331, 332]
 
-OUTPUT_DIR = Path("/path/to/plots/interbenchv3_plots")
+OUTPUT_DIR = Path(os.environ.get("INTERBENCH_PAPER_FIGURES", PAPER_DIR / "output" / "figures"))
 
 FIGURE_DPI = 150
 PNG_EXPORT_DPI = 600
@@ -56,6 +58,9 @@ MODEL_DISPLAY = {'sam': 'SAM',
  'vista3d': 'VISTA3D',
  'nninteractive': 'nnInteractive',
  'nninteractive_3dbbox': 'nnInteractive',
+ 'usam2_t': 'µSAM2',
+ 'usam2_l': 'µSAM2 (hvit_l)',
+ 'nninteractive_v1': 'nnInteractive (pre-release)',
  'nninteractive_dev': 'nnInteractive_dev',
  'nninteractivev2': 'nnInteractivev2'}
 
@@ -71,6 +76,9 @@ MODEL_COLORS_CLASSIC = {'sam': '#4E9CB3',
  'scribbleprompt': '#8D6E63',
  'segvol': '#8C8C8C',
  'vista3d': '#C77DAA',
+ 'usam2_t': '#00A087',
+ 'usam2_l': '#5B7A8C',
+ 'nninteractive_v1': '#E3A1A3',
  'nninteractive': '#C44E52',
  'nninteractive_3dbbox': '#C44E52',
  'nninteractive_dev': '#E3A1A3',
@@ -88,6 +96,9 @@ MODEL_COLORS_RAMP = {'sam': '#e6d24a',
  'sammed3d': '#2f8fae',
  'segvol': '#2c6490',
  'vista3d': '#2a3a72',
+ 'usam2_t': '#00A087',
+ 'usam2_l': '#5B7A8C',
+ 'nninteractive_v1': '#E3A1A3',
  'nninteractive': '#d14a61',
  'nninteractive_3dbbox': '#d14a61',
  'nninteractive_dev': '#e9825f',
@@ -106,6 +117,9 @@ MODEL_COLORS_HYBRID = {'sam': '#4E9CB3',
  'scribbleprompt': '#8D6E63',
  'segvol': '#8C8C8C',
  'vista3d': '#C77DAA',
+ 'usam2_t': '#00A087',
+ 'usam2_l': '#5B7A8C',
+ 'nninteractive_v1': '#E3A1A3',
  'nninteractive': '#d14a61',
  'nninteractive_3dbbox': '#d14a61',
  'nninteractive_dev': '#E3A1A3',
@@ -124,7 +138,7 @@ PROMPTING_STYLE_COLORS = {'Scribble': '#f5bd8c',
  '2D box': '#2e1746'}
 
 # --- Model groups ---------------------------------------------------------
-THREE_D_POINT_MODELS = ['sam2video', 'medsam2', 'sammed3d', 'segvol', 'vista3d', 'nninteractive']
+THREE_D_POINT_MODELS = ['sam2video', 'medsam2', 'sammed3d', 'segvol', 'vista3d', 'usam2_t', 'nninteractive']
 
 # 2D models with a per-slice point strategy
 TWO_D_POINT_MODELS = ['sam', 'sam2', 'sam3', 'sammed2d', 'scribbleprompt']
@@ -133,7 +147,7 @@ TWO_D_MODELS = ['sam', 'sam2', 'sam3', 'sammed2d', 'scribbleprompt']
 
 TWO_D_BOX_MODELS = ['sam', 'sam2', 'sam3', 'medsam', 'sammed2d', 'scribbleprompt']
 
-SINGLE_SLICE_BOX_MODELS = ['sam2video', 'medsam2', 'nninteractive']
+SINGLE_SLICE_BOX_MODELS = ['sam2video', 'medsam2', 'usam2_t', 'nninteractive']
 
 BOX_3D_MODELS = ['segvol', 'nninteractive_3dbbox']
 
@@ -149,6 +163,7 @@ LEGEND_MODEL_ORDER = ['sam',
  'sammed3d',
  'segvol',
  'vista3d',
+ 'usam2_t',
  'nninteractive']
 
 LEGEND_MODEL_ALIASES = {'nninteractive_3dbbox': 'nninteractive'}
@@ -167,29 +182,29 @@ ITER_COLS = ['iter_0',
  'iter_10']
 
 # 3D interactive point curves: (model, strategy, prompt type)
-POINT_CURVES = [('sam2video', 'point__interactive__3d__all_axes__all_axes_error__10steps', 'Point'),
+POINT_CURVES = [('sam2video', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('medsam2', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
- ('sammed3d', 'point__interactive__3d__3d__3d_error__10steps', 'Point'),
- ('segvol', 'point__interactive__3d__3d__3d_fn_error__10steps', 'Point'),
+ ('sammed3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
+ ('segvol', 'point__interactive__3d__axial__axial_fn_error__10steps', 'Point'),
  ('vista3d', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
- ('nninteractive', 'point__interactive__3d__all_axes__3d_error__10steps', 'Point')]
+ ('usam2_t', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
+ ('nninteractive', 'point__interactive__3d__axial__axial_error__10steps', 'Point')]  # FINAL 30 Nov (author 26 Nov): one axial scheme for all; SegVol positive-only
 
 # Box + point curves of the main results. Benchmark v3 has none: nnInteractive's
 # box + point curve is read with the other interaction types (PROMPTING_STYLE_STRATEGIES).
 BOX_CURVES = []
 
-POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__all_axes__all_axes_error__10steps',
+POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__axial__axial_error__10steps',
  'medsam2': 'point__interactive__3d__axial__axial_error__10steps',
- 'sammed3d': 'point__interactive__3d__3d__3d_error__10steps',
- 'segvol': 'point__interactive__3d__3d__3d_fn_error__10steps',
+ 'sammed3d': 'point__interactive__3d__axial__axial_error__10steps',
+ 'segvol': 'point__interactive__3d__axial__axial_fn_error__10steps',
  'vista3d': 'point__interactive__3d__axial__axial_error__10steps',
- 'nninteractive': 'point__interactive__3d__all_axes__3d_error__10steps'}
+ 'usam2_t': 'point__interactive__3d__axial__axial_error__10steps',
+ 'nninteractive': 'point__interactive__3d__axial__axial_error__10steps'}  # FINAL 30 Nov: axial for all
 
-# (model, strategy) -> strategy whose inference time stands in for it, for a figure
-# strategy that ran untimed (shared GPUs). Empty: every figure strategy is a timed run.
-# (23-24 Nov 2026 nnInteractive was on 3D / 3D with the all axes / 3D time as stand-in;
-# it is back on all axes / 3D, its scheme fixed before the v3 comparison.)
-TIME_STRATEGY_OVERRIDES = {}
+# (model, strategy) -> strategy whose inference time stands in for it: the figure
+# strategy ran untimed (shared GPUs), the stand-in on the timed host group.
+TIME_STRATEGY_OVERRIDES = {}  # FINAL 30 Nov: every point run is timed (clean L40S runs)
 
 # Box + point refinement (development figure 1): step 0 is the model's box of figure 3b,
 # the ten corrections are points placed as in its point strategy. All timed runs.
@@ -209,7 +224,8 @@ BOX_POINT_STRATEGIES_BY_MODEL = {
 # zero-height boxes on every axial slice.
 SINGLE_SLICE_BOX_STRATEGIES_BY_MODEL = {'sam2video': 'box__static__3d_single_slice__axial',
  'medsam2': 'box__static__3d_single_slice__axial',
- 'nninteractive': 'box__static__3d_single_slice__all_axes'}
+ 'usam2_t': 'box__static__3d_single_slice__axial',
+ 'nninteractive': 'box__static__3d_single_slice__axial'}  # FINAL 30 Nov (author 27 Nov): nnInteractive's box axial too
 
 BOX_3D_STRATEGY = 'box__static__3d__3d'
 
@@ -252,7 +268,7 @@ PROMPTING_STYLE_STRATEGIES = [('box__interactive__3d_single_slice__all_axes__all
  ('lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Lasso'),
  ('lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps',
   'Lasso + scribble'),
- ('point__interactive__3d__all_axes__3d_error__10steps', 'Point'),
+ ('point__interactive__3d__axial__axial_error__10steps', 'Point'),  # FINAL 30 Nov: axial (= Fig. 3c)
  ('scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps', 'Scribble')]
 
 # The point curve is taken from the main results, so panel d shows the same run as panel c.
@@ -308,7 +324,7 @@ def point_sampling_strategy(scheme: str, fn_only: bool) -> str:
 # Mean number of annotated slices: one 2D refinement step costs this
 # many human interactions
 # (benchmark v3: mean over the 25 datasets of mean_n_x in summary.csv; v2 was 54.78)
-TWO_D_INTERACTION_X = 73.91156067734218
+TWO_D_INTERACTION_X = 68.03181141703365  # FINAL: mean over the 31 datasets of mean_n_x (137+139 merged); 25 datasets: 73.9
 
 
 # --- Shared helpers -------------------------------------------------------
