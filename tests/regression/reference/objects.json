@@ -1,0 +1,24 @@
+{
+ "objects": [
+  [
+   "organ",
+   1
+  ],
+  [
+   "lesion",
+   2
+  ],
+  [
+   "vessel",
+   3
+  ],
+  [
+   "nodule",
+   4
+  ],
+  [
+   "nodule",
+   5
+  ]
+ ]
+}

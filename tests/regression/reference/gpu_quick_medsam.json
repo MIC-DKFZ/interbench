@@ -1,0 +1,17 @@
+{
+ "entries": {
+  "Dataset990/box__static__2d_per_slice__3d__interpolation_1parts/seed42/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.880789,
+   "md5": "09df394488fe448a",
+   "prompt": "d618f17452279978",
+   "size": 16339
+  },
+  "Dataset990/box__static__2d_per_slice__3d__interpolation_1parts/seed42/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.916497,
+   "md5": "0a91cd6d6c102646",
+   "prompt": "732685c2408ebcc9",
+   "size": 240
+  }
+ },
+ "exact": true
+}

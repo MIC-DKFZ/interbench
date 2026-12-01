@@ -1,0 +1,53 @@
+{
+ "entries": {
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.133156,
+   "md5": "ae186fa8b22aae8f",
+   "prompt": "e45795f81465b4d2",
+   "size": 90886
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.469208,
+   "md5": "8b3bdb1d87da8e79",
+   "prompt": "9485aab55613e583",
+   "size": 90
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.140426,
+   "md5": "08bbdff41fd3666b",
+   "prompt": "685d44662e377339",
+   "size": 2847
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.650246,
+   "md5": "9a5f1fa90fd5f969",
+   "prompt": "63e6dfbf6af8479f",
+   "size": 155
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.054338,
+   "md5": "a546374556e0b510",
+   "prompt": "9aabfdecec68aa12",
+   "size": 362
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.789809,
+   "md5": "0c2efa2e4564b212",
+   "prompt": "b0d0284f026ae3db",
+   "size": 220
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.08881,
+   "md5": "7f3e30b15d9d7102",
+   "prompt": "359edb1c8bb66541",
+   "size": 640
+  },
+  "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.649266,
+   "md5": "3b72a29601004e5f",
+   "prompt": "91b18c1d23be2b5a",
+   "size": 362
+  }
+ },
+ "exact": true
+}
