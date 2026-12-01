@@ -635,7 +635,15 @@ def _cmd_pool(args) -> None:
     from interbench.evaluation.collect_results import process_results
 
     results_root = Path(args.results_dir) if args.results_dir else get_results_root()
-    process_results(results_root, overwrite=args.overwrite)
+    include = None
+    if args.recipes:
+        from interbench.jobs import expand, load_recipes
+
+        cells = {(j.model, f"Dataset{j.dataset:03d}", j.strategy)
+                 for j in expand(load_recipes(Path(args.recipes)), args.select, unique=False)}
+        include = lambda model, dataset, strategy: (model, dataset, strategy) in cells  # noqa: E731
+    output_dir = Path(args.output_dir) if args.output_dir else None
+    process_results(results_root, output_dir=output_dir, overwrite=args.overwrite, include=include)
 
 
 def _cmd_objects(args) -> None:
@@ -644,6 +652,14 @@ def _cmd_objects(args) -> None:
     results_root = Path(args.results_dir) if args.results_dir else get_results_root()
     df = export_objects(results_root, Path(args.out), datasets=args.datasets, models=args.models)
     logger.info(f"Wrote {len(df)} rows to {args.out}")
+
+
+def _cmd_jobs(args) -> None:
+    from interbench.jobs import write_jobs
+
+    jobs = write_jobs(Path(args.recipes), Path(args.out), args.select, args.results_dir,
+                      Path(args.parts) if args.parts else None, Path(args.profile) if args.profile else None)
+    logger.info(f"Wrote {len(jobs)} jobs to {args.out}")
 
 
 def _cmd_all(args) -> None:
@@ -718,6 +734,9 @@ def main() -> None:
     )
     p_pool.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_pool.add_argument("--overwrite", action="store_true", help="Overwrite existing summary CSVs")
+    p_pool.add_argument("--output-dir", default=None, help="Write the summaries here (default: the results folder)")
+    p_pool.add_argument("--recipes", default=None, help="Pool only the runs of these recipes (see interbench jobs)")
+    p_pool.add_argument("--select", nargs="+", default=None, help="With --recipes: only these recipes")
     p_pool.set_defaults(func=_cmd_pool)
 
     p_obj = sub.add_parser("objects", help="Export the per-object results (results.json) as one table")
@@ -726,6 +745,15 @@ def main() -> None:
     p_obj.add_argument("--datasets", type=int, nargs="+", default=None, help="Only these dataset identifiers")
     p_obj.add_argument("--models", nargs="+", default=None, help="Only these models")
     p_obj.set_defaults(func=_cmd_objects)
+
+    p_jobs = sub.add_parser("jobs", help="Write configs and one run command per job from a recipe file")
+    p_jobs.add_argument("--recipes", required=True, help="Recipe file (see interbench.jobs)")
+    p_jobs.add_argument("--out", required=True, help="Output folder for configs/, jobs.txt, jobs.tsv (and submit.sh)")
+    p_jobs.add_argument("--select", nargs="+", default=None, help="Only these recipes (default: all)")
+    p_jobs.add_argument("--results-dir", default=None, help="Results folder passed to every job")
+    p_jobs.add_argument("--parts", default=None, help="YAML mapping dataset id -> number of case shards (default 1)")
+    p_jobs.add_argument("--profile", default=None, help="Cluster profile; wraps the commands for its scheduler")
+    p_jobs.set_defaults(func=_cmd_jobs)
 
     p_all = sub.add_parser("all", help="Run inference + evaluate + pool")
     p_all.add_argument("-c", "--config", default="configs/sam.yaml")

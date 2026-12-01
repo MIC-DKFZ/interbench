@@ -137,3 +137,13 @@ def test_run_evaluate_pool(tmp_path, monkeypatch):
     table = export_objects(results, tmp_path / "objects.csv.gz", datasets=[DATASET_ID])
     expected = sorted(round(v["dice"], 10) for k, v in out.items() if k.startswith("result|"))
     assert sorted(table["dice"].round(10)) == expected  # every evaluated object exactly once
+
+    # pooling a selection of the settings gives the same rows as the full pool restricted to them
+    sub = tmp_path / "pool_3d"
+    process_results(results, output_dir=sub, include=lambda model, dataset, strategy: model == "regression_dummy_3d")
+    for name in ["summary.csv", "dice_summary_interactive.csv", "dice_summary_interactive_dense.csv"]:
+        full = pd.read_csv(results / name)
+        part = pd.read_csv(sub / name)
+        full = full[full.model == "regression_dummy_3d"].reset_index(drop=True)
+        cols = [c for c in full.columns if "time" not in c]
+        pd.testing.assert_frame_equal(part[cols], full[cols])

@@ -1,0 +1,14 @@
+# Blueprint of a cluster profile for `interbench jobs --profile`: copy it and fill in the values of your cluster.
+# Every job becomes one bsub line in submit.sh.
+scheduler: lsf
+queue: your-gpu-queue
+# bsub -gpu request of untimed jobs, and of timed jobs (inference times are only comparable when every timed job has
+# a GPU to itself, on the same GPU type for all methods)
+gpu: "num=1"
+gpu_timed: "num=1:j_exclusive=yes"
+# command run before interbench in every job, e.g. activating the environment and setting INTERBENCH_DATA,
+# INTERBENCH_MODELS and INTERBENCH_RESULTS
+setup: "source /path/to/your/interbench_env.sh"
+log_dir: /path/to/your/logs
+# further bsub options, e.g. -R "..." resource requirements or -m host groups
+extra: ""

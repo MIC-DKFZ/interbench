@@ -1,0 +1,95 @@
+# Every interbench run behind the paper's figures and tables.
+#   interbench jobs --recipes paper/nninteractive/recipes.yaml --out jobs/ [--profile your_cluster.yaml]
+# writes one config per model and strategy and one `interbench run` command per model, strategy and dataset.
+# After the runs: `interbench evaluate`, then `interbench pool` on the results of each recipe gives the summaries in
+# results/summaries/<recipe>/ (microscopy: `interbench objects` gives results/microscopy_objects.tsv.gz).
+
+seeds: [42]
+
+datasets:
+  # The 31 evaluation datasets. 137 and 139 are the same images with different targets; they run as two datasets and
+  # are merged into one dataset per image in the analysis (analysis/merge_shared_image_datasets.py).
+  evaluation: [81, 96, 137, 138, 139, 140, 164, 204, 258, 268, 275, 276, 285, 288, 291, 293, 294, 297, 330, 331, 332,
+               336, 341, 342, 355, 361, 362, 378, 399, 410, 435, 751]
+  # The 21 out-of-domain test sets of µSAM2 (Suppl. Note 4). 416 and 433 are the same volumes with different targets.
+  microscopy: [355, 360, 361, 362, 365, 366, 371, 378, 381, 384, 386, 399, 410, 411, 416, 418, 426, 427, 428, 429, 433]
+  # Datasets far from clinical scale (micro-CT of mice, mouse embryo ultrasound, microscopy): models that resample to a
+  # fixed physical spacing run on the native voxel grid (config option native_grid).
+  native_grid: [81, 435, 355, 360, 361, 362, 365, 366, 371, 378, 381, 384, 386, 399, 410, 411, 416, 418, 426, 427, 428,
+                429, 433]
+
+recipes:
+  # Figs. 3a-c and 4, Suppl. Figs. 1, 2 and 4, Suppl. Table 1. The point runs are timed (Fig. 4).
+  main:
+    datasets: evaluation
+    runs:
+      - models: [sam, sam2, sam3, sammed2d, scribbleprompt]
+        strategies: [point__interactive__2d_slice_wise__axial__axial_error__10steps]
+        timed: true
+      - models: [sam2video, medsam2, sammed3d, vista3d, usam2_t, usam2_l, nninteractive]
+        strategies: [point__interactive__3d__axial__axial_error__10steps]
+        timed: true
+      - models: [segvol]
+        strategies: [point__interactive__3d__axial__axial_fn_error__10steps]
+        timed: true
+      - models: [sam, sam2, sam3, sammed2d, scribbleprompt, medsam]
+        strategies: [box__static__2d_per_slice__3d__interpolation_1parts]
+      - models: [sam2video, medsam2, usam2_t, usam2_l, nninteractive]
+        strategies: [box__static__3d_single_slice__axial]
+      - models: [segvol, nninteractive_3dbbox]
+        strategies: [box__static__3d__3d]
+
+  # Fig. 3d: nnInteractive refined with one prompt type per step, and with a random prompt type at every step.
+  iteration_types:
+    datasets: evaluation
+    runs:
+      - models: [nninteractive]
+        strategies:
+          - box__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+          - lasso__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+          - lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+          - scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+          - random__interactive__3d_single_slice__random__3d_error__10steps
+
+  # Suppl. Fig. 8: the point sampling schemes of the volumetric methods (SegVol also with positive corrections only).
+  point_sampling:
+    datasets: evaluation
+    runs:
+      - models: [sam2video, medsam2, sammed3d, segvol, vista3d, usam2_t, nninteractive]
+        strategies:
+          - point__interactive__3d__3d__3d_error__10steps
+          - point__interactive__3d__all_axes__3d_error__10steps
+          - point__interactive__3d__all_axes__all_axes_error__10steps
+          - point__interactive__3d__axial__axial_error__10steps
+      - models: [segvol]
+        strategies:
+          - point__interactive__3d__3d__3d_fn_error__10steps
+          - point__interactive__3d__all_axes__3d_fn_error__10steps
+          - point__interactive__3d__all_axes__all_axes_fn_error__10steps
+          - point__interactive__3d__axial__axial_fn_error__10steps
+
+  # Suppl. Fig. 10: the pre-release nnInteractive model.
+  prerelease:
+    datasets: evaluation
+    runs:
+      - models: [nninteractive_v1]
+        strategies:
+          - point__interactive__3d__axial__axial_error__10steps
+          - lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps
+
+  # Suppl. Note 4, Suppl. Fig. 9: comparison with µSAM2 on its 21 test sets. The EM organelle models run on their own
+  # structure only.
+  microscopy:
+    datasets: microscopy
+    runs:
+      - models: [usam2_t, usam2_l, nninteractive, nninteractive_v1]
+        strategies: &microscopy_strategies
+          - point__interactive__3d__axial__axial_error__10steps
+          - box_point__interactive__3d_single_slice__axial__axial_error__10steps
+          - lasso_point__interactive__3d_single_slice__axial__axial_error__10steps
+      - models: [usam2_s_em_mito]
+        strategies: *microscopy_strategies
+        only_datasets: [399, 410, 411, 416, 426]
+      - models: [usam2_s_em_nuclei]
+        strategies: *microscopy_strategies
+        only_datasets: [371, 418, 427, 428, 429, 433]

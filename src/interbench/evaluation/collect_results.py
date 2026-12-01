@@ -186,12 +186,15 @@ def _interactive_model_summary(
     return wide.round(4)
 
 
-def collect_results_pair(results_root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def collect_results_pair(results_root: Path, include=None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Collect every results_summary.json; ``include(model, dataset, strategy)`` optionally selects the settings."""
     records_single = []
     records_inter = []
     for result_json, model, dataset, strategy, seed_dir, iter_name in _iter_result_jsons(
         results_root, include_iter=None
     ):
+        if include is not None and not include(model, dataset, strategy):
+            continue
         record_i = load_json(result_json)
         # The model folder is authoritative: results_summary.json keeps the name the
         # folder had when it was evaluated, which is stale after a folder is renamed.
@@ -206,7 +209,7 @@ def collect_results_pair(results_root: Path) -> tuple[pd.DataFrame, pd.DataFrame
     return pd.DataFrame(records_single), pd.DataFrame(records_inter)
 
 
-def process_results(results_root: Path, output_dir: Path | None = None, overwrite: bool = False):
+def process_results(results_root: Path, output_dir: Path | None = None, overwrite: bool = False, include=None):
     output_dir = output_dir if output_dir is not None else results_root
     output_dir.mkdir(parents=True, exist_ok=True)
     output_files = [
@@ -226,7 +229,7 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
         )
 
     logger.info("-- Collect Single + Interactive Prompt Results (single pass) --")
-    df_summary, df_summary_inter = collect_results_pair(results_root)
+    df_summary, df_summary_inter = collect_results_pair(results_root, include)
     logger.info("-- Save Collected Single Prompt Results --")
     df_summary.to_csv(output_dir / "summary.csv", index=False)
 
