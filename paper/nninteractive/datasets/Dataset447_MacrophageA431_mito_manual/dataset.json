@@ -1,0 +1,28 @@
+{
+    "name": "Dataset447_MacrophageA431_mito_manual",
+    "description": "FIB-SEM (6 x 6 x 12 nm) of a primary human macrophage grown in control differentiation medium (EMPIAR-13420, data/FIB/240801_HumanMP_Control). 35 mitochondria in 14 tiles, annotated manually, one label value per mitochondrion. See README.md.",
+    "channel_names": {
+        "0": "EM"
+    },
+    "labels": {
+        "background": 0,
+        "mitochondrion_1": 1,
+        "mitochondrion_2": 2,
+        "mitochondrion_3": 3,
+        "mitochondrion_4": 4,
+        "mitochondrion_5": 5,
+        "mitochondrion_6": 6
+    },
+    "numTraining": 14,
+    "file_ending": ".nii.gz",
+    "license": "images: CC0-1.0 (EMPIAR policy); annotations: CC-BY-4.0",
+    "reference": [
+        "https://www.ebi.ac.uk/empiar/EMPIAR-13420/",
+        "https://doi.org/10.6019/EMPIAR-13420",
+        "https://doi.org/10.1038/s44318-025-00423-2"
+    ],
+    "citation": [
+        "Szkalisity Á, Vanharanta L, Saito H, Vörös C, Li S, Isomäki A, Tomberg T, Strachan C, Belevich I, Jokitalo E, Ikonen E (2025). Nuclear envelope-associated lipid droplets are enriched in cholesteryl esters and increase during inflammatory signaling. The EMBO Journal 44(10):2774-2802. https://doi.org/10.1038/s44318-025-00423-2",
+        "Belevich I, Szkalisity A, Vanharanta L, Ikonen E, Jokitalo E (2026). SBF-SEM and FIB-SEM datasets and models of human macrophage and A431 cells. EMPIAR-13420. https://doi.org/10.6019/EMPIAR-13420"
+    ]
+}

@@ -10,8 +10,9 @@ dist/
 .vscode/
 .idea/
 
-# Data and logs: images, labels and predictions never belong in the repository
+# Data and logs: images, labels and predictions never belong in the repository (except annotations we made, below)
 *.nii.gz
+!paper/nninteractive/datasets/*/labelsTr/*.nii.gz
 *.nii
 *.log
 *.ipynb

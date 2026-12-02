@@ -78,4 +78,7 @@ interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 
   differ slightly; the model wrappers' predictions are checked against the code of the final runs by
   `tests/regression/test_models_gpu.py`.
 - **Data.** The datasets are listed in `datasets.tsv` (evaluation) and `recipes.yaml` (the µSAM2 test sets); sources,
-  licenses and access are given in the paper.
+  licenses and access are given in the paper. Dataset447 (mitochondria in a human macrophage, µSAM2 comparison) has
+  labels we annotated by hand; they are in [`datasets/Dataset447_MacrophageA431_mito_manual/`](datasets/Dataset447_MacrophageA431_mito_manual/README.md)
+  with the tile coordinates, and `python datasets/build_dataset447.py --out $INTERBENCH_DATA` downloads the images from
+  EMPIAR and writes the complete dataset.
