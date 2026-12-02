@@ -28,7 +28,9 @@ Interaction (``INTERACTION``):
   prompts are propagated through the whole volume (forward, then backward if the forward pass did not cover it);
   mask = logits > 0. Untiled volumes run exactly this on the video predictor with in-memory embeddings. Tiled volumes
   push the new prompts into ``TiledPromptableSegmentation3D`` in the same order (boxes, masks, then the clicks one by
-  one) and propagate without early stopping; that class skips a click identical to one already on its slice.
+  one) and propagate without early stopping; that class skips a click identical to one already on its slice. A mask
+  prompt goes only to the tiles that hold some of its pixels (``add_mask_tiled``: micro_sam 2.0.1 also activates tiles
+  that only its bounding box reaches, which then fail for lack of a prompt).
 * ``"napari"``: one round of the tool's volume segmentation (``volumetric_segmentation_impl``) per step, with the tool's
   defaults: a slice whose only prompt is one negative point is a *stop annotation* (ends the propagation below / above
   all prompted slices, ignored between them, never pushed), identical prompts are pushed once, a round with the same
@@ -75,6 +77,8 @@ from micro_sam.v1.prompt_based_segmentation import _process_box
 from micro_sam.v2.prompt_based_segmentation import (
     PromptableSegmentation3D,
     TiledPromptableSegmentation3D,
+    _box_to_tiles,
+    _crop_mask_to_tile,
     _free_device_memory,
 )
 from micro_sam.v2.util import get_sam2_model, precompute_image_embeddings, resolve_default_tiling
@@ -189,8 +193,28 @@ def push_volume_round(segmenter, plan) -> None:
             segmenter.add_point_prompts(frame_ids=z, points=points, point_labels=labels, object_id=None)
         elif kind == "box":
             segmenter.add_box_prompts(frame_ids=z, boxes=payload, object_id=None)
+        elif isinstance(segmenter, TiledPromptableSegmentation3D):
+            for mask in payload:
+                add_mask_tiled(segmenter, z, mask)
         else:
             segmenter.add_mask_prompts(frame_ids=z, masks=payload, object_id=None)
+
+
+def add_mask_tiled(segmenter: TiledPromptableSegmentation3D, frame: int, mask: np.ndarray) -> None:
+    """``TiledPromptableSegmentation3D.add_mask_prompts`` for one mask (object 1, ``refine=True``), without making tiles
+    active that get no mask pixel. micro_sam 2.0.1 creates the segmenter of every tile that the mask's bounding box
+    overlaps and only then skips an empty crop, which leaves a tile without any prompt; its propagation then fails
+    ("No input points or masks are provided", also in the tool, e.g. for an L-shaped polygon). Upstream's own
+    ``PromptableSegmentation3D.add_mask_prompts`` skips empty masks, so tiles without mask pixels are left out here;
+    otherwise the calls are upstream's, in the same order."""
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return
+    box_yx = np.array([ys.min(), xs.min(), ys.max() + 1, xs.max() + 1])
+    for tid in _box_to_tiles(segmenter.tiling, segmenter.halo, box_yx):
+        crop = _crop_mask_to_tile(segmenter.tiling, segmenter.halo, tid, mask)
+        if crop.any():
+            segmenter._get_segmenter(tid).add_mask_prompts(frame_ids=frame, masks=[crop], object_id=1, refine=True)
 
 
 class _MicroSAM2Base(InteractiveModel):
@@ -412,7 +436,7 @@ class _MicroSAM2Base(InteractiveModel):
         for frame, box_yx in new_boxes.items():  # re-adds the slice's clicks itself (add_box_prompts)
             self._segmenter.add_box_prompts(frame_ids=frame, boxes=[box_yx], object_id=None)
         for frame, mask in new_masks:
-            self._segmenter.add_mask_prompts(frame_ids=frame, masks=[mask], object_id=None, refine=True)
+            add_mask_tiled(self._segmenter, frame, mask)
         for frame, (y, x), label in new_clicks:
             self._segmenter.add_point_prompts(frame_ids=frame, points=np.array([[y, x]], dtype="float64"),
                                               point_labels=np.array([label]), object_id=None)
