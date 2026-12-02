@@ -175,6 +175,11 @@ skeleton (centerline) of that region.
 | Scribble  | 3D Single Slice | All Axes | All Axes     | scribble__interactive__3d_single_slice__all_axes__all_axes_error__nsteps     |
 | Scribble  | 3D Single Slice | All Axes | All Axes FN  | scribble__interactive__3d_single_slice__all_axes__all_axes_fn_error__nsteps  |
 | Random    | 3D Single Slice | Random   | Per type     | random__interactive__3d_single_slice__random__3d_error__10steps              |
+| Point Pair | 3D             | Axial    | Axial        | point_pair__interactive__3d__axial__axial_error__5steps                      |
+
+`point_pair` places a positive and a negative click per step on the slice the single-click axial scheme would correct
+(5 steps x 2 clicks = the 10 clicks of `point__interactive__3d__axial__axial_error__10steps`); see
+`points_pair_interactive.py` for the fallbacks.
 
 `random` draws every interaction (the initial one included) uniformly from lasso, box, point and scribble, seeded per
 case and step. Each type uses its own clean strategy: lasso, box and scribble the `all_axes__all_axes_error` one, point
