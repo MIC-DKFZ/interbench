@@ -73,10 +73,8 @@ interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 
   to itself; the inference time is the model's `predict` time per step (what it includes per method is listed in
   `src/interbench/models/README.md`).
 - **Software.** nnInteractive 2.7.1 with the nnInteractive v2.0 checkpoint (`nninteractive_v1`: the v1.0 checkpoint),
-  PyTorch 2.15, micro_sam 2.0.1. nnInteractive's prompt-type runs (Fig. 3d) on the evaluation datasets other than
-  355, 361, 362, 378, 399, 410 and 435 were made with nnInteractive 2.6.0 and the same checkpoint. Results on other GPUs or software versions can
-  differ slightly; the model wrappers' predictions are checked against the code of the final runs by
-  `tests/regression/test_models_gpu.py`.
+  PyTorch 2.15, micro_sam 2.0.1. Results on other GPUs or software versions can differ slightly; the model wrappers'
+  predictions are checked against the code of the final runs by `tests/regression/test_models_gpu.py`.
 - **Data.** The datasets are listed in `datasets.tsv` (evaluation) and `recipes.yaml` (the µSAM2 test sets); sources,
   licenses and access are given in the paper. Dataset447 (mitochondria in a human macrophage, µSAM2 comparison) has
   labels we annotated by hand; they are in [`datasets/Dataset447_MacrophageA431_mito_manual/`](datasets/Dataset447_MacrophageA431_mito_manual/README.md)

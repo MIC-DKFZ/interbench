@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "interbench"
-version = "0.1.0"
+version = "1.0.0"
 description = "interbench: a framework for fair benchmarking of interactive 3D segmentation models."
 readme = "README.md"
 license = "Apache-2.0"
