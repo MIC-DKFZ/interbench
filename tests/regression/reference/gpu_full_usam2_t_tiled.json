@@ -1,0 +1,209 @@
+{
+ "entries": {
+  "Dataset991/box__static__3d_single_slice__axial/seed42/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.377873,
+   "md5": "acc65f0d3f825d3f",
+   "prompt": "de6824e9cca28e61",
+   "size": 1598726
+  },
+  "Dataset991/box__static__3d_single_slice__axial/seed42/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.842373,
+   "md5": "8400d266572199de",
+   "prompt": "2c6dd500089f88b1",
+   "size": 37115
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.377873,
+   "md5": "acc65f0d3f825d3f",
+   "prompt": "de6824e9cca28e61",
+   "size": 1598726
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.842373,
+   "md5": "8400d266572199de",
+   "prompt": "2c6dd500089f88b1",
+   "size": 37115
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.388108,
+   "md5": "ad33a5cd69fff0df",
+   "prompt": "767016243dad5cef",
+   "size": 1539542
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.89607,
+   "md5": "9ecfdadd594965c5",
+   "prompt": "277baa5da0597092",
+   "size": 33349
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.389066,
+   "md5": "08f7244296288ec5",
+   "prompt": "82cdf6977b769f53",
+   "size": 1531155
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.987329,
+   "md5": "4262bfb29d12ec20",
+   "prompt": "d7aee0d3b3385b00",
+   "size": 27406
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.399978,
+   "md5": "a91bf5ea53ed3215",
+   "prompt": "8195701647005116",
+   "size": 1480730
+  },
+  "Dataset991/box_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.989691,
+   "md5": "2e2098ee3897664e",
+   "prompt": "6cb12c5f1e0cbed8",
+   "size": 28280
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.803343,
+   "md5": "11efe108aa1c440a",
+   "prompt": "99914b932bd37a50",
+   "size": 553980
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.828728,
+   "md5": "23ba2a102dfd1b39",
+   "prompt": "99914b932bd37a50",
+   "size": 38507
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.830134,
+   "md5": "ae06ee1f91c5590d",
+   "prompt": "0862a6bd56346d41",
+   "size": 522522
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.8908,
+   "md5": "f1d0e4ffbbbc8de9",
+   "prompt": "1f0f6c4736b108c2",
+   "size": 34249
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.84382,
+   "md5": "da595eafad47acc3",
+   "prompt": "ead036a4b83bffa1",
+   "size": 507930
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.98981,
+   "md5": "6ef7dff18fc1e0e4",
+   "prompt": "ea8d36bad16d80bb",
+   "size": 27566
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.84678,
+   "md5": "102ee8ff86bd68bb",
+   "prompt": "1774000ff4cadca2",
+   "size": 503826
+  },
+  "Dataset991/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.988729,
+   "md5": "08caed492fd585d1",
+   "prompt": "cd0ce506f4e44c8f",
+   "size": 28084
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.459979,
+   "md5": "5f9c59bdc80a656b",
+   "prompt": "c8e4e7dfc82e6174",
+   "size": 193635
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.830307,
+   "md5": "937cb190dc5aaff8",
+   "prompt": "b55bb9b5f841fee1",
+   "size": 37229
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_1/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.685812,
+   "md5": "4b45a9e2dbe721c7",
+   "prompt": "26f0194fcc77cc24",
+   "size": 389809
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_1/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.890855,
+   "md5": "60ff8b22f4f94576",
+   "prompt": "31300bd45be89b6e",
+   "size": 33172
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_2/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.73386,
+   "md5": "f428dc9373b263c8",
+   "prompt": "d83c45671395f4dd",
+   "size": 321512
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_2/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.984357,
+   "md5": "7f737469bf6a9727",
+   "prompt": "f46cf5ea12128817",
+   "size": 27411
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_3/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.82438,
+   "md5": "f48abeb913751871",
+   "prompt": "30934cae50d95ed8",
+   "size": 374917
+  },
+  "Dataset991/point__interactive__3d__axial__axial_error__10steps/seed42/iter_3/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.987758,
+   "md5": "33924260c6fad9ca",
+   "prompt": "cfeaec1cfe57279b",
+   "size": 27469
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_0/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.459979,
+   "md5": "5f9c59bdc80a656b",
+   "prompt": "c8e4e7dfc82e6174",
+   "size": 193635
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_0/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.830307,
+   "md5": "937cb190dc5aaff8",
+   "prompt": "b55bb9b5f841fee1",
+   "size": 37229
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_1/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.700658,
+   "md5": "270bc3628c9442d7",
+   "prompt": "6c9c95fcf1cdf346",
+   "size": 372052
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_1/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.701298,
+   "md5": "8012037dd8a132cb",
+   "prompt": "d6e4a560745a72be",
+   "size": 25863
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_2/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.648473,
+   "md5": "189a41202aa07c85",
+   "prompt": "c0f04d240237246d",
+   "size": 317439
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_2/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.875721,
+   "md5": "344cf4b604c4c17f",
+   "prompt": "153bfcbe95dc74bd",
+   "size": 33792
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_3/phantom_large_001_label1_pred.nii.gz": {
+   "dice": 0.669815,
+   "md5": "5595e4c6c9ef70d0",
+   "prompt": "7954c6f48ee3905c",
+   "size": 328458
+  },
+  "Dataset991/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_3/phantom_large_001_label2_pred.nii.gz": {
+   "dice": 0.916169,
+   "md5": "87254388dde967e2",
+   "prompt": "3e01a09ccef26aa5",
+   "size": 31078
+  }
+ },
+ "exact": true
+}

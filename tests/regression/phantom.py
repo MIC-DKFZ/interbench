@@ -59,6 +59,50 @@ def make_phantom(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     return np.round(image).astype(np.int16), labels
 
 
+# Large slices for the tiled path of µSAM2 (slices larger than 768 px are segmented in 512 px tiles): few slices, so
+# it stays fast. Object 1 straddles the tile borders, object 2 lies inside one tile.
+LARGE_DATASET_ID = 991
+LARGE_DATASET_NAME = f"Dataset{LARGE_DATASET_ID:03d}_PhantomLargeSlices"
+LARGE_CASE = "phantom_large_001"
+LARGE_SHAPE = (6, 800, 800)
+LARGE_SPACING = (30.0, 8.0, 8.0)  # nm, canonical order (EM-like)
+
+
+def make_large_phantom(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Return (image uint8, labels uint8) with slices larger than µSAM2's tiling threshold, canonical (D, H, W)."""
+    grid = np.indices(LARGE_SHAPE, dtype=np.float32)
+    image = np.full(LARGE_SHAPE, 90.0, dtype=np.float32)
+    labels = np.zeros(LARGE_SHAPE, dtype=np.uint8)
+    # an L-shaped cell along the top and right edges, across the tile borders: its bounding box reaches the lower left
+    # tile (with its 128 px halo), the cell does not
+    d, h, w = grid
+    top = (h >= 100) & (h < 180) & (w >= 100) & (w < 760)
+    right = (w >= 680) & (w < 760) & (h >= 100) & (h < 700)
+    cell = (top | right) & (d >= 1) & (d <= 4)
+    image[cell] = 170.0
+    labels[cell] = 1
+    nucleus = _ellipsoid(grid, (3, 300, 250), (2, 55, 65))
+    image[nucleus] = 30.0
+    labels[nucleus] = 2
+    image += np.random.default_rng(seed).normal(0.0, 10.0, LARGE_SHAPE).astype(np.float32)
+    return np.clip(np.round(image), 0, 255).astype(np.uint8), labels
+
+
+def write_large_dataset(root: Path) -> Path:
+    """Write the large-slice phantom as an nnU-Net style dataset below *root* and return its folder."""
+    ds = Path(root) / LARGE_DATASET_NAME
+    (ds / "imagesTr").mkdir(parents=True, exist_ok=True)
+    (ds / "labelsTr").mkdir(parents=True, exist_ok=True)
+    image, labels = make_large_phantom()
+    affine = np.diag([LARGE_SPACING[2], LARGE_SPACING[1], LARGE_SPACING[0], 1.0])
+    for arr, path in ((image, ds / "imagesTr" / f"{LARGE_CASE}_0000.nii.gz"), (labels, ds / "labelsTr" / f"{LARGE_CASE}.nii.gz")):
+        nib.save(nib.Nifti1Image(np.ascontiguousarray(arr.transpose(2, 1, 0)), affine), str(path))
+    (ds / "dataset.json").write_text(json.dumps(
+        {"channel_names": {"0": "EM"}, "labels": {"background": 0, "cell": 1, "nucleus": 2}, "numTraining": 1,
+         "file_ending": ".nii.gz"}, indent=2))
+    return ds
+
+
 def phantom_md5() -> str:
     image, labels = make_phantom()
     return hashlib.md5(image.tobytes() + labels.tobytes()).hexdigest()

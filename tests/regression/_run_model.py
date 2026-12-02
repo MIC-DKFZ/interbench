@@ -15,10 +15,10 @@ import interbench.runner as runner  # noqa: E402
 from interbench.config import BenchmarkConfig, DatasetConfig  # noqa: E402
 from interbench.strategies import get_strategy as _get_strategy  # noqa: E402
 
-from phantom import DATASET_ID  # noqa: E402
+from phantom import DATASET_ID, LARGE_DATASET_ID  # noqa: E402
 
 # the GPU tests use the organ and the lesion only (fast); vessel and nodules are covered by the CPU tests
-EXCLUDED_LABELS = [0, 3, 4, 5]
+EXCLUDED_LABELS = {DATASET_ID: [0, 3, 4, 5], LARGE_DATASET_ID: [0]}
 
 
 def main() -> None:
@@ -27,6 +27,7 @@ def main() -> None:
     parser.add_argument("--strategies", nargs="+", required=True)
     parser.add_argument("--steps", type=int, default=3)
     parser.add_argument("--results-dir", required=True)
+    parser.add_argument("--dataset", type=int, default=DATASET_ID)
     args = parser.parse_args()
 
     def get_strategy(name):
@@ -40,7 +41,7 @@ def main() -> None:
     cfg = BenchmarkConfig(
         seeds=[42],
         models=[args.model],
-        datasets=[DatasetConfig(identifier=DATASET_ID, excluded_labels=EXCLUDED_LABELS)],
+        datasets=[DatasetConfig(identifier=args.dataset, excluded_labels=EXCLUDED_LABELS[args.dataset])],
         prompt_strategies=args.strategies,
     )
     runner.run_benchmark(cfg, results_root=Path(args.results_dir), export_workers=0)

@@ -1,6 +1,7 @@
 """Every model wrapper on the phantom (GPU, minutes): predictions must match the stored reference.
 
-Each model runs in its own process with 3 correction steps on two objects (organ, lesion).
+Each model runs in its own process with 3 correction steps on two objects (organ, lesion). µSAM2 also runs on a
+phantom with slices larger than 768 px, which it segments in tiles (``test_usam2_tiled``).
 ``INTERBENCH_REGRESSION_GPU=quick`` (default) runs each model with its main paper strategy; ``full`` runs every
 strategy the paper uses for it. Models whose checkpoint is missing below ``INTERBENCH_MODELS`` are skipped.
 
@@ -22,7 +23,7 @@ import numpy as np
 import pytest
 
 from conftest import RECORD, check_reference
-from phantom import CASE, DATASET_NAME
+from phantom import CASE, DATASET_ID, DATASET_NAME, LARGE_CASE, LARGE_DATASET_ID, LARGE_DATASET_NAME, write_large_dataset
 
 MODE = os.environ.get("INTERBENCH_REGRESSION_GPU", "quick")
 STEPS = 3
@@ -31,6 +32,7 @@ SIZE_TOLERANCE = 0.02
 
 P2D = "point__interactive__2d_slice_wise__axial__axial_error__10steps"
 P3D = "point__interactive__3d__axial__axial_error__10steps"
+PAIR = "point_pair__interactive__3d__axial__axial_error__5steps"
 BOX_INTERP = "box__static__2d_per_slice__3d__interpolation_1parts"
 POINT_SCHEMES = [
     "point__interactive__3d__3d__3d_error__10steps",
@@ -68,11 +70,11 @@ MODELS = {
     "vista3d": (P3D, POINT_SCHEMES),
     "segvol": ("point__interactive__3d__axial__axial_fn_error__10steps", ["box__static__3d__3d"] + POINT_SCHEMES
                + [s.replace("_error__", "_fn_error__") for s in POINT_SCHEMES]),
-    "usam2_t": (P3D, USAM2_TYPES + POINT_SCHEMES),
-    "usam2_l": (P3D, USAM2_TYPES + [P3D]),
-    "usam2_s_em_mito": (P3D, USAM2_TYPES[1:] + [P3D]),
-    "usam2_s_em_nuclei": (P3D, USAM2_TYPES[1:] + [P3D]),
-    "nninteractive": (P3D, NNI_TYPES + POINT_SCHEMES),
+    "usam2_t": (P3D, USAM2_TYPES + POINT_SCHEMES + [PAIR]),
+    "usam2_l": (P3D, USAM2_TYPES + [P3D, PAIR]),
+    "usam2_s_em_mito": (P3D, USAM2_TYPES[1:] + [P3D, PAIR]),
+    "usam2_s_em_nuclei": (P3D, USAM2_TYPES[1:] + [P3D, PAIR]),
+    "nninteractive": (P3D, NNI_TYPES + POINT_SCHEMES + [PAIR]),
     "nninteractive_v1": (P3D, NNI_TYPES + POINT_SCHEMES),
     "nninteractive_3dbbox": ("box__static__3d__3d", ["box__static__3d__3d"]),
 }
@@ -86,13 +88,14 @@ def _checkpoint_available(model: str) -> bool:
     return bool(root) and (not rel or (Path(root) / rel).exists())
 
 
-def _run(model: str, strategies: list[str], data_root: Path, results: Path) -> dict:
+def _run(model: str, strategies: list[str], data_root: Path, results: Path, large: bool = False) -> dict:
     env = dict(os.environ, INTERBENCH_DATA=str(data_root))
+    dataset, name, case = (LARGE_DATASET_ID, LARGE_DATASET_NAME, LARGE_CASE) if large else (DATASET_ID, DATASET_NAME, CASE)
     cmd = [sys.executable, str(Path(__file__).with_name("_run_model.py")), "--model", model, "--steps", str(STEPS),
-           "--results-dir", str(results), "--strategies", *strategies]
+           "--results-dir", str(results), "--dataset", str(dataset), "--strategies", *strategies]
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
     assert proc.returncode == 0, f"{model} failed:\n{proc.stderr[-3000:]}"
-    gt = np.asanyarray(nib.load(str(data_root / DATASET_NAME / "labelsTr" / f"{CASE}.nii.gz")).dataobj)
+    gt = np.asanyarray(nib.load(str(data_root / name / "labelsTr" / f"{case}.nii.gz")).dataobj)
     out = {}
     for pred_path in sorted(results.rglob("*_pred.nii.gz")):
         rel = pred_path.relative_to(results / model)
@@ -122,6 +125,20 @@ def _gpu_ready() -> str | None:
 
 @pytest.mark.parametrize("model", sorted(MODELS))
 def test_model(model, data_root, tmp_path):
+    main, every = MODELS[model]
+    _check(model, [main] if MODE == "quick" else every, f"gpu_{MODE}_{model}", data_root, tmp_path)
+
+
+def test_usam2_tiled(tmp_path):
+    """µSAM2's tiled path: the point scheme (quick), plus box, box / lasso + points and paired clicks (full). The lasso
+    on the L-shaped cell has a bounding box that reaches a tile holding none of its pixels."""
+    root = tmp_path / "data"
+    write_large_dataset(root)
+    strategies = [P3D] if MODE == "quick" else USAM2_TYPES + [P3D, PAIR]
+    _check("usam2_t", strategies, f"gpu_{MODE}_usam2_t_tiled", root, tmp_path, large=True)
+
+
+def _check(model: str, strategies: list[str], name: str, data_root: Path, tmp_path: Path, large: bool = False) -> None:
     reason = _gpu_ready()
     if reason:
         pytest.skip(reason)
@@ -134,12 +151,9 @@ def test_model(model, data_root, tmp_path):
 
         if not checkout(upstream).is_dir():
             pytest.skip(f"upstream code of {model} not fetched (interbench fetch-upstream {upstream})")
-    main, every = MODELS[model]
-    strategies = [main] if MODE == "quick" else every
-    name = f"gpu_{MODE}_{model}"
-    got = _run(model, strategies, data_root, tmp_path / "run1")
+    got = _run(model, strategies, data_root, tmp_path / "run1", large)
     if RECORD:
-        again = _run(model, strategies, data_root, tmp_path / "run2")
+        again = _run(model, strategies, data_root, tmp_path / "run2", large)
         exact = again == got
         check_reference(name, {"exact": exact, "entries": got})
         return
