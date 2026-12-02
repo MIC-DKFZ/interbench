@@ -85,10 +85,13 @@ class nnInteractiveModel(InteractiveModel):
         new_points = prompt.points[self._n_points_added :]
         new_labels = prompt.point_labels[self._n_points_added :]
 
-        # Regular point interactions — only add new ones
-        for pt, lbl in zip(new_points, new_labels):
+        # Regular point interactions — only add new ones. nnInteractive centres a prediction on the interaction added
+        # last. A step with several points (paired clicks: one positive + one negative) adds its negative points first,
+        # so that its one prediction is centred on the positive click, i.e. on the missed part of the object. Steps
+        # with a single point are unaffected.
+        for i in sorted(range(len(new_labels)), key=lambda i: new_labels[i] == 1):  # stable: negatives first
             self.model.add_point_interaction(
-                pt.astype(int), include_interaction=(lbl == 1), run_prediction=False
+                new_points[i].astype(int), include_interaction=(new_labels[i] == 1), run_prediction=False
             )
         self.model._predict()
         self._n_points_added = n_points
