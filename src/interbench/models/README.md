@@ -53,7 +53,7 @@ and is recorded separately. Where each model's encoding falls:
 | `sammed3d` | resampling to 1.5 mm | first step: the 128³ crop around the first click and its encoding; then decoding |
 | `segvol` | intensity preparation and the zoom-out resize | zoom-out encoding of the volume and the zoom-in windows, every step |
 | `vista3d` | the bundle's preprocessing (temporary NIfTI, resampling) | one window per accumulated click, every step |
-| `usam2_t`, `usam2_l`, `usam2_s_*` | encoding of the whole volume and `init_state` (as upstream's per-image initialization) | adding the prompts, full propagation |
+| `usam2_t`, `usam2_l`, `usam2_s_*` | encoding of the volume (in 512 px in-plane tiles when slices are larger than 768 px) and `init_state` or the tiled segmenter (as upstream's per-image initialization) | adding the prompts, full propagation |
 | `nninteractive*` | the session's preprocessing (no separate encoder) | the network on the interaction's region, every step |
 
 So µSAM2's image encoder runs in `set_image` and is not part of its reported inference time, while every other method
@@ -216,7 +216,9 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
   `box_point__interactive__3d_single_slice__axial__axial_error` and
   `lasso_point__interactive__3d_single_slice__axial__axial_error` (10 steps, as everywhere). µSAM2's own evaluation
   differs: first prompt on the middle slice of the object, then a random positive + negative click per step on the slice
-  with the most wrong pixels, 7 steps.
+  with the most wrong pixels, 7 steps. `point_pair__interactive__3d__axial__axial_error__5steps` is the pairing on our
+  axial scheme: a positive and a negative click per step on the slice the single-click scheme corrects, 5 steps = the
+  same 10 correction clicks.
 - Weights: two of the four microscopy generalists. `usam2_t` = `hvit_t_cells`, the authors' default (fastest; their
   interactive evaluation runs the tiny backbone); `usam2_l` = `hvit_l_cells`, the largest and most accurate (best
   case). `$INTERBENCH_MODELS/usam2/<model>.pt` (micro_sam's registered files); a missing file raises instead of
@@ -238,6 +240,19 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
   `clear_old_points=False` on the same state (SAM 2 feeds back the previous logits of the slice); after every step
   forward propagation, backward only if the forward pass did not cover the volume (slices of both passes keep the
   forward result); logits > 0, cropped from the padded square.
+- Large slices: tiled as micro_sam's tool does (2.0.1, `resolve_default_tiling`, the rule of every micro_sam entry
+  point). A volume whose slices are larger than 768 px in y or x is encoded in in-plane tiles of 512 px with 128 px
+  overlap (embeddings in an on-disk zarr below `$MICROSAM_CACHEDIR`, streamed; up to ~30 GB for the largest volumes,
+  so point it to a local disk) and segmented with micro_sam's `TiledPromptableSegmentation3D`: an object is segmented
+  in the tiles that hold one of its prompts and stitched from the tiles' inner blocks. The prompts are pushed in the
+  same order as above and propagated through the whole volume (no early stop); that class skips a click identical to
+  one already on its slice. Volumes with smaller slices take the untiled path above (bit-identical to it). A lasso
+  goes only to the tiles that hold some of its pixels (`add_mask_tiled`): micro_sam 2.0.1 also activates tiles that
+  only the lasso's bounding box reaches, which then fail for lack of a prompt (e.g. an L-shaped lasso); otherwise
+  upstream's calls in the same order.
+- `INTERACTION = "napari"` in `usam2.py` replays the tool's full volume rounds instead (stop annotations, early stop
+  after two empty slices). With interbench's click protocol, which does not follow the tool's stop convention, that
+  mode loses objects; it is kept for reference and not used for results.
 - Benchmark choices / limitations: prompts come from the interbench strategies, not from upstream's click protocol
   (one positive and one negative click on the worst slice per step). Boxes must be 2D boxes on one axial slice and
   positive; 3D, coronal or sagittal boxes and negative boxes raise. Boxes become upstream's `(y0, x0, y1, x1)` with
@@ -245,10 +260,11 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
   are upstream's mask prompts (`add_mask_prompts(refine=True)`: the lasso and its extent as a box
   are refined into the object on its slice, then condition that slice via `add_new_mask`); positive and axial only.
 - Timing: startup = loading the weights (micro_sam uses no torch.compile). `set_image` is the per-image
-  initialization (encoding the whole volume + `init_state`) and runs for every target, as nnInteractive's `set_image`
-  preprocesses for every target (upstream encodes a volume once for all its objects). Embeddings on the model's device
-  only (upstream default: all visible GPUs). `predict` covers adding the prompts and the full propagation.
-  `warmup()`: one dummy target with one click on 32 slices (micro_sam's largest encoder batch); a job's first lasso /
+  initialization (encoding the volume + `init_state` or the tiled segmenter) and runs for every target, as
+  nnInteractive's `set_image` preprocesses for every target (upstream encodes a volume once for all its objects; the
+  result is the same). Embeddings on the model's device only (upstream default: all visible GPUs). `predict` covers
+  adding the prompts and the full propagation. `warmup()`: two dummy targets with a click and a correction each, one
+  on 32 slices (micro_sam's largest encoder batch) and one of 2 x 2 tiles for the tiled path; a job's first lasso /
   box target was then as fast as a repeated one (within 1 %). `release()`: drops the state and embeddings, then upstream's
   `_free_device_memory` (gc, CUDA cache, glibc heap trim) as its `reset_predictor` does. micro_sam sizes the encoder
   batch and the per-slice feature cache from the free VRAM, so freeing the CUDA cache gives every target the same
@@ -258,8 +274,9 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
 - References: Archit et al., Segment Anything for Microscopy 2 (bioRxiv 10.64898/2026.11.12.766082);
   computational-cell-analytics/micro-sam v2.0.1 `micro_sam/v2/evaluation/inference.py`
   (`run_interactive_segmentation_3d`, `_get_iteratively_prompted_segmentation_per_image_dir`),
-  `micro_sam/v2/prompt_based_segmentation.py` (`PromptableSegmentation3D`), `micro_sam/v2/util.py`
-  (`FINETUNED_MODELS`, `get_sam2_model`, `precompute_image_embeddings`).
+  `micro_sam/v2/prompt_based_segmentation.py` (`PromptableSegmentation3D`, `TiledPromptableSegmentation3D`),
+  `micro_sam/v2/util.py` (`FINETUNED_MODELS`, `get_sam2_model`, `precompute_image_embeddings`,
+  `resolve_default_tiling`), the tool's volume segmentation in `micro_sam/sam_annotator`.
 
 ### `medsam2` — MedSAM2
 - **Strategies:** points `3d__axial__axial_error` (mixed positive/negative corrections); boxes `3d_single_slice__axial`.
