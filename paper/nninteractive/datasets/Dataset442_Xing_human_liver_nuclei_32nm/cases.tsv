@@ -1,0 +1,4 @@
+case	source	z0	z1	y0	y1	x0	x1	n_targets	label_file	image_md5
+humanliver32_z206_y01024_x04096	EMPIAR-13356 humanliver_raw_images	206	462	1024	5120	4096	8192	1	labelsTr/humanliver32_z206_y01024_x04096.nii.gz	1b57e77d2ebee2747d0d649be79f3bab
+humanliver32_z206_y01024_x08960	EMPIAR-13356 humanliver_raw_images	206	462	1024	5120	8960	13056	3	labelsTr/humanliver32_z206_y01024_x08960.nii.gz	b226ab50375ed27b15f9d907e8397135
+humanliver32_z206_y01024_x15872	EMPIAR-13356 humanliver_raw_images	206	462	1024	5120	15872	19968	2	labelsTr/humanliver32_z206_y01024_x15872.nii.gz	528aae46d66fc4153ec53fbeeeeef125

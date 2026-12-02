@@ -76,7 +76,7 @@ interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 
   PyTorch 2.15, micro_sam 2.0.1. Results on other GPUs or software versions can differ slightly; the model wrappers'
   predictions are checked against the code of the final runs by `tests/regression/test_models_gpu.py`.
 - **Data.** The datasets are listed in `datasets.tsv` (evaluation) and `recipes.yaml` (the µSAM2 test sets); sources,
-  licenses and access are given in the paper. Dataset447 (mitochondria in a human macrophage, µSAM2 comparison) has
-  labels we annotated by hand; they are in [`datasets/Dataset447_MacrophageA431_mito_manual/`](datasets/Dataset447_MacrophageA431_mito_manual/README.md)
-  with the tile coordinates, and `python datasets/build_dataset447.py --out $INTERBENCH_DATA` downloads the images from
-  EMPIAR and writes the complete dataset.
+  licenses and access are given in the paper. Four µSAM2 test sets we built ourselves (440, 441 and 442 at µSAM2's
+  evaluation scale, 447 with our manual annotations) are in [`datasets/`](datasets/README.md): what we did, the labels
+  that are ours to share, and a script per set that downloads the rest from the public sources and writes the dataset
+  exactly as we benchmarked it.

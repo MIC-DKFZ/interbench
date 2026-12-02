@@ -1,0 +1,4 @@
+case	source_file	source_shape_zyx	shape_zyx	image_md5	label_file	n_targets
+aive_hela_ds1	Set1_-_AIVE_SOURCE_DATA/Dataset1_overview.tif	724x720x2960	241x180x740	8eed847bc817a1984c47708b2e1defa5	labelsTr/aive_hela_ds1.nii.gz	1
+aive_hela_ds2	Set2_-_AIVE_SOURCE_DATA/Dataset2_overview.tif	858x806x2930	286x201x732	2fe8766ee92bc4ccebfd36b11226eb71	labelsTr/aive_hela_ds2.nii.gz	1
+aive_hela_ds3	Set3_-_AIVE_SOURCE_DATA/Dataset3_overview.tif	618x830x2948	206x207x737	92e7aac2ddcf90d08cc23e4eafdcec40	labelsTr/aive_hela_ds3.nii.gz	1

@@ -1,0 +1,26 @@
+{
+    "name": "Dataset442_Xing_human_liver_nuclei_32nm",
+    "description": "SBF-SEM of human periportal liver (EMPIAR-13356) at 32 x 32 x 55 nm: three crops of 256 x 1024 x 1024 voxels with 6 hepatocyte nuclei from the authors' automatic nucleus segmentation, one label value per nucleus. See README.md.",
+    "channel_names": {
+        "0": "EM"
+    },
+    "labels": {
+        "background": 0,
+        "nucleus": [
+            1,
+            2,
+            3
+        ]
+    },
+    "numTraining": 3,
+    "file_ending": ".nii.gz",
+    "license": "CC0-1.0 (EMPIAR policy), images and labels",
+    "reference": [
+        "https://www.ebi.ac.uk/empiar/EMPIAR-13356/",
+        "https://doi.org/10.64898/2026.04.22.719970",
+        "https://github.com/BaderLab/MuST-EM"
+    ],
+    "citation": [
+        "Xing C, et al. Multiscale volume electron microscopy of the human liver maps vascular-cellular architecture, organelle dynamics and inter-organelle communication. bioRxiv (2026). https://doi.org/10.64898/2026.04.22.719970"
+    ]
+}

@@ -1,0 +1,24 @@
+{
+    "name": "Dataset441_EtchACell_HeLa_nuclei_40nm",
+    "description": "Serial block-face SEM of a HeLa cell pellet (EMPIAR-10478, 18 regions of interest, each centred on one cell) at 40 x 40 x 50 nm. Label 1: the nucleus of the central cell, filled from the consensus nuclear envelope traced by Etch a Cell volunteers (BioStudies S-BSST448); other nuclei are unlabelled. Cases are cropped in z to the traced slices. See README.md.",
+    "channel_names": {
+        "0": "EM"
+    },
+    "labels": {
+        "background": 0,
+        "nucleus_1": 1
+    },
+    "numTraining": 18,
+    "file_ending": ".nii.gz",
+    "license": "images: CC0-1.0 (EMPIAR policy); labels: not stated by the source (BioStudies S-BSST448), not redistributed",
+    "reference": [
+        "https://www.ebi.ac.uk/empiar/EMPIAR-10478/",
+        "https://doi.org/10.6019/EMPIAR-10478",
+        "https://www.ebi.ac.uk/biostudies/studies/S-BSST448",
+        "https://doi.org/10.1111/tra.12789"
+    ],
+    "citation": [
+        "Spiers H, Songhurst H, Nightingale L, de Folter J, Zooniverse Volunteer Community, Hutchings R, Peddie CJ, Weston A, Strange A, Hindmarsh S, Lintott C, Collinson LM, Jones ML (2021). Deep learning for automatic segmentation of the nuclear envelope in electron microscopy data, trained with volunteer segmentations. Traffic 22(7):240-253. https://doi.org/10.1111/tra.12789",
+        "Peddie CP, Jones ML, Collinson LM (2020). Cropped regions from Serial Block Face SEM of HeLa cell pellet with 10 nm pixels and 50 nm slices (benchmark dataset). EMPIAR-10478. https://doi.org/10.6019/EMPIAR-10478"
+    ]
+}

@@ -1,0 +1,24 @@
+{
+    "name": "Dataset440_AIVE_HeLa_nuclei_26nm",
+    "description": "FIB-SEM of HeLa cells (EMPIAR-12885, the three overview volumes), reduced from 6.5104 x 6.5104 x 10 nm to 26.04 x 26.04 x 30 nm. One target per volume: the nucleus (nucleus and chromatin classes of the depositors' manual labels). See README.md.",
+    "channel_names": {
+        "0": "EM"
+    },
+    "labels": {
+        "background": 0,
+        "nucleus": [
+            1
+        ]
+    },
+    "numTraining": 3,
+    "file_ending": ".nii.gz",
+    "license": "CC0-1.0 (EMPIAR policy; images and labels)",
+    "reference": [
+        "https://www.ebi.ac.uk/empiar/EMPIAR-12885/",
+        "https://doi.org/10.1083/jcb.202411138"
+    ],
+    "citation": [
+        "Padman BS, Lindblom RSJ, Lazarou M (2025). AI-directed voxel extraction and volume EM identify intrusions as sites of mitochondrial contact. Journal of Cell Biology 224(10):e202411138. https://doi.org/10.1083/jcb.202411138",
+        "Padman BS, Lindblom R, Lazarou M (2025). Source data for AI-directed voxel extraction and volume EM identify intrusions as sites of mitochondrial contact. EMPIAR-12885. https://doi.org/10.6019/EMPIAR-12885"
+    ]
+}
