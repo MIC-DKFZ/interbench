@@ -26,7 +26,7 @@ It takes about 20 s and writes to `paper/nninteractive/output/`:
 1. `merged/`: Dataset137 (HCC-TACE-Seg, liver) and Dataset139 (HCC-TACE-Seg, tumours) are the same 65 scans with
    different targets. They run as two datasets and count as one in every aggregate: Dice per object, averaged over
    the objects of each image of both datasets, then over the images (`analysis/merge_shared_image_datasets.py`).
-2. `analysis/`: the µSAM2 comparison on its 20 test sets, per case, µSAM2 also with paired clicks
+2. `analysis/`: the µSAM2 comparison on its 19 test sets, per case, µSAM2 also with paired clicks
    (`analysis/microscopy_per_case.py`).
 3. `figures/`: one folder per figure with PNG, PDF, SVG and the tables the panels were drawn from.
 4. `statistics.txt` (paired Wilcoxon signed-rank tests with Holm correction for Fig. 3a-c, `analysis/statistics.py`),
@@ -61,7 +61,7 @@ for r in main iteration_types point_sampling prerelease; do
       --output-dir paper/nninteractive/results/summaries/$r --overwrite
 done
 interbench objects --results-dir $INTERBENCH_RESULTS --datasets 137 139 --out paper/nninteractive/results/objects_137_139.csv.gz
-interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 365 366 371 378 381 384 386 399 410 411 428 429 440 441 442 447 \
+interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 365 366 371 378 381 386 399 410 411 428 429 440 441 442 447 \
     --out microscopy_objects.tsv.gz   # then keep the microscopy recipe's strategies and the columns of the published table
 ```
 

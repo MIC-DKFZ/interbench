@@ -3,7 +3,7 @@
   strat     Suppl. Fig. 1: point refinement of all methods by image type (human CT, MRI, microscopy, other),
             plus nnInteractive with a lasso followed by scribbles. Source: the merged result summaries
             (137+139 per image), the same runs as Fig. 3c/3d.
-  musam2    Suppl. Fig. 9: comparison with µSAM2 on its 20 out-of-domain test sets (per-case aggregation).
+  musam2    Suppl. Fig. 9: comparison with µSAM2 on its 19 out-of-domain test sets (per-case aggregation).
             Source: microscopy_curves.tsv, written by ../analysis/microscopy_per_case.py.
   prerel    Suppl. Fig. 10: released vs pre-release nnInteractive on the 31 evaluation datasets.
 
@@ -162,7 +162,7 @@ MU_LINES = [('nninteractive', 'nnInteractive, released', COL['nninteractive'], '
             ('usam2_t', 'µSAM2, hvit_t_cells', COL['usam2_t'], '-', 's'),
             ('usam2_l', 'µSAM2, hvit_l_cells', COL['usam2_l'], '-', 's'),
             ('rec_t', 'µSAM2, recommended model', '#1D3B33', (0, (3.0, 1.6)), '^')]
-MU_COLS = [('all 20', 'All 20 datasets'), ('LM cells', 'LM, cells'), ('LM nuclei', 'LM, nuclei'),
+MU_COLS = [('all', 'All {n} datasets'), ('LM cells', 'LM, cells'), ('LM nuclei', 'LM, nuclei'),
            ('EM neurites', 'EM, neurites'), ('EM mito', 'EM, mitochondria'), ('EM nuclei', 'EM, nuclei')]
 MU_ROWS = [('point', 'Point'), ('box', '2D box'), ('lasso', 'Lasso')]
 
@@ -196,7 +196,7 @@ def fig_musam2():
                 ax.set_ylabel(f'{plab}\nMean Dice score (%)', labelpad=2)
             if r == 0:
                 n = int(c[(c.scope == scope) & (c.model == 'nninteractive') & (c.prompt == p)].n_datasets.iloc[0])
-                ax.set_title(f'{clab}\n($n$ = {n})', fontsize=FS_LABEL, fontweight='bold', pad=3)
+                ax.set_title(f'{clab.format(n=n)}\n($n$ = {n})', fontsize=FS_LABEL, fontweight='bold', pad=3)
             if r == 2:
                 ax.set_xlabel('Refinement step', labelpad=2)
             else:

@@ -11,12 +11,12 @@ datasets:
   # are merged into one dataset per image in the analysis (analysis/merge_shared_image_datasets.py).
   evaluation: [81, 96, 137, 138, 139, 140, 164, 204, 258, 268, 275, 276, 285, 288, 291, 293, 294, 297, 330, 331, 332,
                336, 341, 342, 355, 361, 362, 378, 399, 410, 435, 751]
-  # The 20 out-of-domain test sets of µSAM2 (Suppl. Note 4); 440, 441, 442 and 447 are built with datasets/.
-  microscopy: [355, 360, 361, 362, 365, 366, 371, 378, 381, 384, 386, 399, 410, 411, 428, 429, 440, 441, 442, 447]
+  # The 19 out-of-domain test sets of µSAM2 (Suppl. Note 4); 440, 441, 442 and 447 are built with datasets/.
+  microscopy: [355, 360, 361, 362, 365, 366, 371, 378, 381, 386, 399, 410, 411, 428, 429, 440, 441, 442, 447]
   # Datasets far from clinical scale (micro-CT of mice, mouse embryo ultrasound, microscopy): models that resample to a
   # fixed physical spacing run on the native voxel grid (config option native_grid).
-  native_grid: [81, 435, 355, 360, 361, 362, 365, 366, 371, 378, 381, 384, 386, 399, 410, 411, 428, 429, 440, 441,
-                442, 447]
+  native_grid: [81, 435, 355, 360, 361, 362, 365, 366, 371, 378, 381, 386, 399, 410, 411, 428, 429, 440, 441, 442,
+                447]
 
 recipes:
   # Figs. 3a-c and 4, Suppl. Figs. 1, 2 and 4, Suppl. Table 1. The point runs are timed (Fig. 4).
@@ -77,7 +77,7 @@ recipes:
           - point__interactive__3d__axial__axial_error__10steps
           - lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps
 
-  # Suppl. Note 4, Suppl. Fig. 9: comparison with µSAM2 on its 20 test sets; µSAM2 also with paired clicks (a positive
+  # Suppl. Note 4, Suppl. Fig. 9: comparison with µSAM2 on its 19 test sets; µSAM2 also with paired clicks (a positive
   # and a negative click per step, 5 steps), closer to its own evaluation. The EM organelle models run on their own
   # structure only.
   microscopy:

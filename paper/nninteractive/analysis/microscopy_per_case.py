@@ -1,4 +1,4 @@
-"""µSAM2 comparison on its 20 out-of-domain microscopy test sets (Suppl. Note 4 / Suppl. Fig. 9), per-case aggregation.
+"""µSAM2 comparison on its 19 out-of-domain microscopy test sets (Suppl. Note 4 / Suppl. Fig. 9), per-case aggregation.
 
 Rule: Dice per object -> mean over the objects of each image (case) -> mean over images -> mean over datasets.
 "Recommended" µSAM2 = organelle model on its structure (EM mito: usam2_s_em_mito; EM nuclei: usam2_s_em_nuclei), else
@@ -22,10 +22,10 @@ parser.add_argument("--out", type=Path, default=PAPER_DIR / "output" / "analysis
 args = parser.parse_args()
 OUT = args.out
 OUT.mkdir(parents=True, exist_ok=True)
-GROUPS = {'LM cells': [355, 360, 361], 'LM nuclei': [362, 365], 'EM neurites': [366, 378, 381, 384, 386],
+GROUPS = {'LM cells': [355, 360, 361], 'LM nuclei': [362, 365], 'EM neurites': [366, 378, 381, 386],
           'EM mito': [399, 410, 411, 447], 'EM nuclei': [371, 428, 429, 440, 441, 442]}
 GROUP = {d: g for g, ds in GROUPS.items() for d in ds}
-assert len(GROUP) == 20
+assert len(GROUP) == 19
 PROMPT = {'point__interactive__3d__axial__axial_error__10steps': 'point',
           'box_point__interactive__3d_single_slice__axial__axial_error__10steps': 'box',
           'lasso_point__interactive__3d_single_slice__axial__axial_error__10steps': 'lasso',
@@ -64,15 +64,15 @@ per_dataset = pd.concat([ds, rec]).reset_index()
 per_dataset['group'] = per_dataset.dataset.map(GROUP)
 per_dataset.to_csv(OUT / 'microscopy_per_dataset.tsv', sep='\t', index=False, float_format='%.4f')
 
-# means over the datasets of each structure group and over all 20 (organelle models alone: their group only)
+# means over the datasets of each structure group and over all of them (organelle models alone: their group only)
 out = []
 for (m, p), sub in per_dataset.groupby(['model', 'prompt']):
     for g, gs in sub.groupby('group'):
         out.append((m, p, g, len(gs), *gs[STEPS].mean().values))
-    if len(sub) == 20:
-        out.append((m, p, 'all 20', 20, *sub[STEPS].mean().values))
+    if len(sub) == len(GROUP):
+        out.append((m, p, 'all', len(sub), *sub[STEPS].mean().values))
 curves = pd.DataFrame(out, columns=['model', 'prompt', 'scope', 'n_datasets', *STEPS])
 curves['auc'] = curves[STEPS].mean(axis=1)  # paired clicks: mean over s0..s5
 curves.to_csv(OUT / 'microscopy_curves.tsv', sep='\t', index=False, float_format='%.4f')
-show = curves[curves.scope == 'all 20'].copy()
+show = curves[curves.scope == 'all'].copy()
 print(show[['model', 'prompt', 'n_datasets', 's0', 's1', 's2', 's3', 's5', 's10', 'auc']].round(3).to_string(index=False))
