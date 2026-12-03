@@ -75,7 +75,7 @@ MODELS = {
     "usam2_s_em_mito": (P3D, USAM2_TYPES[1:] + [P3D, PAIR]),
     "usam2_s_em_nuclei": (P3D, USAM2_TYPES[1:] + [P3D, PAIR]),
     "nninteractive": (P3D, NNI_TYPES + POINT_SCHEMES + [PAIR]),
-    "nninteractive_v1": (P3D, NNI_TYPES + POINT_SCHEMES),
+    "nninteractive_v1": (P3D, NNI_TYPES + POINT_SCHEMES + [PAIR]),
     "nninteractive_3dbbox": ("box__static__3d__3d", ["box__static__3d__3d"]),
 }
 

@@ -456,6 +456,54 @@
    "prompt": "9cfb59a65f3f24ed",
    "size": 228
   },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.978219,
+   "md5": "3916e5e22ef93d13",
+   "prompt": "e45795f81465b4d2",
+   "size": 13529
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.878307,
+   "md5": "b2887532e1b7e9b0",
+   "prompt": "9485aab55613e583",
+   "size": 316
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.989942,
+   "md5": "cd392767101529e4",
+   "prompt": "e02c32c6deae6183",
+   "size": 12888
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.930233,
+   "md5": "52f46d192fe4cb24",
+   "prompt": "b077ee5cd4599cd6",
+   "size": 265
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.992749,
+   "md5": "b9c23e04ca18ed49",
+   "prompt": "aee0087290987b8b",
+   "size": 12966
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.919492,
+   "md5": "e9b41cc6a9dbe9e1",
+   "prompt": "00cac789b66cec04",
+   "size": 221
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
+   "dice": 0.993221,
+   "md5": "ebe9830ecd2740c0",
+   "prompt": "23b9d950d51842e8",
+   "size": 13002
+  },
+  "Dataset990/point_pair__interactive__3d__axial__axial_error__5steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
+   "dice": 0.93712,
+   "md5": "732ba7f0c26cc7dd",
+   "prompt": "8e9fbf4eddf075c1",
+   "size": 242
+  },
   "Dataset990/random__interactive__3d_single_slice__random__3d_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
    "dice": 0.982211,
    "md5": "93b2730480ac1920",
