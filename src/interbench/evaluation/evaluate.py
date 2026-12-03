@@ -221,7 +221,8 @@ def _group_dir_preds(pred_dir: Path, out_dir: Path, groups: dict[str, list]) -> 
 def _eval_case_worker(
     task: tuple[str, list],
     compute_nsd: bool = False,
-    nsd_tolerance_mm: float = 2.0,
+    nsd_tolerance: float = 2.0,
+    nsd_tolerance_unit: str = "mm",
 ) -> list[tuple[str, str, dict]]:
     """Evaluate one case file: GT loaded once; each label binarized once.
 
@@ -231,12 +232,14 @@ def _eval_case_worker(
     otherwise retain one full-volume mask per label simultaneously.
 
     When *compute_nsd* is set, the Normalised Surface Distance is added to each
-    entry (opt-in: it runs two full-volume distance transforms per prediction).
+    entry (opt-in: it runs two full-volume distance transforms per prediction),
+    with *nsd_tolerance* in mm (image spacing) or in voxels (*nsd_tolerance_unit*).
 
     Returns ``[(out_dir, stem, entry), ...]``.
     """
     gt_path, targets = task
     gt_data, gt_orient, gt_spacing = load_labels_native(gt_path)
+    nsd_spacing = None if nsd_tolerance_unit == "voxels" else gt_spacing
 
     # Group by label, preserving first-seen order, so each label is binarized
     # once and its mask reused across iterations then released before the next.
@@ -264,7 +267,7 @@ def _eval_case_worker(
             }
             if compute_nsd:
                 entry["nsd"] = normalized_surface_distance(
-                    pred_binary, gt_binary, gt_spacing, tolerance_mm=nsd_tolerance_mm
+                    pred_binary, gt_binary, nsd_spacing, tolerance=nsd_tolerance
                 )
             out.append((t.out_dir, t.stem, entry))
     return out
@@ -313,7 +316,8 @@ def _run_setting(
     overwrite: bool,
     map_fn,
     compute_nsd: bool = False,
-    nsd_tolerance_mm: float = 2.0,
+    nsd_tolerance: float = 2.0,
+    nsd_tolerance_unit: str = "mm",
 ) -> list[Path]:
     """Evaluate one setting, fanning its case tasks out through *map_fn*.
 
@@ -327,7 +331,10 @@ def _run_setting(
         return []
 
     worker = partial(
-        _eval_case_worker, compute_nsd=compute_nsd, nsd_tolerance_mm=nsd_tolerance_mm
+        _eval_case_worker,
+        compute_nsd=compute_nsd,
+        nsd_tolerance=nsd_tolerance,
+        nsd_tolerance_unit=nsd_tolerance_unit,
     )
     logger.info(f"Evaluating {setting_dir} ({len(tasks)} cases)")
     collected: dict[str, list[tuple[str, dict]]] = {od: [] for od in out_dirs}
@@ -399,10 +406,12 @@ def evaluate_all(
     setting_dirs = discover_setting_dirs(results_root, cfg)
     overwrite = cfg.overwrite if cfg is not None else False
     compute_nsd = cfg.compute_nsd if cfg is not None else False
-    nsd_tolerance_mm = cfg.nsd_tolerance_mm if cfg is not None else 2.0
+    nsd = (cfg.nsd_tolerance, cfg.nsd_tolerance_unit) if cfg is not None else (2.0, "mm")
+    if nsd[1] not in ("mm", "voxels"):
+        raise ValueError(f"NSD tolerance unit must be 'mm' or 'voxels', got {nsd[1]!r}")
     logger.info(f"Found {len(setting_dirs)} settings to evaluate")
     if compute_nsd:
-        logger.info(f"NSD enabled (tolerance {nsd_tolerance_mm} mm)")
+        logger.info(f"NSD enabled (tolerance {nsd[0]} {nsd[1]})")
 
     # Settings (and thus datasets) are processed sequentially; parallelism comes
     # from fanning out the *cases* within each setting.  This keeps only one
@@ -410,7 +419,7 @@ def evaluate_all(
     # still saturating workers on datasets with many cases.
     if n_workers <= 1:
         for sd in setting_dirs:
-            _run_setting(sd, overwrite, map, compute_nsd, nsd_tolerance_mm)
+            _run_setting(sd, overwrite, map, compute_nsd, *nsd)
     else:
         # 'spawn' so workers start as clean processes — avoids inheriting the
         # parent's numpy/BLAS thread pools (which would give n_workers × N_threads
@@ -422,6 +431,6 @@ def evaluate_all(
         ctx = mp.get_context("spawn")
         with ctx.Pool(n_workers, maxtasksperchild=128) as pool:
             for sd in setting_dirs:
-                _run_setting(sd, overwrite, pool.imap_unordered, compute_nsd, nsd_tolerance_mm)
+                _run_setting(sd, overwrite, pool.imap_unordered, compute_nsd, *nsd)
 
     logger.info("Evaluation complete")

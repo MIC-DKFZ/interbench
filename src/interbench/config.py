@@ -58,7 +58,10 @@ class BenchmarkConfig:
     overwrite: bool = False
     n_workers: int = 4
     compute_nsd: bool = False
-    nsd_tolerance_mm: float = 2.0
+    # NSD tolerance in mm (physical, from the image spacing) or in voxels (for data without a meaningful physical
+    # spacing, e.g. natural images or microscopy). YAML: nsd_tolerance_mm (default 2) or nsd_tolerance_voxels.
+    nsd_tolerance: float = 2.0
+    nsd_tolerance_unit: str = "mm"  # "mm" or "voxels"
 
 
 # ---------------------------------------------------------------------------
@@ -86,5 +89,16 @@ def load_config(path: str | Path) -> BenchmarkConfig:
         overwrite=raw.get("overwrite", False),
         n_workers=raw.get("n_workers", 4),
         compute_nsd=raw.get("compute_nsd", False),
-        nsd_tolerance_mm=raw.get("nsd_tolerance_mm", 2.0),
+        **_nsd_tolerance(raw),
     )
+
+
+def _nsd_tolerance(raw: dict) -> dict:
+    """NSD tolerance from the YAML keys nsd_tolerance_mm (default 2 mm) or nsd_tolerance_voxels (not both)."""
+    if "nsd_tolerance_mm" in raw and "nsd_tolerance_voxels" in raw:
+        raise ValueError("Set either nsd_tolerance_mm or nsd_tolerance_voxels, not both.")
+    unit = "voxels" if "nsd_tolerance_voxels" in raw else "mm"
+    tolerance = float(raw.get(f"nsd_tolerance_{unit}", 2.0))
+    if tolerance < 0:
+        raise ValueError(f"nsd_tolerance_{unit} must not be negative, got {tolerance}.")
+    return {"nsd_tolerance": tolerance, "nsd_tolerance_unit": unit}

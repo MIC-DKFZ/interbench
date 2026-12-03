@@ -82,6 +82,8 @@ prompting:
   prompt_strategies:
     - point__interactive__3d__axial__axial_error__10steps
     - box__static__3d_single_slice__axial
+compute_nsd: true      # optional: Normalised Surface Distance per object, in addition to Dice (slower)
+nsd_tolerance_mm: 2    # or nsd_tolerance_voxels: 1 for data without a meaningful physical spacing
 ```
 
 ```bash

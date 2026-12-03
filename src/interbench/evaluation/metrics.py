@@ -25,13 +25,17 @@ def dice_score(pred: np.ndarray, gt: np.ndarray) -> float:
 def normalized_surface_distance(
     pred: np.ndarray,
     gt: np.ndarray,
-    spacing: np.ndarray,
-    tolerance_mm: float = 2.0,
+    spacing: np.ndarray | None,
+    tolerance: float = 2.0,
 ) -> float:
     """Normalised Surface Distance (NSD).
 
     Computes the fraction of surface voxels in both pred and gt whose closest
-    counterpart on the other surface is within *tolerance_mm* millimetres.
+    counterpart on the other surface is within *tolerance*. With a *spacing*
+    (per axis, e.g. in mm) distances are physical and *tolerance* is in the
+    spacing's unit; with ``spacing=None`` they are Euclidean distances on the
+    voxel grid and *tolerance* is in voxels (pixels), for data without a
+    meaningful physical spacing.
 
     Returns NaN when both surfaces are empty.
     """
@@ -53,8 +57,8 @@ def normalized_surface_distance(
     dist_pred_to_gt = distance_transform_edt(~gt_surface, sampling=spacing)
     dist_gt_to_pred = distance_transform_edt(~pred_surface, sampling=spacing)
 
-    pred_within_tol = (dist_pred_to_gt[pred_surface] <= tolerance_mm).sum()
-    gt_within_tol = (dist_gt_to_pred[gt_surface] <= tolerance_mm).sum()
+    pred_within_tol = (dist_pred_to_gt[pred_surface] <= tolerance).sum()
+    gt_within_tol = (dist_gt_to_pred[gt_surface] <= tolerance).sum()
 
     return float((pred_within_tol + gt_within_tol) / (n_pred + n_gt))
 
