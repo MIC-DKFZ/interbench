@@ -349,7 +349,8 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
   `np.random.seed(0)` per target.
 - One prediction per step. nnInteractive centres a prediction on the interaction added last, so a step with several
   points (paired clicks, `point_pair__…`) adds its negative points first and the prediction is centred on the positive
-  click. The µSAM2 comparison runs the µSAM2 strategies (see `usam2_t` / `usam2_l`) with both nnInteractive models.
+  click. The µSAM2 comparison runs the µSAM2 point, box and lasso strategies (see `usam2_t` / `usam2_l`) with both
+  nnInteractive models; the paired clicks there are µSAM2's only.
 - `nninteractive_v1` is the same wrapper with `nnInteractive_v1.0`, the first public release (the checkpoint
   Archit et al. used as nnInteractive baseline in the µSAM2 preprint); the paper's pre-release comparison.
 - `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),

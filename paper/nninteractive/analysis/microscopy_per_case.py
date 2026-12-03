@@ -3,7 +3,7 @@
 Rule: Dice per object -> mean over the objects of each image (case) -> mean over images -> mean over datasets.
 "Recommended" µSAM2 = organelle model on its structure (EM mito: usam2_s_em_mito; EM nuclei: usam2_s_em_nuclei), else
 the general-purpose model (t or l). The organelle models alone are summarised on their own structure only.
-Paired clicks (point_pair, 5 steps): step j has 1 + 2j clicks; its columns s6..s10 are empty.
+µSAM2 also with paired clicks (point_pair, 5 steps): step j has 1 + 2j clicks; its columns s6..s10 are empty.
 
 Input: per-object Dice (results/microscopy_objects.tsv.gz, written by `interbench objects`; columns model, dataset,
 strategy, iter, case, label_id, dice). Output: microscopy_per_dataset.tsv and microscopy_curves.tsv.
@@ -49,7 +49,7 @@ for (m, p, d), n in n_objects.items():  # every model sees the same objects of a
 for m in GENERAL:
     for p in PROMPT.values():
         for d in GROUP:
-            assert (m, p, d) in ds.index, ('missing', m, p, d)
+            assert ((m, p, d) in ds.index) == (p != 'pair' or m.startswith('usam2')), (m, p, d)
 
 # recommended variants: per dataset the specialist on its structure, else the general model
 rows = []

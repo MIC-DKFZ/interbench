@@ -26,7 +26,7 @@ It takes about 20 s and writes to `paper/nninteractive/output/`:
 1. `merged/`: Dataset137 (HCC-TACE-Seg, liver) and Dataset139 (HCC-TACE-Seg, tumours) are the same 65 scans with
    different targets. They run as two datasets and count as one in every aggregate: Dice per object, averaged over
    the objects of each image of both datasets, then over the images (`analysis/merge_shared_image_datasets.py`).
-2. `analysis/`: the µSAM2 comparison on its 20 test sets, per case, also with paired clicks
+2. `analysis/`: the µSAM2 comparison on its 20 test sets, per case, µSAM2 also with paired clicks
    (`analysis/microscopy_per_case.py`).
 3. `figures/`: one folder per figure with PNG, PDF, SVG and the tables the panels were drawn from.
 4. `statistics.txt` (paired Wilcoxon signed-rank tests with Holm correction for Fig. 3a-c, `analysis/statistics.py`),
