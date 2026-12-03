@@ -9,6 +9,6 @@ sammed2d,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,1.
 sammed3d,point__interactive__3d__axial__axial_error__10steps,42,32,0.5175,0.4562,0.4543,0.4569,0.455,0.4542,0.4578,0.4571,0.4569,0.4567,0.4551
 scribbleprompt,point__interactive__2d_slice_wise__axial__axial_error__10steps,42,32,0.1238,0.1224,0.1221,0.1224,0.1225,0.1224,0.1225,0.1222,0.1225,0.1225,0.1227
 segvol,point__interactive__3d__axial__axial_fn_error__10steps,42,32,1.4218,0.7031,0.606,0.5732,0.5647,0.5578,0.5529,0.5468,0.5452,0.5451,0.543
-usam2_l,point__interactive__3d__axial__axial_error__10steps,42,32,2.9847,2.5662,2.5704,2.6896,2.8107,2.935,3.0522,3.1701,3.2878,3.4118,3.5299
-usam2_t,point__interactive__3d__axial__axial_error__10steps,42,32,2.9886,2.5965,2.6071,2.7132,2.822,2.9441,3.0601,3.1769,3.2832,3.4036,3.5199
+usam2_l,point__interactive__3d__axial__axial_error__10steps,42,32,3.2413,2.7512,2.7516,2.8651,3.0253,3.109,3.2205,3.3485,3.4492,3.5944,3.6765
+usam2_t,point__interactive__3d__axial__axial_error__10steps,42,32,3.1305,2.6602,2.6666,2.7738,2.8864,3.0053,3.1209,3.2365,3.3517,3.4681,3.5908
 vista3d,point__interactive__3d__axial__axial_error__10steps,42,32,2.5719,3.8594,3.9759,4.0977,4.2157,4.3536,4.4876,4.6183,4.7596,4.9071,5.0572

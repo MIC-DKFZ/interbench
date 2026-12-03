@@ -1,20 +1,20 @@
 {
- "Supplementary_Data_1.xlsx": "daef8b9b8c8d32769ec6bf131d0ddbc3",
+ "Supplementary_Data_1.xlsx": "fa9c57980b82129d59314cc055c6e9ff",
  "files": {
-  "Figure3 - Quantitative Results/Figure3 - Quantitative Results.png": "6445ed1c77de8051b2196f181a286806",
-  "Figure3 - Quantitative Results/Figure3 - Quantitative Results_curves.csv": "ffdefd7cd3608e1928319218349e4ca4",
-  "Figure3 - Quantitative Results/Figure3 - Quantitative Results_data.csv": "e2667f3de79e4be44c235c28011d152f",
-  "Figure4 - Annotation Time/Figure4 - Annotation Time.png": "99d9bcac0fa1df32c75b41d1c2455a75",
-  "Figure4 - Annotation Time/Figure4 - Annotation Time_data.csv": "785c6ec90d65ea70c8b733e38629e645",
+  "Figure3 - Quantitative Results/Figure3 - Quantitative Results.png": "1eb4dde5a42fe23202217559cd124567",
+  "Figure3 - Quantitative Results/Figure3 - Quantitative Results_curves.csv": "6bc25706ff080a47a35da468f22a7a87",
+  "Figure3 - Quantitative Results/Figure3 - Quantitative Results_data.csv": "5d3c29ad7884039c4e3e69b913c12f7e",
+  "Figure4 - Annotation Time/Figure4 - Annotation Time.png": "2d11c94ffcf21a4d1891b94255c143b6",
+  "Figure4 - Annotation Time/Figure4 - Annotation Time_data.csv": "65860f46d6aa83604fddf6dc23835320",
   "Figure4 - Annotation Time/Figure4 - Annotation Time_timings.md": "a65ad20820dcc84242f7d16b7d036dc9",
-  "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time.png": "9f5233915647b8468e9e413bfaa9c573",
-  "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time_data.csv": "4b559d23d35df9e92a10747accc9376d",
-  "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time_time.csv": "55697398b171e9f70e047513c4860040",
-  "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity.png": "21a565e0b34b29fff2f963e5c0a5d464",
-  "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity_data.csv": "69e11beb933a38016ba1edc6fd00d9b7",
+  "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time.png": "5e2466e72e9a7be2ea6399bb70a16195",
+  "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time_data.csv": "ad9aa5fe93f3d14abcec837807de03eb",
+  "FigureSup1 - Interaction Count and Inference Time/FigureSup1 - Interaction Count and Inference Time_time.csv": "210d163900106d64fc3e4a2251c8a66f",
+  "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity.png": "0a56ab58a1bb5d22e2614bc9633962b7",
+  "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity_data.csv": "eb56545cddcbb98205e56d9e45726273",
   "FigureSup2 - Interaction Time Sensitivity/FigureSup2 - Interaction Time Sensitivity_timings.md": "94bc72bc98a48eeab90aa02ce6279ce7",
-  "FigureSup3 - Point Sampling Strategies/FigureSup3 - Point Sampling Strategies.png": "c340e5d25b1a34c5a08f4dd2d6c50fec",
-  "FigureSup3 - Point Sampling Strategies/FigureSup3 - Point Sampling Strategies_data.csv": "7124d8964824f9e422c617e85b5ef4a2",
+  "FigureSup3 - Point Sampling Strategies/FigureSup3 - Point Sampling Strategies.png": "1224b2fa9127091477442282a3f0516d",
+  "FigureSup3 - Point Sampling Strategies/FigureSup3 - Point Sampling Strategies_data.csv": "263da252af69e0c1cd38e2104e1e643d",
   "FigureSup4 - Quantitative Results CT Datasets/FigureSup4 - Quantitative Results CT Datasets.png": "c45553ba2fccfb995788bb025a810baa",
   "FigureSup4 - Quantitative Results CT Datasets/FigureSup4 - Quantitative Results CT Datasets_curves.csv": "2b03cb2cfa272589ea2d0ddcfe98bb83",
   "FigureSup4 - Quantitative Results CT Datasets/FigureSup4 - Quantitative Results CT Datasets_data.csv": "fc2a34a53d8ad98ec6637d00f5344071",
@@ -25,10 +25,10 @@
   "FigureSup4 - Quantitative Results CT Datasets/inputs/iteration_types_dice_summary_interactive_dense.csv": "ad26de704fe02bd9b319a703d1dfef58",
   "SuppFig10_prerelease/SuppFig10_prerelease.png": "933ac6653c899a8f44650c49c8aa6bff",
   "SuppFig10_prerelease/SuppFig10_prerelease_curves.csv": "f68ae0d0d240c59ae37e3bb5d42368e9",
-  "SuppFig1_by_image_type/SuppFig1_by_image_type.png": "5ee3fb9821a75931c5bf2cbf6b9381d8",
-  "SuppFig1_by_image_type/SuppFig1_by_image_type_curves.csv": "9a7bdf5c6d0e5f1ba35102e8d8ab3540",
-  "SuppFig9_musam2/SuppFig9_musam2.png": "97fbe45ac10eee914d16fa000d077ae5",
-  "SuppFig9_musam2/SuppFig9_musam2_curves.csv": "597d89a2ec966e62e19e9e303c821e55",
+  "SuppFig1_by_image_type/SuppFig1_by_image_type.png": "775a2eb7506dcba691abfe37093f29ce",
+  "SuppFig1_by_image_type/SuppFig1_by_image_type_curves.csv": "5ca53c7da3e15e3603947d016b5f503d",
+  "SuppFig9_musam2/SuppFig9_musam2.png": "cbd7dcbff5619eda0f2ce559702d99e1",
+  "SuppFig9_musam2/SuppFig9_musam2_curves.csv": "ccfca11d019e066bd9961fd5fbaea5a6",
   "TableSup1 - Method Overview/TableSup1 - Method Overview.png": "cae7caa06cb1cde79b92dcd94a272ba7",
   "TableSup1 - Method Overview/TableSup1 - Method Overview_data.csv": "4731d2196ef4d2de8090af0e6fe5098e",
   "TableSup1 - Method Overview/TableSup1 - Method Overview_table.md": "c7cfc0529f668e882233ecf327eb331b",
@@ -84,18 +84,18 @@
   ],
   [
    "32.5",
-   "42.4",
-   "38.5"
+   "42.5",
+   "38.6"
   ],
   [
    "35.1",
-   "45.3",
-   "41.2"
+   "45.5",
+   "41.4"
   ],
   [
    "29.8",
-   "29.9",
-   "29.1"
+   "29.8",
+   "29.0"
   ],
   [
    "25.5",
@@ -138,6 +138,6 @@
    "87.0"
   ]
  ],
- "source": "the figure exports, statistics output and Supplementary Data 1 used in the paper",
- "statistics.txt": "bfbe11085d6f902af62e765f138178a2"
+ "source": "the figure exports, statistics output, Supplementary Data 1 and Suppl. Table 4 of the paper, rebuilt by reproduce.py from the final result summaries (PNGs with matplotlib 3.10.5)",
+ "statistics.txt": "80e02495f8f7b6ec1ad862b4f3d27ec9"
 }

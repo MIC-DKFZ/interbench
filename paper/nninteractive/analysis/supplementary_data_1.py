@@ -1,7 +1,7 @@
 """Supplementary Data 1: per-dataset benchmark results (benchmark v3, 31 datasets).
 
 Inputs: the merged result summaries (137+139 merged per image by merge_shared_image_datasets.py;
-results/merged/{main,iteration_types,prerelease}) and the µSAM2 test sets from micro21_per_dataset_percase.tsv
+results/merged/{main,iteration_types,prerelease}) and the µSAM2 test sets from microscopy_per_dataset.tsv
 (written by microscopy_per_case.py). One axial point scheme for all volumetric methods.
 Dice values are stored in percent (source values x 100, 4 decimals in the source -> 2 here). Means, medians and AUCs are
 Excel formulas, so they recompute from the per-dataset values.
@@ -20,7 +20,7 @@ from openpyxl.utils import get_column_letter
 
 PAPER_DIR = pathlib.Path(__file__).resolve().parents[1]
 SRC = pathlib.Path(os.environ.get('INTERBENCH_PAPER_RESULTS', PAPER_DIR / 'results' / 'merged'))
-MICRO21 = pathlib.Path(os.environ.get('INTERBENCH_PAPER_ANALYSIS', PAPER_DIR / 'output' / 'analysis')) / 'micro21_per_dataset_percase.tsv'
+MICRO = pathlib.Path(os.environ.get('INTERBENCH_PAPER_ANALYSIS', PAPER_DIR / 'output' / 'analysis')) / 'microscopy_per_dataset.tsv'
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else PAPER_DIR / 'output' / 'Supplementary_Data_1.xlsx'
 
 DS_NAMES = {
@@ -34,15 +34,14 @@ DS_NAMES = {
     '410': 'MitoANF', '435': 'Mouse embryo ultrasound',
 }
 DS_ORDER = sorted(DS_NAMES)
-# The 21 out-of-domain test sets of muSAM2 (Supplementary Table 11, Supplementary Note 4), in table order.
+# The 20 out-of-domain test sets of muSAM2 (Supplementary Table 11, Supplementary Note 4), in table order.
 MU_DS = [(355, 'PlantSeg ovules', 'LM, cells'), (361, 'CShaper', 'LM, cells'), (360, 'MorphoNet Patiria miniata', 'LM, cells'),
          (362, 'BlastoSPIM', 'LM, nuclei'), (365, 'Fluo-N3DH-CE', 'LM, nuclei'),
          (366, 'ISBI 2012', 'EM, neurites'), (381, 'MICrONS', 'EM, neurites'), (384, 'Harris 2015', 'EM, neurites'),
          (386, 'EMNeuron (IonSEM volume)', 'EM, neurites'), (378, 'NISB', 'EM, neurites'),
          (399, 'MitoNet benchmark volumes', 'EM, mitochondria'), (410, 'MitoANF', 'EM, mitochondria'),
-         (411, 'Cmito', 'EM, mitochondria'), (416, 'Human liver, mitochondria', 'EM, mitochondria'),
-         (426, 'Macrophage', 'EM, mitochondria'),
-         (433, 'Human liver, nuclei', 'EM, nuclei'), (418, 'AIVE', 'EM, nuclei'), (427, 'EtchACell', 'EM, nuclei'),
+         (411, 'Cmito', 'EM, mitochondria'), (447, 'Macrophage', 'EM, mitochondria'),
+         (442, 'Human liver, nuclei', 'EM, nuclei'), (440, 'AIVE', 'EM, nuclei'), (441, 'EtchACell', 'EM, nuclei'),
          (428, 'Placenta', 'EM, nuclei'), (429, 'Zheng CA3', 'EM, nuclei'), (371, 'Male CNS', 'EM, nuclei')]
 MU_MODELS = [('nninteractive', 'nnInteractive, released model'), ('nninteractive_v1', 'nnInteractive, pre-release model'),
              ('usam2_t', 'µSAM2, hvit_t_cells'), ('usam2_l', 'µSAM2, hvit_l_cells'),
@@ -208,7 +207,7 @@ def main():
     pre = pd.read_csv(SRC / 'prerelease/dice_summary_interactive.csv')
     times = pd.read_csv(SRC / 'main/time_summary_interactive.csv')
     summ = pd.read_csv(SRC / 'main/summary.csv')
-    micro = pd.read_csv(MICRO21, sep='\t')
+    micro = pd.read_csv(MICRO, sep='\t')
     # muSAM2 with its organelle model on the two mitochondria datasets of the benchmark (Supplementary Table 4): the
     # hvit_t_cells run with Dataset399 and Dataset410 taken from the muSAM2 comparison (same objects and prompts).
     rec = curves[(curves.model == 'usam2_t') & (curves.strategy == AX)].copy()
@@ -248,7 +247,7 @@ def main():
         ('Prediction time (Fig. 4, Supplementary Fig. 3): mean model prediction time per object and step on NVIDIA L40S GPUs, '
          'in seconds. For 2D methods, the sum over all prompted slices of the step.', F),
         ('Pre-release model (Supplementary Fig. 10): the pre-release nnInteractive model with points and with a lasso followed by scribbles.', F),
-        ('µSAM2 test sets (Supplementary Note 4, Supplementary Fig. 9): the 21 out-of-domain test sets of µSAM2, with a point, '
+        ('µSAM2 test sets (Supplementary Note 4, Supplementary Fig. 9): the 20 out-of-domain test sets of µSAM2, with a point, '
          'a 2D box or a lasso as the initial prompt followed by ten corrective points, for both nnInteractive models and all µSAM2 models.', F),
         ('', F),
         ('Definitions', FB),
@@ -376,7 +375,7 @@ def main():
 
     # muSAM2 test sets (Supplementary Note 4)
     ws = wb.create_sheet('µSAM2 test sets')
-    title(ws, 'Comparison with µSAM2 on its 21 out-of-domain test sets (Supplementary Note 4, Supplementary Fig. 9)',
+    title(ws, 'Comparison with µSAM2 on its 20 out-of-domain test sets (Supplementary Note 4, Supplementary Fig. 9)',
           'Dice score (%) after the initial prompt (step 0) and each of ten corrective points; AUC = mean over steps 0-10. '
           'Recommended model: the organelle model on electron-microscopy mitochondria and nuclei, hvit_t_cells elsewhere. '
           'Organelle models were run on their structures only.')
@@ -401,7 +400,7 @@ def main():
                 c.number_format = '0.00'
                 r += 1
                 n += 1
-            assert n in (21, 5, 6), (model, prompt, n)
+            assert n in (20, 4, 6), (model, prompt, n)
             r += 1
     widths(ws, [12, 38, 11, 28, 18] + [9] * 11 + [9])
     ws.freeze_panes = 'F5'

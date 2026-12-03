@@ -333,7 +333,7 @@ usam2_l,Dataset275,point__interactive__3d__axial__axial_error__10steps,42,25,0.5
 usam2_l,Dataset276,point__interactive__3d__axial__axial_error__10steps,42,25,0.6381,0.5155,0.5087,0.5159,0.5262,0.5362,0.5458,0.5563,0.5661,0.5769,0.5872
 usam2_l,Dataset285,point__interactive__3d__axial__axial_error__10steps,42,58,2.5595,2.1253,2.1259,2.24,2.3393,2.4389,2.5366,2.6343,2.7247,2.8262,2.9164
 usam2_l,Dataset288,point__interactive__3d__axial__axial_error__10steps,42,67,10.2528,9.5861,9.7546,10.28,10.8199,11.4092,11.8972,12.4102,12.8813,13.42,13.918
-usam2_l,Dataset291,point__interactive__3d__axial__axial_error__10steps,42,114,1.6113,1.3289,1.324,1.3832,1.4443,1.5088,1.5671,1.6247,1.6867,1.7476,1.8119
+usam2_l,Dataset291,point__interactive__3d__axial__axial_error__10steps,42,114,2.8509,2.4406,2.424,2.4128,2.4175,2.4283,2.4237,2.4507,2.4825,2.51,2.5606
 usam2_l,Dataset293,point__interactive__3d__axial__axial_error__10steps,42,186,0.4524,0.3428,0.3383,0.343,0.3477,0.3528,0.3574,0.3621,0.3666,0.3732,0.3782
 usam2_l,Dataset294,point__interactive__3d__axial__axial_error__10steps,42,247,1.4959,1.2344,1.2317,1.2902,1.3394,1.3877,1.4334,1.4808,1.5269,1.5744,1.6231
 usam2_l,Dataset297,point__interactive__3d__axial__axial_error__10steps,42,100,3.3598,2.8021,2.7965,2.9453,3.0855,3.2343,3.3707,3.5067,3.6453,3.7941,3.9266
@@ -343,11 +343,11 @@ usam2_l,Dataset332,point__interactive__3d__axial__axial_error__10steps,42,25,8.0
 usam2_l,Dataset336,point__interactive__3d__axial__axial_error__10steps,42,10,6.564,5.456,5.461,5.7205,5.9891,6.2718,6.5659,6.887,7.1691,7.4205,7.6917
 usam2_l,Dataset341,point__interactive__3d__axial__axial_error__10steps,42,28,1.8057,1.4858,1.4844,1.5451,1.6078,1.6593,1.7153,1.7651,1.8192,1.8636,1.9073
 usam2_l,Dataset342,point__interactive__3d__axial__axial_error__10steps,42,50,5.3833,4.5058,4.5159,4.7874,5.0228,5.2739,5.4984,5.7337,5.9843,6.2261,6.4784
-usam2_l,Dataset355,point__interactive__3d__axial__axial_error__10steps,42,31,3.3847,2.8183,2.8287,2.9454,3.066,3.1793,3.2906,3.4011,3.5202,3.6368,3.7472
+usam2_l,Dataset355,point__interactive__3d__axial__axial_error__10steps,42,31,5.8981,3.6771,3.5319,3.6297,3.767,3.8736,3.9992,4.1266,4.2795,4.3841,4.496
 usam2_l,Dataset361,point__interactive__3d__axial__axial_error__10steps,42,75,1.385,1.1342,1.129,1.1746,1.2172,1.2593,1.2982,1.338,1.3781,1.4166,1.4569
-usam2_l,Dataset362,point__interactive__3d__axial__axial_error__10steps,42,200,0.9177,0.7511,0.7487,0.7562,0.7643,0.7725,0.7813,0.791,0.8023,0.8133,0.8233
+usam2_l,Dataset362,point__interactive__3d__axial__axial_error__10steps,42,200,1.6103,1.3962,1.3821,1.3756,1.3675,1.3682,1.3632,1.3556,1.3518,1.3526,1.3528
 usam2_l,Dataset378,point__interactive__3d__axial__axial_error__10steps,42,32,2.8077,2.3373,2.365,2.4756,2.5761,2.6742,2.7689,2.86,2.9524,3.0504,3.1312
-usam2_l,Dataset399,point__interactive__3d__axial__axial_error__10steps,42,5,4.9567,4.5055,4.5246,4.6745,4.8749,5.0864,5.284,5.4821,5.6829,5.9007,6.0943
+usam2_l,Dataset399,point__interactive__3d__axial__axial_error__10steps,42,5,8.7241,7.8094,7.8845,7.957,9.4667,8.4446,8.5212,9.0727,8.7409,9.6968,8.7613
 usam2_l,Dataset410,point__interactive__3d__axial__axial_error__10steps,42,12,2.7123,2.2558,2.2633,2.3747,2.4785,2.5838,2.6787,2.7695,2.8697,2.9691,3.0683
 usam2_l,Dataset435,point__interactive__3d__axial__axial_error__10steps,42,88,2.0261,1.6785,1.6916,1.7862,1.8668,1.9463,2.0197,2.1007,2.1806,2.2614,2.3404
 usam2_l,Dataset751,point__interactive__3d__axial__axial_error__10steps,42,44,2.6026,2.1493,2.1511,2.2857,2.3971,2.506,2.6139,2.7173,2.8334,2.9594,3.0635
@@ -365,7 +365,7 @@ usam2_t,Dataset275,point__interactive__3d__axial__axial_error__10steps,42,25,0.5
 usam2_t,Dataset276,point__interactive__3d__axial__axial_error__10steps,42,25,0.6244,0.5051,0.5089,0.5193,0.5287,0.5386,0.5487,0.5575,0.567,0.5763,0.5866
 usam2_t,Dataset285,point__interactive__3d__axial__axial_error__10steps,42,58,2.5602,2.1369,2.1342,2.1978,2.2667,2.3486,2.416,2.4881,2.5642,2.6333,2.6981
 usam2_t,Dataset288,point__interactive__3d__axial__axial_error__10steps,42,67,10.2092,9.6108,9.7056,10.2224,10.7553,11.2455,11.736,12.2263,12.72,13.276,13.8053
-usam2_t,Dataset291,point__interactive__3d__axial__axial_error__10steps,42,114,1.581,1.3114,1.33,1.3946,1.4508,1.502,1.5501,1.599,1.6553,1.7057,1.7691
+usam2_t,Dataset291,point__interactive__3d__axial__axial_error__10steps,42,114,1.613,1.3032,1.3043,1.3632,1.4194,1.4697,1.5174,1.5699,1.6293,1.6829,1.7494
 usam2_t,Dataset293,point__interactive__3d__axial__axial_error__10steps,42,186,0.4348,0.3475,0.3417,0.3458,0.3476,0.3518,0.3562,0.36,0.3654,0.371,0.3774
 usam2_t,Dataset294,point__interactive__3d__axial__axial_error__10steps,42,247,1.4831,1.222,1.2204,1.2634,1.3151,1.3614,1.4036,1.4499,1.4968,1.5417,1.5843
 usam2_t,Dataset297,point__interactive__3d__axial__axial_error__10steps,42,100,3.3423,2.8048,2.8051,2.9382,3.0657,3.199,3.3228,3.4538,3.5796,3.7096,3.8379
@@ -375,11 +375,11 @@ usam2_t,Dataset332,point__interactive__3d__axial__axial_error__10steps,42,25,8.0
 usam2_t,Dataset336,point__interactive__3d__axial__axial_error__10steps,42,10,6.4191,5.3666,5.376,5.7067,5.9674,6.2795,6.6059,6.8976,7.1929,7.4716,7.7726
 usam2_t,Dataset341,point__interactive__3d__axial__axial_error__10steps,42,28,1.804,1.5011,1.496,1.5557,1.6118,1.6768,1.739,1.7996,1.8589,1.9199,1.9794
 usam2_t,Dataset342,point__interactive__3d__axial__axial_error__10steps,42,50,5.3244,4.4225,4.4693,4.7149,4.9302,5.1896,5.4162,5.6348,5.8531,6.0754,6.3082
-usam2_t,Dataset355,point__interactive__3d__axial__axial_error__10steps,42,31,3.5428,2.9765,2.9777,3.0572,3.1621,3.3098,3.447,3.6655,3.6654,3.7681,3.8898
+usam2_t,Dataset355,point__interactive__3d__axial__axial_error__10steps,42,31,6.0175,3.599,3.5679,3.6771,3.8349,3.9719,4.105,4.3065,4.4979,4.5638,4.7427
 usam2_t,Dataset361,point__interactive__3d__axial__axial_error__10steps,42,75,1.4383,1.2048,1.1986,1.2208,1.2634,1.3073,1.3538,1.3991,1.4429,1.4879,1.5321
-usam2_t,Dataset362,point__interactive__3d__axial__axial_error__10steps,42,200,0.9042,0.7635,0.7596,0.7695,0.781,0.7905,0.7996,0.8108,0.8212,0.8296,0.8407
+usam2_t,Dataset362,point__interactive__3d__axial__axial_error__10steps,42,200,0.9874,0.7809,0.7727,0.7833,0.7946,0.8044,0.8135,0.8258,0.8354,0.8437,0.8548
 usam2_t,Dataset378,point__interactive__3d__axial__axial_error__10steps,42,32,2.9323,2.4613,2.4623,2.5341,2.6149,2.7057,2.7948,2.8801,2.9718,3.0609,3.1409
-usam2_t,Dataset399,point__interactive__3d__axial__axial_error__10steps,42,5,5.2569,5.2824,5.4372,5.5847,5.6882,5.9437,6.1392,6.3715,6.4821,6.802,7.0161
+usam2_t,Dataset399,point__interactive__3d__axial__axial_error__10steps,42,5,7.2071,6.6889,6.7634,6.9218,7.0952,7.2574,7.4442,7.6501,7.8545,8.0798,8.4361
 usam2_t,Dataset410,point__interactive__3d__axial__axial_error__10steps,42,12,2.6681,2.2291,2.2284,2.3127,2.4001,2.5045,2.5938,2.6797,2.7527,2.822,2.8942
 usam2_t,Dataset435,point__interactive__3d__axial__axial_error__10steps,42,88,2.0441,1.6953,1.7001,1.7863,1.8647,1.9395,2.016,2.093,2.1667,2.2414,2.3187
 usam2_t,Dataset751,point__interactive__3d__axial__axial_error__10steps,42,44,2.6067,2.1623,2.159,2.2141,2.2979,2.3983,2.4998,2.594,2.6814,2.773,2.8503

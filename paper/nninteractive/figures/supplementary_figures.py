@@ -3,9 +3,8 @@
   strat     Suppl. Fig. 1: point refinement of all methods by image type (human CT, MRI, microscopy, other),
             plus nnInteractive with a lasso followed by scribbles. Source: the merged result summaries
             (137+139 per image), the same runs as Fig. 3c/3d.
-  musam2    Suppl. Fig. 9: comparison with µSAM2 on its 21 out-of-domain test sets (per-case aggregation,
-            416+433 pooled per image in the 'all' column). Source: micro21_curves_percase.tsv, written by
-            ../analysis/microscopy_per_case.py.
+  musam2    Suppl. Fig. 9: comparison with µSAM2 on its 20 out-of-domain test sets (per-case aggregation).
+            Source: microscopy_curves.tsv, written by ../analysis/microscopy_per_case.py.
   prerel    Suppl. Fig. 10: released vs pre-release nnInteractive on the 31 evaluation datasets.
 
 Usage: python supplementary_figures.py [strat] [musam2] [prerel]   (writes PDF + PNG + CSV into OUTPUT_DIR/<name>/)
@@ -30,7 +29,7 @@ from config import MODEL_COLORS_HYBRID as COL, MODEL_DISPLAY, OUTPUT_DIR, PAPER_
 
 EXPORT = OUTPUT_DIR
 MERGED = RESULTS_DIR
-MICRO21 = Path(os.environ.get("INTERBENCH_PAPER_ANALYSIS", PAPER_DIR / "output" / "analysis")) / "micro21_curves_percase.tsv"
+MICRO = Path(os.environ.get("INTERBENCH_PAPER_ANALYSIS", PAPER_DIR / "output" / "analysis")) / "microscopy_curves.tsv"
 IT = [f'iter_{i}' for i in range(11)]
 MM = 1 / 25.4
 W = 180 * MM
@@ -163,13 +162,13 @@ MU_LINES = [('nninteractive', 'nnInteractive, released', COL['nninteractive'], '
             ('usam2_t', 'µSAM2, hvit_t_cells', COL['usam2_t'], '-', 's'),
             ('usam2_l', 'µSAM2, hvit_l_cells', COL['usam2_l'], '-', 's'),
             ('rec_t', 'µSAM2, recommended model', '#1D3B33', (0, (3.0, 1.6)), '^')]
-MU_COLS = [('all 21 (20 units)', 'All 21 datasets'), ('LM cells', 'LM, cells'), ('LM nuclei', 'LM, nuclei'),
+MU_COLS = [('all 20', 'All 20 datasets'), ('LM cells', 'LM, cells'), ('LM nuclei', 'LM, nuclei'),
            ('EM neurites', 'EM, neurites'), ('EM mito', 'EM, mitochondria'), ('EM nuclei', 'EM, nuclei')]
 MU_ROWS = [('point', 'Point'), ('box', '2D box'), ('lasso', 'Lasso')]
 
 
 def fig_musam2():
-    c = pd.read_csv(MICRO21, sep='\t')
+    c = pd.read_csv(MICRO, sep='\t')
     steps = [f's{i}' for i in range(11)]
     setup()
     fig = plt.figure(figsize=(W, 118 * MM))
@@ -188,7 +187,7 @@ def fig_musam2():
                 ax.plot(x, y, color=col, lw=0.95 if m != 'rec_t' else 0.9, ls=ls, marker=mk, ms=1.5,
                         markevery=2 if m != 'rec_t' else (1, 2), zorder=5 if m == 'nninteractive' else 3,
                         dash_capstyle='butt')
-                out.append((p, scope, int(row.n_units.values[0]), m, *y))
+                out.append((p, scope, int(row.n_datasets.values[0]), m, *y))
             ax.set_ylim(0, 100)
             ax.set_yticks([0, 20, 40, 60, 80, 100])
             if k:
@@ -196,9 +195,8 @@ def fig_musam2():
             else:
                 ax.set_ylabel(f'{plab}\nMean Dice score (%)', labelpad=2)
             if r == 0:
-                n = int(c[(c.scope == scope) & (c.model == 'nninteractive')].n_units.iloc[0])
-                n_ds = 21 if scope.startswith('all') else n
-                ax.set_title(f'{clab}\n($n$ = {n_ds})', fontsize=FS_LABEL, fontweight='bold', pad=3)
+                n = int(c[(c.scope == scope) & (c.model == 'nninteractive') & (c.prompt == p)].n_datasets.iloc[0])
+                ax.set_title(f'{clab}\n($n$ = {n})', fontsize=FS_LABEL, fontweight='bold', pad=3)
             if r == 2:
                 ax.set_xlabel('Refinement step', labelpad=2)
             else:
@@ -209,7 +207,7 @@ def fig_musam2():
                for _, lab, col, ls, mk in MU_LINES]
     fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.53, 0.995), ncol=3, frameon=False,
                fontsize=FS_LEG, handlelength=3.0, columnspacing=1.6, labelspacing=0.4)
-    t = pd.DataFrame(out, columns=['prompt', 'scope', 'n_units', 'model', *IT])
+    t = pd.DataFrame(out, columns=['prompt', 'scope', 'n_datasets', 'model', *IT])
     t['auc'] = t[IT].mean(axis=1)
     export(fig, 'SuppFig9_musam2', {'_curves': t})
     return t

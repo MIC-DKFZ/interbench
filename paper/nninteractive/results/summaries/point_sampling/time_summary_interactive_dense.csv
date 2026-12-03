@@ -23,10 +23,10 @@ segvol,point__interactive__3d__all_axes__all_axes_error__10steps,42,32,1.9425,2.
 segvol,point__interactive__3d__all_axes__all_axes_fn_error__10steps,42,32,1.8672,1.0497,0.9384,0.9119,0.9022,0.8956,0.8944,0.8876,0.8782,0.8755,0.8723
 segvol,point__interactive__3d__axial__axial_error__10steps,42,32,2.0375,2.109,2.1853,2.2693,2.3519,2.4281,2.4875,2.5565,2.5803,2.6254,2.6886
 segvol,point__interactive__3d__axial__axial_fn_error__10steps,42,32,1.4218,0.7031,0.606,0.5732,0.5647,0.5578,0.5529,0.5468,0.5452,0.5451,0.543
-usam2_t,point__interactive__3d__3d__3d_error__10steps,42,32,2.9602,2.558,2.5642,2.6882,2.8083,2.9312,3.0453,3.1569,3.272,3.3892,3.5033
-usam2_t,point__interactive__3d__all_axes__3d_error__10steps,42,32,3.0025,2.6741,2.673,2.7561,2.8598,2.9789,3.0918,3.2083,3.3246,3.4428,3.5611
-usam2_t,point__interactive__3d__all_axes__all_axes_error__10steps,42,32,5.0753,4.5953,4.5938,4.5828,4.6012,4.6218,4.6417,4.6823,4.7317,4.8115,4.8987
-usam2_t,point__interactive__3d__axial__axial_error__10steps,42,32,2.9886,2.5965,2.6071,2.7132,2.822,2.9441,3.0601,3.1769,3.2832,3.4036,3.5199
+usam2_t,point__interactive__3d__3d__3d_error__10steps,42,32,3.2945,2.8154,2.8257,2.9566,3.084,3.2232,3.3361,3.4512,3.5609,3.6902,3.815
+usam2_t,point__interactive__3d__all_axes__3d_error__10steps,42,32,3.2425,2.7882,2.7999,2.9012,3.0097,3.1279,3.2441,3.3656,3.4845,3.6041,3.7506
+usam2_t,point__interactive__3d__all_axes__all_axes_error__10steps,42,32,4.9877,4.4323,4.4572,4.4623,4.4878,4.5216,4.5563,4.6085,4.6707,4.7572,4.8573
+usam2_t,point__interactive__3d__axial__axial_error__10steps,42,32,3.1305,2.6602,2.6666,2.7738,2.8864,3.0053,3.1209,3.2365,3.3517,3.4681,3.5908
 vista3d,point__interactive__3d__3d__3d_error__10steps,42,32,3.6798,5.7954,5.9329,6.1228,6.3236,6.5148,6.7339,6.9601,7.1916,7.4052,7.6783
 vista3d,point__interactive__3d__all_axes__3d_error__10steps,42,32,3.3542,5.4059,5.6083,5.7946,6.0726,6.3128,6.6195,6.9182,7.2199,7.4994,7.8629
 vista3d,point__interactive__3d__all_axes__all_axes_error__10steps,42,32,3.0738,4.8491,5.0304,5.2154,5.4326,5.6648,5.9243,6.202,6.491,6.8043,7.1217

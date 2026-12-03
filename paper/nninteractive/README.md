@@ -26,8 +26,8 @@ It takes about 20 s and writes to `paper/nninteractive/output/`:
 1. `merged/`: Dataset137 (HCC-TACE-Seg, liver) and Dataset139 (HCC-TACE-Seg, tumours) are the same 65 scans with
    different targets. They run as two datasets and count as one in every aggregate: Dice per object, averaged over
    the objects of each image of both datasets, then over the images (`analysis/merge_shared_image_datasets.py`).
-2. `analysis/`: the µSAM2 comparison on its 21 test sets, per case (`analysis/microscopy_per_case.py`; 416 and 433 are
-   the same volumes with different targets and are pooled per image where all datasets are summarised).
+2. `analysis/`: the µSAM2 comparison on its 20 test sets, per case, also with paired clicks
+   (`analysis/microscopy_per_case.py`).
 3. `figures/`: one folder per figure with PNG, PDF, SVG and the tables the panels were drawn from.
 4. `statistics.txt` (paired Wilcoxon signed-rank tests with Holm correction for Fig. 3a-c, `analysis/statistics.py`),
    `Supplementary_Data_1.xlsx` (`analysis/supplementary_data_1.py`) and `refinement_auc_table.{csv,tex}` (Suppl.
@@ -61,7 +61,7 @@ for r in main iteration_types point_sampling prerelease; do
       --output-dir paper/nninteractive/results/summaries/$r --overwrite
 done
 interbench objects --results-dir $INTERBENCH_RESULTS --datasets 137 139 --out paper/nninteractive/results/objects_137_139.csv.gz
-interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 365 366 371 378 381 384 386 399 410 411 416 418 426 427 428 429 433 \
+interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 365 366 371 378 381 384 386 399 410 411 428 429 440 441 442 447 \
     --out microscopy_objects.tsv.gz   # then keep the microscopy recipe's strategies and the columns of the published table
 ```
 
@@ -71,7 +71,8 @@ interbench objects --results-dir $INTERBENCH_RESULTS --datasets 355 360 361 362 
   grid (`native_grid` in `recipes.yaml`).
 - **Timing.** The point runs of the `main` recipe are the timed runs of Fig. 4. Each of them ran with an NVIDIA L40S GPU
   to itself; the inference time is the model's `predict` time per step (what it includes per method is listed in
-  `src/interbench/models/README.md`).
+  `src/interbench/models/README.md`). Exception: the µSAM2 (hvit_l) point runs on 291, 355, 362 and 399 ran on shared
+  GPUs; their times in `results/summaries/main` are not comparable and no figure or table uses them.
 - **Software.** nnInteractive 2.7.1 with the nnInteractive v2.0 checkpoint (`nninteractive_v1`: the v1.0 checkpoint),
   PyTorch 2.15, micro_sam 2.0.1. Results on other GPUs or software versions can differ slightly; the model wrappers'
   predictions are checked against the code of the final runs by `tests/regression/test_models_gpu.py`.

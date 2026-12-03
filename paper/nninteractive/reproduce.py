@@ -5,11 +5,11 @@
 Inputs (in results/, written by interbench from the benchmark runs; see README.md):
   summaries/<folder>/       `interbench pool` output of the runs behind each figure group
   objects_137_139.csv.gz    per-object results of Dataset137 and Dataset139 (`interbench objects`)
-  microscopy_objects.tsv.gz per-object Dice on the 21 µSAM2 test sets (`interbench objects`)
+  microscopy_objects.tsv.gz per-object Dice on the 20 µSAM2 test sets (`interbench objects`)
 
 Steps (outputs in DIR, default output/):
   1. merged/      137 + 139 (same images, different targets) merged into one dataset per image
-  2. analysis/    per-case µSAM2 comparison tables (416 + 433 pooled per image)
+  2. analysis/    per-case µSAM2 comparison tables
   3. figures/     Figs. 3 and 4 and the supplementary figures from the benchmark (PNG, PDF, SVG and data tables)
   4. statistics.txt, Supplementary_Data_1.xlsx, refinement_auc_table.{csv,tex} (Suppl. Table 4)
 """

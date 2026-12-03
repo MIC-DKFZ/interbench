@@ -65,7 +65,7 @@ def organelle_curve() -> pd.Series:
     """usam2_t's per-dataset curves with 399 and 410 from the mitochondria model, averaged over the datasets."""
     wide = pd.read_csv(MERGED / "main" / "dice_summary_interactive.csv")
     t = wide[(wide.model == "usam2_t") & (wide.strategy == AX)].set_index("dataset")[IT].astype(float)
-    micro = pd.read_csv(ANALYSIS / "micro21_per_dataset_percase.tsv", sep="\t")
+    micro = pd.read_csv(ANALYSIS / "microscopy_per_dataset.tsv", sep="\t")
     for d in (399, 410):
         m = micro[(micro.model == "usam2_s_em_mito") & (micro.prompt == "point") & (micro.dataset == d)]
         assert len(m) == 1, d
