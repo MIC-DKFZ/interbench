@@ -26,8 +26,7 @@ It takes about 20 s and writes to `paper/nninteractive/output/`:
 1. `merged/`: Dataset137 (HCC-TACE-Seg, liver) and Dataset139 (HCC-TACE-Seg, tumours) are the same 65 scans with
    different targets. They run as two datasets and count as one in every aggregate: Dice per object, averaged over
    the objects of each image of both datasets, then over the images (`analysis/merge_shared_image_datasets.py`).
-2. `analysis/`: the µSAM2 comparison on its 19 test sets, per case, µSAM2 also with paired clicks
-   (`analysis/microscopy_per_case.py`).
+2. `analysis/`: the µSAM2 comparison on its 19 test sets, per case (`analysis/microscopy_per_case.py`).
 3. `figures/`: one folder per figure with PNG, PDF, SVG and the tables the panels were drawn from.
 4. `statistics.txt` (paired Wilcoxon signed-rank tests with Holm correction for Fig. 3a-c, `analysis/statistics.py`),
    `Supplementary_Data_1.xlsx` (`analysis/supplementary_data_1.py`) and `refinement_auc_table.{csv,tex}` (Suppl.
@@ -37,11 +36,11 @@ It takes about 20 s and writes to `paper/nninteractive/output/`:
 |---|---|---|
 | `Figure3 - Quantitative Results` | Fig. 3 | single point and single box per dataset, point refinement, nnInteractive's prompt types |
 | `Figure4 - Annotation Time` | Fig. 4 | Dice against estimated annotation time (1 s per interaction plus measured inference time) |
-| `FigureSup1 - Interaction Count and Inference Time` | supplementary | the refinement curves against interactions and against inference time |
-| `FigureSup2 - Interaction Time Sensitivity` | supplementary | Fig. 4 at other times per interaction |
-| `FigureSup3 - Point Sampling Strategies` | Suppl. Fig. 8 | the four point sampling schemes of the volumetric methods |
-| `FigureSup4 - Quantitative Results CT Datasets` | supplementary | Fig. 3a-c on the human CT datasets |
-| `TableSup1 - Method Overview` | supplementary | prompt types each method supports |
+| `FigureSup1 - Interaction Count and Inference Time` | Suppl. Fig. 3 | the refinement curves against interactions and against inference time |
+| `FigureSup2 - Interaction Time Sensitivity` | Suppl. Fig. 4 | Fig. 4 at other times per interaction |
+| `FigureSup3 - Point Sampling Strategies` | Suppl. Fig. 5 | the four point sampling schemes of the volumetric methods |
+| `FigureSup4 - Quantitative Results CT Datasets` | not in the paper | Fig. 3a-c on the human CT datasets |
+| `TableSup1 - Method Overview` | not in the paper | prompt types each method supports |
 | `SuppFig1_by_image_type` | Suppl. Fig. 1 | point refinement by image type |
 | `SuppFig9_musam2` | Suppl. Fig. 9 | comparison with µSAM2 on its test sets |
 | `SuppFig10_prerelease` | Suppl. Fig. 10 | released and pre-release nnInteractive |

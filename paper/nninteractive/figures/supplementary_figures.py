@@ -3,8 +3,8 @@
   strat     Suppl. Fig. 1: point refinement of all methods by image type (human CT, MRI, microscopy, other),
             plus nnInteractive with a lasso followed by scribbles. Source: the merged result summaries
             (137+139 per image), the same runs as Fig. 3c/3d.
-  musam2    Suppl. Fig. 9: comparison with µSAM2 on its 19 out-of-domain test sets (per-case aggregation).
-            Source: microscopy_curves.tsv, written by ../analysis/microscopy_per_case.py.
+  musam2    Suppl. Fig. 9: comparison with µSAM2 on its 19 test sets (per-case aggregation), an initial point or 2D
+            box and ten corrective points. Source: microscopy_curves.tsv, written by ../analysis/microscopy_per_case.py.
   prerel    Suppl. Fig. 10: released vs pre-release nnInteractive on the 31 evaluation datasets.
 
 Usage: python supplementary_figures.py [strat] [musam2] [prerel]   (writes PDF + PNG + CSV into OUTPUT_DIR/<name>/)
@@ -147,10 +147,10 @@ def fig_strat():
                   labelspacing=0.35, borderaxespad=0)
     l1 = leg_ax.legend(handles=h2, ncol=2, loc='upper left', bbox_to_anchor=(0.085, 1.0), **common)
     leg_ax.add_artist(l1)
-    l2 = leg_ax.legend(handles=h3 + hl, ncol=3, loc='upper left', bbox_to_anchor=(0.425, 1.0), **common)
-    leg_ax.text(0.0, 0.78, '2D models,\none point per\ntarget slice', fontsize=FS_LEG, fontweight='bold',
+    l2 = leg_ax.legend(handles=h3 + hl, ncol=3, loc='upper left', bbox_to_anchor=(0.435, 1.0), **common)
+    leg_ax.text(0.0, 0.78, '2D methods,\none point per\ntarget slice', fontsize=FS_LEG, fontweight='bold',
                 transform=leg_ax.transAxes, va='center', linespacing=1.1)
-    leg_ax.text(0.355, 0.78, '3D models,\none point\nper step', fontsize=FS_LEG, fontweight='bold',
+    leg_ax.text(0.345, 0.78, 'Volumetric\nmethods, one\npoint per step', fontsize=FS_LEG, fontweight='bold',
                 transform=leg_ax.transAxes, va='center', linespacing=1.1)
     export(fig, 'SuppFig1_by_image_type', {'_curves': t})
     return t
@@ -164,15 +164,17 @@ MU_LINES = [('nninteractive', 'nnInteractive, released', COL['nninteractive'], '
             ('rec_t', 'µSAM2, recommended model', '#1D3B33', (0, (3.0, 1.6)), '^')]
 MU_COLS = [('all', 'All {n} datasets'), ('LM cells', 'LM, cells'), ('LM nuclei', 'LM, nuclei'),
            ('EM neurites', 'EM, neurites'), ('EM mito', 'EM, mitochondria'), ('EM nuclei', 'EM, nuclei')]
-MU_ROWS = [('point', 'Point'), ('box', '2D box'), ('lasso', 'Lasso')]
+MU_ROWS = [('point', 'Point'), ('box', '2D box')]
 
 
 def fig_musam2():
     c = pd.read_csv(MICRO, sep='\t')
     steps = [f's{i}' for i in range(11)]
     setup()
-    fig = plt.figure(figsize=(W, 118 * MM))
-    gs = fig.add_gridspec(3, 6, left=0.075, right=0.99, top=0.83, bottom=0.085, hspace=0.32, wspace=0.12)
+    H = 86  # mm; the panels keep the size and margins of a three-row figure of 118 mm
+    fig = plt.figure(figsize=(W, H * MM))
+    gs = fig.add_gridspec(len(MU_ROWS), 6, left=0.075, right=0.99, top=1 - 20.06 / H, bottom=10.03 / H,
+                          hspace=0.32, wspace=0.12)
     x = np.arange(11)
     out = []
     for r, (p, plab) in enumerate(MU_ROWS):
@@ -197,7 +199,7 @@ def fig_musam2():
             if r == 0:
                 n = int(c[(c.scope == scope) & (c.model == 'nninteractive') & (c.prompt == p)].n_datasets.iloc[0])
                 ax.set_title(f'{clab.format(n=n)}\n($n$ = {n})', fontsize=FS_LABEL, fontweight='bold', pad=3)
-            if r == 2:
+            if r == len(MU_ROWS) - 1:
                 ax.set_xlabel('Refinement step', labelpad=2)
             else:
                 ax.tick_params(labelbottom=False)
@@ -205,7 +207,7 @@ def fig_musam2():
                     fontsize=FS_TITLE, fontweight='bold', va='bottom', ha='left')
     handles = [Line2D([0], [0], color=col, lw=0.95, ls=ls, marker=mk, ms=2.2, label=lab)
                for _, lab, col, ls, mk in MU_LINES]
-    fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.53, 0.995), ncol=3, frameon=False,
+    fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.53, 1 - 0.59 / H), ncol=3, frameon=False,
                fontsize=FS_LEG, handlelength=3.0, columnspacing=1.6, labelspacing=0.4)
     t = pd.DataFrame(out, columns=['prompt', 'scope', 'n_datasets', 'model', *IT])
     t['auc'] = t[IT].mean(axis=1)

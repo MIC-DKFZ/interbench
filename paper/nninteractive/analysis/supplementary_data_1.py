@@ -34,14 +34,14 @@ DS_NAMES = {
     '410': 'MitoANF', '435': 'Mouse embryo ultrasound',
 }
 DS_ORDER = sorted(DS_NAMES)
-# The out-of-domain test sets of muSAM2 (Supplementary Table 11, Supplementary Note 4), in table order.
+# The test sets of muSAM2 (its own test sets; Supplementary Table 10, Supplementary Note 4), in table order.
 MU_DS = [(355, 'PlantSeg ovules', 'LM, cells'), (361, 'CShaper', 'LM, cells'), (360, 'MorphoNet Patiria miniata', 'LM, cells'),
          (362, 'BlastoSPIM', 'LM, nuclei'), (365, 'Fluo-N3DH-CE', 'LM, nuclei'),
          (366, 'ISBI 2012', 'EM, neurites'), (381, 'MICrONS', 'EM, neurites'),
          (386, 'EMNeuron (IonSEM volume)', 'EM, neurites'), (378, 'NISB', 'EM, neurites'),
          (399, 'MitoNet benchmark volumes', 'EM, mitochondria'), (410, 'MitoANF', 'EM, mitochondria'),
-         (411, 'Cmito', 'EM, mitochondria'), (447, 'Macrophage', 'EM, mitochondria'),
-         (442, 'Human liver, nuclei', 'EM, nuclei'), (440, 'AIVE', 'EM, nuclei'), (441, 'EtchACell', 'EM, nuclei'),
+         (411, 'Cmito', 'EM, mitochondria'), (447, 'Human macrophage, mitochondria (our manual labels)', 'EM, mitochondria'),
+         (442, 'Human liver, nuclei (32 nm)', 'EM, nuclei'), (440, 'AIVE (26 nm)', 'EM, nuclei'), (441, 'EtchACell (40 nm)', 'EM, nuclei'),
          (428, 'Placenta', 'EM, nuclei'), (429, 'Zheng CA3', 'EM, nuclei'), (371, 'Male CNS', 'EM, nuclei')]
 MU_MODELS = [('nninteractive', 'nnInteractive, released model'), ('nninteractive_v1', 'nnInteractive, pre-release model'),
              ('usam2_t', 'µSAM2, hvit_t_cells'), ('usam2_l', 'µSAM2, hvit_l_cells'),
@@ -247,8 +247,8 @@ def main():
         ('Prediction time (Fig. 4, Supplementary Fig. 3): mean model prediction time per object and step on NVIDIA L40S GPUs, '
          'in seconds. For 2D methods, the sum over all prompted slices of the step.', F),
         ('Pre-release model (Supplementary Fig. 10): the pre-release nnInteractive model with points and with a lasso followed by scribbles.', F),
-        (f'µSAM2 test sets (Supplementary Note 4, Supplementary Fig. 9): the {len(MU_DS)} out-of-domain test sets of µSAM2, with a point, '
-         'a 2D box or a lasso as the initial prompt followed by ten corrective points, for both nnInteractive models and all µSAM2 models.', F),
+        (f'µSAM2 test sets (Supplementary Note 4, Supplementary Fig. 9): the {len(MU_DS)} test sets of µSAM2 (its own test sets), with a point '
+         'or a 2D box as the initial prompt followed by ten corrective points, for both nnInteractive models and all µSAM2 models.', F),
         ('', F),
         ('Definitions', FB),
         ('Dice scores are in percent. Each value is the mean over the images of a dataset of the mean Dice score over the '
@@ -262,8 +262,12 @@ def main():
         ('HCC-TACE-Seg: the liver and liver-tumour annotations of the same scans form one dataset. Their objects are averaged per image.', F),
         ('', F),
         ('Source', FB),
-        ('Benchmark framework interbench (https://github.com/MIC-DKFZ/interbench), seed 42; per-dataset summaries collected on '
-         '30 Nov 2026. The values are those plotted in Figs. 3 and 4 and Supplementary Figs. 1, 3, 4, 8, 9 and 10.', F),
+        ('Benchmark framework interbench (https://github.com/MIC-DKFZ/interbench), seed 42. The per-dataset summaries were '
+         'collected on 30 Nov 2026. µSAM2 was rerun with large slices tiled as in its annotation tool (Supplementary Table 9). '
+         'Its values on the four datasets with slices larger than 768 pixels (291, 355, 362 and 399) come from these reruns, '
+         'collected on 3 Dec 2026. All values of the µSAM2 test sets sheet were collected on 3 Dec 2026 as well.', F),
+        ('The values are those plotted in Figs. 3 and 4 and Supplementary Figs. 1, 3, 4, 9 and 10. Of the four '
+         'point-placement schemes of Supplementary Fig. 5, this file holds only the axial scheme, which Figs. 3 and 4 use.', F),
     ]
     for i, (t, f) in enumerate(lines, start=1):
         c = ws.cell(row=i, column=1, value=t)
@@ -375,13 +379,13 @@ def main():
 
     # muSAM2 test sets (Supplementary Note 4)
     ws = wb.create_sheet('µSAM2 test sets')
-    title(ws, f'Comparison with µSAM2 on its {len(MU_DS)} out-of-domain test sets (Supplementary Note 4, Supplementary Fig. 9)',
+    title(ws, f'Comparison with µSAM2 on its own {len(MU_DS)} test sets (Supplementary Note 4, Supplementary Fig. 9)',
           'Dice score (%) after the initial prompt (step 0) and each of ten corrective points; AUC = mean over steps 0-10. '
           'Recommended model: the organelle model on electron-microscopy mitochondria and nuclei, hvit_t_cells elsewhere. '
           'Organelle models were run on their structures only.')
     header(ws, 4, ['Initial prompt', 'Model', 'Dataset ID', 'Dataset', 'Structure'] + [f'Step {i}' for i in range(11)] + ['AUC'])
     r = 5
-    for prompt, plab in (('point', 'Point'), ('box', '2D box'), ('lasso', 'Lasso')):
+    for prompt, plab in (('point', 'Point'), ('box', '2D box')):
         for model, mlab in MU_MODELS:
             sub = micro[(micro.model == model) & (micro.prompt == prompt)].set_index('dataset')
             n = 0
@@ -402,7 +406,7 @@ def main():
                 n += 1
             assert n in (len(MU_DS), 4, 6), (model, prompt, n)
             r += 1
-    widths(ws, [12, 38, 11, 28, 18] + [9] * 11 + [9])
+    widths(ws, [12, 38, 11, 46, 18] + [9] * 11 + [9])
     ws.freeze_panes = 'F5'
 
     OUT.parent.mkdir(parents=True, exist_ok=True)

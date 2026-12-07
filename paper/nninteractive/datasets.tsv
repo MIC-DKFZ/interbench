@@ -26,7 +26,7 @@ dataset	name	modality	target	images	objects
 361	CShaper	confocal, C. elegans embryos	cells	75	200
 362	BlastoSPIM	light-sheet, mouse preimplantation embryos	nuclei	200	200
 378	NISB	synthetic EM and expansion LM	neurites	32	200
-399	MitoNet benchmark volumes	volume EM, five tissues and species	mitochondria	5	200
+399	MitoNet benchmark volumes	FIB-SEM: fly brain, muscle, salivary gland, HeLa cells, C. elegans	mitochondria	5	200
 410	MitoANF	SBF-SEM, mouse auditory nerve fibres	mitochondria	12	200
 435	Mouse embryo ultrasound	high-frequency ultrasound (40 MHz), mouse embryos in utero	body, brain ventricles	88	290
 751	ACRIN 6668	FDG-PET	lung cancer lesions	44	77

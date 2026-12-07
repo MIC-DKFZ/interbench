@@ -14,10 +14,17 @@ runs as dashed curves and hatched bars.
 The AUC is read from the collected summaries, never recomputed. Bars start at
 zero on one shared axis, so rows compare directly; the printed values carry
 differences too small to see as bar length.
+
+Value labels: each label is the mean of the per-dataset AUCs (the per-dataset
+``auc`` column, the source the manuscript text quotes), rounded half up to one
+decimal. The dense mean is already rounded to four decimals, so formatting it
+directly could print 51.7 for a mean of 51.754 (0.5175 * 100 is 51.7499... in
+floating point). Bar heights are the dense AUC.
 """
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -33,7 +40,10 @@ from config import (
     style_axis,
 )
 from panels import BODY_INK_MARK, INTERACTIVE_CURVE_LINEWIDTH, LEGEND_INK, fade
-from tables import build_point_sampling_table, dense_auc, dense_n_datasets, point_sampling_dense
+from tables import (
+    build_point_sampling_dataset_auc, build_point_sampling_table, dense_auc, dense_n_datasets,
+    point_sampling_dense,
+)
 
 FILENAME_PREFIX = "FigureSup3 - Point Sampling Strategies"
 EXPORT_SUBDIR = FILENAME_PREFIX
@@ -113,14 +123,30 @@ def draw_curves(
     ax.set_xticks(range(11))
 
 
+def label_auc(input_dir: Path, table: pd.DataFrame) -> dict[tuple[str, str], float]:
+    """(model, strategy) -> unrounded refinement AUC (Dice %) for the value
+    labels: the mean of the per-dataset AUCs, which are read, not recomputed."""
+    per_dataset = build_point_sampling_dataset_auc(input_dir, table)
+    return per_dataset.groupby(["model", "strategy"])["auc"].mean().to_dict()
+
+
+def format_half_up(value: float) -> str:
+    """One decimal, ties rounded up as in the manuscript text. The value is
+    first fixed at six decimals so that a binary float just below a tie
+    (51.7499999...) does not decide the rounding."""
+    return str(Decimal(f"{value:.6f}").quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
 def draw_bars(
     ax: plt.Axes, rows: pd.DataFrame, auc: dict,
     schemes: list = POINT_SAMPLING_SCHEMES, colors: dict = POINT_SAMPLING_COLORS,
-    ranges: dict | None = None,
+    ranges: dict | None = None, labels: dict | None = None,
 ) -> None:
     """``ranges`` maps (model, strategy) to the (low, high) AUC whisker drawn on
-    that bar."""
+    that bar. ``labels`` maps (model, strategy) to the unrounded AUC printed
+    above the bar (default: the bar's own value)."""
     ranges = ranges or {}
+    labels = labels or {}
     style_axis(ax)
     ax.grid(axis="x", visible=False)
     runs = rows.drop_duplicates("strategy")
@@ -146,7 +172,8 @@ def draw_bars(
                 value_top = whisker[1]
             else:
                 value_top = value
-            ax.text(x, value_top, f"{value:.1f}", transform=label_at, ha="center", va="bottom",
+            label = labels.get((run["model"], run["strategy"]), value)
+            ax.text(x, value_top, format_half_up(label), transform=label_at, ha="center", va="bottom",
                     fontsize=VALUE_FONTSIZE,
                     fontweight="bold" if run["main_text"] else "normal")
             if run["main_text"]:
@@ -179,6 +206,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
     plt.rcParams.update(style.rcparams())
     plt.rcParams["hatch.linewidth"] = 0.45
     auc = dense_auc(POINT_SAMPLING_INPUT_DIR)
+    labels = label_auc(POINT_SAMPLING_INPUT_DIR, table)
 
     fig = plt.figure(figsize=(style.FIGURE_WIDTH_IN, FIGURE_HEIGHT_IN), dpi=style.FIGURE_DPI)
     legend_gs = fig.add_gridspec(
@@ -194,7 +222,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
         curve_ax = fig.add_subplot(grid[r, 0])
         bar_ax = fig.add_subplot(grid[r, 1])
         draw_curves(curve_ax, rows)
-        draw_bars(bar_ax, rows, auc)
+        draw_bars(bar_ax, rows, auc, labels=labels)
         curve_ax.set_title(f"(A) {MODEL_DISPLAY[model]}", fontsize=14, fontweight="bold", pad=10)
         if r == len(THREE_D_POINT_MODELS) - 1:
             curve_ax.set_xlabel("Refinement step", fontsize=11.5, labelpad=8)

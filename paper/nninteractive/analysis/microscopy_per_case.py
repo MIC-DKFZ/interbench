@@ -1,9 +1,9 @@
-"""µSAM2 comparison on its 19 out-of-domain microscopy test sets (Suppl. Note 4 / Suppl. Fig. 9), per-case aggregation.
+"""µSAM2 comparison on its 19 microscopy test sets (Suppl. Note 4 / Suppl. Fig. 9), per-case aggregation.
 
 Rule: Dice per object -> mean over the objects of each image (case) -> mean over images -> mean over datasets.
 "Recommended" µSAM2 = organelle model on its structure (EM mito: usam2_s_em_mito; EM nuclei: usam2_s_em_nuclei), else
 the general-purpose model (t or l). The organelle models alone are summarised on their own structure only.
-µSAM2 also with paired clicks (point_pair, 5 steps): step j has 1 + 2j clicks; its columns s6..s10 are empty.
+Initial prompt: a point or a 2D box, then ten corrective points.
 
 Input: per-object Dice (results/microscopy_objects.tsv.gz, written by `interbench objects`; columns model, dataset,
 strategy, iter, case, label_id, dice). Output: microscopy_per_dataset.tsv and microscopy_curves.tsv.
@@ -27,9 +27,7 @@ GROUPS = {'LM cells': [355, 360, 361], 'LM nuclei': [362, 365], 'EM neurites': [
 GROUP = {d: g for g, ds in GROUPS.items() for d in ds}
 assert len(GROUP) == 19
 PROMPT = {'point__interactive__3d__axial__axial_error__10steps': 'point',
-          'box_point__interactive__3d_single_slice__axial__axial_error__10steps': 'box',
-          'lasso_point__interactive__3d_single_slice__axial__axial_error__10steps': 'lasso',
-          'point_pair__interactive__3d__axial__axial_error__5steps': 'pair'}
+          'box_point__interactive__3d_single_slice__axial__axial_error__10steps': 'box'}
 GENERAL = ['nninteractive', 'nninteractive_v1', 'usam2_t', 'usam2_l']
 SPEC = {'EM mito': 'usam2_s_em_mito', 'EM nuclei': 'usam2_s_em_nuclei'}
 STEPS = [f's{i}' for i in range(11)]
@@ -49,7 +47,7 @@ for (m, p, d), n in n_objects.items():  # every model sees the same objects of a
 for m in GENERAL:
     for p in PROMPT.values():
         for d in GROUP:
-            assert ((m, p, d) in ds.index) == (p != 'pair' or m.startswith('usam2')), (m, p, d)
+            assert (m, p, d) in ds.index, (m, p, d)
 
 # recommended variants: per dataset the specialist on its structure, else the general model
 rows = []
@@ -72,7 +70,7 @@ for (m, p), sub in per_dataset.groupby(['model', 'prompt']):
     if len(sub) == len(GROUP):
         out.append((m, p, 'all', len(sub), *sub[STEPS].mean().values))
 curves = pd.DataFrame(out, columns=['model', 'prompt', 'scope', 'n_datasets', *STEPS])
-curves['auc'] = curves[STEPS].mean(axis=1)  # paired clicks: mean over s0..s5
+curves['auc'] = curves[STEPS].mean(axis=1)
 curves.to_csv(OUT / 'microscopy_curves.tsv', sep='\t', index=False, float_format='%.4f')
 show = curves[curves.scope == 'all'].copy()
 print(show[['model', 'prompt', 'n_datasets', 's0', 's1', 's2', 's3', 's5', 's10', 'auc']].round(3).to_string(index=False))

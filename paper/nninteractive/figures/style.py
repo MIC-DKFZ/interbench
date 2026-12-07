@@ -317,8 +317,8 @@ def draw_model_legend(
     hidden_models: Collection[str] = (),
     **band_kwargs,
 ) -> None:
-    """One legend band across the top: a block of swatches for the 2D models and
-    one for the 3D models, each with its name set to the left.
+    """One legend band across the top: a block of swatches for the 2D methods and
+    one for the volumetric methods, each with its name set to the left.
 
     ``hidden_models`` are left out, for models a given figure does not show - but
     each block is still laid out at the width it would have with every model
@@ -326,8 +326,8 @@ def draw_model_legend(
     keyword arguments go to ``draw_legend_band``.
     """
     groups = [
-        ("2D models", in_legend_order(TWO_D_MODELS + ["medsam"])),
-        ("3D models", in_legend_order(THREE_D_POINT_MODELS)),
+        ("2D methods", in_legend_order(TWO_D_MODELS + ["medsam"])),
+        ("Volumetric methods", in_legend_order(THREE_D_POINT_MODELS)),
     ]
 
     def swatch(model: str) -> Line2D:
