@@ -994,7 +994,7 @@ def timings_note(title: str, costs: list[str], inference: str) -> str:
         "",
         "    cumulative model inference time + time the human spends on the interactions",
         "",
-        "as a mean over the benchmark objects (25 datasets, benchmark v3).",
+        "averaged over the objects of each image, the images of each dataset and the 31 datasets.",
         "",
         "## Time per human interaction (assumed, not measured)",
         "",

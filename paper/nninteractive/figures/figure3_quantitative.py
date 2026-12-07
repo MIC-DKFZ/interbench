@@ -1,4 +1,4 @@
-"""Figure 3 - Quantitative Results.
+"""Fig. 3: single prompts and point refinement on the 31 evaluation datasets.
 
 Four panels: static point and static box Dice per dataset (a, b), the point
 refinement curves (c), and nnInteractive's interaction types (d).
@@ -24,7 +24,7 @@ from panels import (
 )
 from tables import build_table, curve_dense_table, dense_auc, dense_n_datasets, static_dense_table
 
-FILENAME_PREFIX = "Figure3 - Quantitative Results"
+FILENAME_PREFIX = "Fig3_benchmark"
 EXPORT_SUBDIR = FILENAME_PREFIX
 # The panel block keeps the geometry it had on a 165 mm page; the extra height
 # is a strip at the foot of the figure for the note below panel b.

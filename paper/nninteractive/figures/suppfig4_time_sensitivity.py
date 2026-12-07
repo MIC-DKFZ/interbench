@@ -1,7 +1,7 @@
-"""Supplementary figure 2 - Interaction Time Sensitivity.
+"""Supplementary Fig. 4: Fig. 4 at other assumed times per interaction.
 
-Four panels over the same data as figure 4, from 0.5 s to 5 s per human
-interaction, on shared axes. 1 s is the assumption used by figure 4 in the main
+Four panels over the same data as Fig. 4, from 0.5 s to 5 s per human
+interaction, on shared axes. 1 s is the assumption used by Fig. 4 in the main
 text; 3.9 s is the median interaction time reported in the literature, included
 to show the main-text choice is if anything generous to the 2D methods. Both are
 named in the caption rather than on the panels.
@@ -23,7 +23,7 @@ from tables import (
     build_total_time_table, dense_auc, dense_n_datasets, timings_note, total_time_dense,
 )
 
-FILENAME_PREFIX = "FigureSup2 - Interaction Time Sensitivity"
+FILENAME_PREFIX = "SuppFig4_interaction_time_sensitivity"
 EXPORT_SUBDIR = FILENAME_PREFIX
 
 SECONDS_PER_INTERACTION = [0.5, 1.0, 3.9, 5.0]
@@ -104,7 +104,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
         ignore_index=True,
     )
     note = timings_note(
-        FILENAME_PREFIX,
+        "Supplementary Fig. 4",
         ["One panel per assumed time; every interaction (all curves are point refinement) costs:", "",
          *[f"- {cost:g} s" for cost in SECONDS_PER_INTERACTION]],
         annotation_time.INFERENCE_NOTE,

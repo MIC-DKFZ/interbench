@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -45,7 +44,6 @@ def main() -> None:
     for folder in FOLDERS:
         run(["analysis/merge_shared_image_datasets.py", "--summaries", results / "summaries" / folder,
              "--objects", results / "objects_137_139.csv.gz", "--out", merged / folder], env)
-    shutil.copy(results / "summaries" / "main" / "n_x_2d_point_runs.csv", merged / "main")
     run(["analysis/microscopy_per_case.py", "--objects", results / "microscopy_objects.tsv.gz", "--out", analysis],
         env)
     run(["main.py"], env, cwd=HERE / "figures")

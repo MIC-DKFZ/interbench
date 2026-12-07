@@ -4,7 +4,7 @@ Input: the merged main result summaries (137+139 merged into one dataset per ima
 dice_summary.csv (static boxes) and dice_summary_interactive.csv (point refinement, per dataset). Tests: two-sided
 paired Wilcoxon signed-rank over the dataset-level values, Holm-corrected across the baselines of each comparison.
 
-    python analysis/statistics.py [MERGED_MAIN_DIR]   (default: results/merged/main)
+    python analysis/statistics.py [MERGED_MAIN_DIR]   (default: output/merged/main, written by reproduce.py)
 """
 import sys
 from pathlib import Path
@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon
 
-D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'results' / 'merged' / 'main'
+D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'output' / 'merged' / 'main'
 IT = [f'iter_{i}' for i in range(11)]
 A = 'point__interactive__3d__axial__axial_error__10steps'
 TWO_D = 'point__interactive__2d_slice_wise__axial__axial_error__10steps'

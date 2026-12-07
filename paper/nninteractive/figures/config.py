@@ -23,20 +23,15 @@ import pandas as pd
 PAPER_DIR = Path(__file__).resolve().parents[1]
 RESULTS_DIR = Path(os.environ.get("INTERBENCH_PAPER_RESULTS", PAPER_DIR / "output" / "merged"))
 
-# Benchmark v3. Per-model results of the point and box runs: dice_summary*, time_summary*
+# Per-model results of the point and box runs: dice_summary*, time_summary*
 INPUT_DIR = RESULTS_DIR / "main"
 
-# nnInteractive's interaction-type curves (2D box, box + point, lasso, lasso then
-# scribble, scribble, random).
+# nnInteractive's interaction-type curves (2D box, lasso, lasso then scribble, scribble, random).
 ITERATION_TYPES_INPUT = RESULTS_DIR / "iteration_types" / "dice_summary_interactive_dense.csv"
 
-# Supplementary figure 3 (point sampling schemes): the runs of every scheme.
+# Supplementary Fig. 5 (point sampling schemes): the runs of every scheme.
 POINT_SAMPLING_INPUT_DIR = RESULTS_DIR / "point_sampling"
 
-# The human CT datasets of benchmark v3 (supplementary figure 4). Left out: the micro-CT
-# datasets (81 mice, 341 ant heads), the pig cardiac CT (336) and dataset 751, which is
-# FDG-PET (its dataset.json names the channels "CT"). Dataset 139 is merged into 137.
-CT_DATASETS = [96, 137, 138, 140, 164, 285, 288, 294, 297, 331, 332]
 
 OUTPUT_DIR = Path(os.environ.get("INTERBENCH_PAPER_FIGURES", PAPER_DIR / "output" / "figures"))
 
@@ -182,8 +177,7 @@ POINT_CURVES = [('sam2video', 'point__interactive__3d__axial__axial_error__10ste
  ('usam2_t', 'point__interactive__3d__axial__axial_error__10steps', 'Point'),
  ('nninteractive', 'point__interactive__3d__axial__axial_error__10steps', 'Point')]
 
-# Box + point curves of the main results. Benchmark v3 has none: nnInteractive's
-# box + point curve is read with the other interaction types (PROMPTING_STYLE_STRATEGIES).
+# Box + point curves of the main results (none in the paper).
 BOX_CURVES = []
 
 POINT_STRATEGIES_BY_MODEL = {'sam2video': 'point__interactive__3d__axial__axial_error__10steps',
@@ -265,8 +259,8 @@ POINT_SAMPLING_COLORS = {'3d__3d': '#0072B2',
 # Random point prompting, beside the sampling schemes: neutral, as a baseline
 RANDOM_POINT_COLOR = '#5A5A5A'
 
-# Models shown with their false-negative-only runs (positive clicks only), the
-# better setting for them; every other model is shown with its mixed-error runs.
+# Models shown with their false-negative-only runs (positive corrections only), as in the paper's
+# protocol for SegVol. Every other model is shown with its mixed-error runs.
 POINT_SAMPLING_FN_ONLY_MODELS = ['segvol']
 
 
@@ -275,9 +269,19 @@ def point_sampling_strategy(scheme: str, fn_only: bool) -> str:
     return f"point__interactive__3d__{scheme}_{'fn_' if fn_only else ''}error__10steps"
 
 
-# Mean number of annotated slices: one 2D refinement step costs this many human interactions
-# (mean over the datasets of mean_n_x of the 2D point runs, n_x_2d_point_runs.csv; 137 + 139 merged)
-TWO_D_INTERACTION_X = 68.03181141703365
+
+def _two_d_interaction_x() -> float:
+    """Mean number of axial slices an object spans (``mean_n_x``), averaged over the datasets (137 + 139 merged).
+    A 2D method gets one prompt per slice, so one of its refinement steps costs this many human interactions. Read
+    from the 2D box runs, which cover every object."""
+    summary = pd.read_csv(INPUT_DIR / "summary.csv")
+    rows = summary[(summary.model == "medsam") & (summary.strategy == TWO_D_ONE_BOX_STRATEGY)]
+    if rows.empty:
+        raise FileNotFoundError(f"no 2D box runs in {INPUT_DIR / 'summary.csv'}; run ../reproduce.py first")
+    return float(rows.mean_n_x.mean())
+
+
+TWO_D_INTERACTION_X = _two_d_interaction_x()
 
 
 # --- Shared helpers -------------------------------------------------------

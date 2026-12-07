@@ -1,9 +1,9 @@
-"""Render every paper figure.
+"""Render Figs. 3 and 4 and Supplementary Figs. 3 to 5 of the paper.
 
     python main.py
 
 Each figure writes png, svg and pdf plus its tables into its own folder under
-OUTPUT_DIR. See README.md for the layout.
+OUTPUT_DIR (layout: ../README.md).
 """
 
 from __future__ import annotations
@@ -11,20 +11,16 @@ from __future__ import annotations
 from config import INPUT_DIR, OUTPUT_DIR
 import figure3_quantitative
 import figure4_annotation_time
-import figure_sup1_costs
-import figure_sup2_sensitivity
-import figure_sup3_point_sampling
-import figure_sup4_ct_only
-import table_sup1_overview
+import suppfig3_interactions_time
+import suppfig4_time_sensitivity
+import suppfig5_point_schemes
 
 FIGURES = [
     figure3_quantitative,
     figure4_annotation_time,
-    figure_sup1_costs,
-    figure_sup2_sensitivity,
-    figure_sup3_point_sampling,
-    figure_sup4_ct_only,
-    table_sup1_overview,
+    suppfig3_interactions_time,
+    suppfig4_time_sensitivity,
+    suppfig5_point_schemes,
 ]
 
 

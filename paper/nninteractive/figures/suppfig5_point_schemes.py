@@ -1,4 +1,4 @@
-"""Supplementary figure 3 - Point Sampling Strategies.
+"""Supplementary Fig. 5: the point sampling schemes of the volumetric methods.
 
 Every 3D point model ran four point sampling schemes: where the initial point is
 placed, and which error a correction targets. One row per model: left, the mean
@@ -45,7 +45,7 @@ from tables import (
     point_sampling_dense,
 )
 
-FILENAME_PREFIX = "FigureSup3 - Point Sampling Strategies"
+FILENAME_PREFIX = "SuppFig5_point_schemes"
 EXPORT_SUBDIR = FILENAME_PREFIX
 
 # Models shown with both their mixed-error and their false-negative-only runs.

@@ -78,17 +78,23 @@ recipes:
           - lasso_then_scribble__interactive__3d_single_slice__all_axes__all_axes_error__10steps
 
   # Suppl. Note 4, Suppl. Fig. 9: comparison with µSAM2 on its 19 test sets, an initial point or 2D box and ten
-  # corrective points. The EM organelle models run on their own structure only.
+  # corrective points. µSAM2 also ran with a positive and a negative point per correction (point_pair, five steps), an
+  # additional run reported in Suppl. Note 4. The EM organelle models run on their own structure only.
   microscopy:
     datasets: microscopy
     runs:
-      - models: [nninteractive, nninteractive_v1, usam2_t, usam2_l]
-        strategies: &microscopy_strategies
+      - models: [nninteractive, nninteractive_v1]
+        strategies:
           - point__interactive__3d__axial__axial_error__10steps
           - box_point__interactive__3d_single_slice__axial__axial_error__10steps
+      - models: [usam2_t, usam2_l]
+        strategies: &usam2_strategies
+          - point__interactive__3d__axial__axial_error__10steps
+          - box_point__interactive__3d_single_slice__axial__axial_error__10steps
+          - point_pair__interactive__3d__axial__axial_error__5steps
       - models: [usam2_s_em_mito]
-        strategies: *microscopy_strategies
+        strategies: *usam2_strategies
         only_datasets: [399, 410, 411, 447]
       - models: [usam2_s_em_nuclei]
-        strategies: *microscopy_strategies
+        strategies: *usam2_strategies
         only_datasets: [371, 428, 429, 440, 441, 442]

@@ -1,4 +1,4 @@
-"""Supplementary figure 1 - Interaction Count and Inference Time.
+"""Supplementary Fig. 3: point refinement against interactions and against inference time.
 
 Two panels over the same point-refinement curves: a) how many human interactions
 each refinement step costs, b) how much model inference time it costs. The two
@@ -17,7 +17,7 @@ from config import INPUT_DIR, MODEL_COLORS_HYBRID, FigurePaths, model_palette
 from panels import draw_point_curve_panel, draw_point_legend
 from tables import build_interaction_table, build_time_table, curve_x_dense, dense_auc, dense_n_datasets
 
-FILENAME_PREFIX = "FigureSup1 - Interaction Count and Inference Time"
+FILENAME_PREFIX = "SuppFig3_interactions_inference_time"
 EXPORT_SUBDIR = FILENAME_PREFIX
 
 FIGURE_HEIGHT_MM = 150.0

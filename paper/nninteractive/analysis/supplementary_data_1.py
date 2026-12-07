@@ -1,7 +1,7 @@
-"""Supplementary Data 1: per-dataset benchmark results (benchmark v3, 31 datasets).
+"""Supplementary Data 1: per-dataset benchmark results (31 datasets).
 
 Inputs: the merged result summaries (137+139 merged per image by merge_shared_image_datasets.py;
-results/merged/{main,iteration_types,prerelease}) and the µSAM2 test sets from microscopy_per_dataset.tsv
+output/merged/{main,iteration_types,prerelease}, written by reproduce.py) and the µSAM2 test sets from microscopy_per_dataset.tsv
 (written by microscopy_per_case.py). One axial point scheme for all volumetric methods.
 Dice values are stored in percent (source values x 100, 4 decimals in the source -> 2 here). Means, medians and AUCs are
 Excel formulas, so they recompute from the per-dataset values.
@@ -19,7 +19,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 PAPER_DIR = pathlib.Path(__file__).resolve().parents[1]
-SRC = pathlib.Path(os.environ.get('INTERBENCH_PAPER_RESULTS', PAPER_DIR / 'results' / 'merged'))
+SRC = pathlib.Path(os.environ.get('INTERBENCH_PAPER_RESULTS', PAPER_DIR / 'output' / 'merged'))
 MICRO = pathlib.Path(os.environ.get('INTERBENCH_PAPER_ANALYSIS', PAPER_DIR / 'output' / 'analysis')) / 'microscopy_per_dataset.tsv'
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else PAPER_DIR / 'output' / 'Supplementary_Data_1.xlsx'
 

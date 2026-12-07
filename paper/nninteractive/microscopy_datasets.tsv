@@ -1,0 +1,20 @@
+dataset	name	group	imaging	images	objects
+355	PlantSeg ovules	LM cells	confocal, Arabidopsis ovules	31	200
+361	CShaper	LM cells	confocal, C. elegans embryos	75	200
+360	MorphoNet Patiria miniata	LM cells	confocal, starfish embryo	1	200
+362	BlastoSPIM	LM nuclei	light-sheet, mouse preimplantation embryos	200	200
+365	Fluo-N3DH-CE (Cell Tracking Challenge)	LM nuclei	confocal, C. elegans embryo	200	200
+366	ISBI 2012	EM neurites	ssTEM, Drosophila larva	1	200
+381	MICrONS	EM neurites	ssTEM, mouse visual cortex	8	200
+386	EMNeuron (IonSEM volume)	EM neurites	volume EM, neuropil	1	200
+378	NISB	EM neurites	synthetic EM and expansion LM	32	200
+399	MitoNet benchmark volumes	EM mito	FIB-SEM, five samples	5	200
+410	MitoANF	EM mito	SBF-SEM, mouse auditory nerve fibres	12	200
+411	Cmito	EM mito	ssEM, C. elegans nerve ring	16	200
+447	Human macrophage, mitochondria (our annotations)	EM mito	FIB-SEM, human macrophage	14	35
+442	Human liver, nuclei (at 32 nm)	EM nuclei	SBF-SEM, human hepatocytes	3	6
+440	AIVE (at 26 nm)	EM nuclei	FIB-SEM, HeLa cells	3	3
+441	EtchACell (at 40 nm)	EM nuclei	SBF-SEM, HeLa cells	18	18
+428	Placenta	EM nuclei	array tomography, human placenta	3	13
+429	Zheng CA3	EM nuclei	ssTEM, mouse hippocampus	36	200
+371	Male CNS	EM nuclei	FIB-SEM, Drosophila male CNS	32	200

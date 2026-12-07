@@ -1,4 +1,4 @@
-"""Figure 4 - Annotation Time.
+"""Fig. 4: Dice against estimated annotation time.
 
 Dice against total annotation time, where total time = cumulative model
 inference time + a fixed cost per human interaction. A 3D method places one
@@ -21,7 +21,7 @@ from tables import (
     with_total_time,
 )
 
-FILENAME_PREFIX = "Figure4 - Annotation Time"
+FILENAME_PREFIX = "Fig4_annotation_time"
 EXPORT_SUBDIR = FILENAME_PREFIX
 
 SECONDS_PER_INTERACTION = 1.0
@@ -88,7 +88,7 @@ def plot(table: pd.DataFrame, output_dir: Path) -> FigurePaths:
         )
     }
     note = timings_note(
-        FILENAME_PREFIX,
+        "Fig. 4",
         [f"- Every interaction (all curves are point refinement): {SECONDS_PER_INTERACTION:g} s"],
         INFERENCE_NOTE,
     )

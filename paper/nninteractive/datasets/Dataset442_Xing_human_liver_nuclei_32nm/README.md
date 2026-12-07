@@ -38,7 +38,7 @@ and organelles are labelled only in the hepatocyte region.
 - **Targets.** In each crop the 26-connected components of the nucleus mask with at least 625 voxels (10,000 voxels at
   8 nm) and at least 90 % of their voxels in the hepatocyte mask, one label value each. No label where the image is
   empty (at the edge of the imaged tissue the source mask spills into the empty margin).
-- **Quality check.** Every target was then inspected visually (Fabian Isensee); 6 of 11 were kept. Removed: one
+- **Quality check.** Every target was then inspected for label quality, and 6 of 11 were kept. Removed: one
   nucleus whose mask the source segmentation cuts off abruptly, one nucleus cap cut by the crop's first section, and
   three nuclei pressed hard against the crop border. A fourth crop was left without a target and dropped.
 
