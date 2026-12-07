@@ -112,7 +112,6 @@ Check them at the source before using the weights.
 | `usam2_t`, `usam2_l`, `usam2_s_em_mito`, `usam2_s_em_nuclei` | `usam2/hvit_t_cells.pt`, `usam2/hvit_l_cells.pt`, `usam2/hvit_s_em_mito.pt`, `usam2/hvit_s_em_nuclei.pt` | micro_sam 2.0.1, which downloads them into its cache (for example with `micro_sam info --download hvit_t_cells`). Copy them from there. | not stated for the weights (code: MIT) |
 | `nninteractive_v1` | `nnInteractive_v1.0/` | [MIC-DKFZ/nnInteractive](https://huggingface.co/MIC-DKFZ/nnInteractive) | CC BY-NC-SA 4.0 |
 | `nninteractive` | `nnInteractive_v2.0/` | [MIC-DKFZ/nnInteractive](https://huggingface.co/MIC-DKFZ/nnInteractive) | CC BY-NC-SA 4.0 |
-| `nninteractive_3dbbox` | `nnInteractive_v2.0_3DBBox/` | not published | |
 
 ## Strategies used in the paper
 
@@ -398,8 +397,8 @@ electron microscopy) with `point__interactive__3d__axial__axial_error__10steps` 
   nnInteractive models.
 - `nninteractive_v1` is the same wrapper with `nnInteractive_v1.0`, the paper's pre-release model, published with the
   nnInteractive preprint (the checkpoint Archit et al. used as nnInteractive baseline in the µSAM2 preprint).
-- `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`, not
-  published), used for the static 3D-box runs (`box__static__3d__3d`).
+- `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),
+  used for the static 3D-box runs (`box__static__3d__3d`).
 - Timing: startup includes the session's own warm-up at load (`torch.compile`, cuDNN autotuning; nnInteractive
   >= 2.2); after it, a job's first point / box / lasso / scribble target was as fast as a repeated one, so the
   wrapper needs no benchmark warm-up. `set_image` waits for the background preprocessing, so it is the per-image
