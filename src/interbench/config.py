@@ -56,7 +56,6 @@ class BenchmarkConfig:
     prompt_strategies: list[str]
     debug: bool = False
     overwrite: bool = False
-    n_workers: int = 4
     compute_nsd: bool = False
     # NSD tolerance in mm (physical, from the image spacing) or in voxels (for data without a meaningful physical
     # spacing, e.g. natural images or microscopy). YAML: nsd_tolerance_mm (default 2) or nsd_tolerance_voxels.
@@ -68,29 +67,73 @@ class BenchmarkConfig:
 # Loading
 # ---------------------------------------------------------------------------
 
+_TOP_KEYS = {"seeds", "models", "datasets", "prompting", "debug", "overwrite", "compute_nsd", "nsd_tolerance_mm",
+             "nsd_tolerance_voxels"}
+_DATASET_KEYS = {"identifier", "excluded_labels", "native_grid"}
+_PROMPTING_KEYS = {"prompt_strategies"}
+
+
+def _check_keys(where: str, given, allowed: set[str]) -> None:
+    if not isinstance(given, dict):
+        raise ValueError(f"{where}: expected a mapping, got {type(given).__name__}")
+    unknown = sorted(set(given) - allowed)
+    if unknown:
+        raise ValueError(f"{where}: unknown key(s) {unknown}. Allowed: {sorted(allowed)}")
+
+
+def validate_names(models: list[str], strategies: list[str], where: str = "config") -> None:
+    """Raise if a model or prompt strategy name is unknown, before any model is loaded."""
+    from interbench.models.registry import known_model_names
+    from interbench.strategies import STRATEGY_REGISTRY
+
+    known_models = known_model_names()
+    bad_models = [m for m in models if m not in known_models]
+    if bad_models:
+        raise ValueError(f"{where}: unknown model(s) {bad_models}. Known: {sorted(known_models)}")
+    bad_strategies = [s for s in strategies if s not in STRATEGY_REGISTRY]
+    if bad_strategies:
+        raise ValueError(
+            f"{where}: unknown prompt strategy(ies) {bad_strategies}. "
+            "`python scripts/print_interaction_options.py` lists all registered strategies."
+        )
+
+
 def load_config(path: str | Path) -> BenchmarkConfig:
+    """Read and check a benchmark config (unknown keys and names raise)."""
     with open(path) as f:
         raw = yaml.safe_load(f)
 
+    _check_keys(str(path), raw, _TOP_KEYS)
+    for key in ("seeds", "models", "datasets", "prompting"):
+        if key not in raw:
+            raise ValueError(f"{path}: missing required key '{key}'")
+    _check_keys(f"{path}: prompting", raw["prompting"], _PROMPTING_KEYS)
+    if "prompt_strategies" not in raw["prompting"]:
+        raise ValueError(f"{path}: missing required key 'prompting: prompt_strategies'")
+
     datasets = []
     for d in raw["datasets"]:
+        _check_keys(f"{path}: datasets entry {d}", d, _DATASET_KEYS)
+        if "identifier" not in d:
+            raise ValueError(f"{path}: datasets entry {d} has no 'identifier'")
         datasets.append(DatasetConfig(
-            identifier=d["identifier"],
-            excluded_labels=d.get("excluded_labels", d.get("excluded_classes", [0])),
+            identifier=int(d["identifier"]),
+            excluded_labels=d.get("excluded_labels", [0]),
             native_grid=bool(d.get("native_grid", False)),
         ))
 
-    return BenchmarkConfig(
+    cfg = BenchmarkConfig(
         seeds=raw["seeds"],
         models=raw["models"],
         datasets=datasets,
         prompt_strategies=raw["prompting"]["prompt_strategies"],
         debug=raw.get("debug", False),
         overwrite=raw.get("overwrite", False),
-        n_workers=raw.get("n_workers", 4),
         compute_nsd=raw.get("compute_nsd", False),
         **_nsd_tolerance(raw),
     )
+    validate_names(cfg.models, cfg.prompt_strategies, where=str(path))
+    return cfg
 
 
 def _nsd_tolerance(raw: dict) -> dict:

@@ -1,8 +1,8 @@
 """Job lists from recipes: which models, prompt strategies and datasets to run, written as one command per job.
 
-A recipe file names dataset groups and recipes; each recipe is a list of run blocks (models x strategies) on one dataset
-group. ``interbench jobs`` writes one config per model and strategy and one ``interbench run`` command per job (one
-model, strategy and dataset, optionally split into case shards):
+A recipe file names dataset groups and recipes. Each recipe is a list of run blocks (models x strategies) on one
+dataset group. ``interbench jobs`` writes one config per recipe, model and strategy and one ``interbench run`` command
+per job (one model, strategy and dataset, optionally split into case shards):
 
     interbench jobs --recipes recipes.yaml --out jobs/ [--select main] [--results-dir R] [--parts parts.yaml]
                     [--profile cluster_profile.yaml]
@@ -25,6 +25,11 @@ Recipe file::
           - models: [sam, sam2]
             strategies: [point__interactive__2d_slice_wise__axial__axial_error__10steps]
             timed: true
+          - models: [usam2_s_em_mito]
+            strategies: [point__interactive__3d__axial__axial_error__10steps]
+            only_datasets: [399, 410]   # optional: only these datasets of the group
+
+Model and strategy names are checked before anything is written.
 """
 
 from __future__ import annotations
@@ -55,10 +60,14 @@ class Job:
 def load_recipes(path: Path) -> dict:
     with open(path) as f:
         recipes = yaml.safe_load(f)
+    from interbench.config import validate_names
+
     groups = recipes.get("datasets", {})
     for name, recipe in recipes["recipes"].items():
         if recipe["datasets"] not in groups:
             raise ValueError(f"recipe {name}: unknown dataset group {recipe['datasets']!r}")
+        for block in recipe["runs"]:
+            validate_names(block["models"], block["strategies"], where=f"{path}: recipe {name}")
     return recipes
 
 
@@ -129,7 +138,7 @@ def lsf_command(job: Job, command: str, profile: dict) -> str:
     if profile.get("log_dir"):
         parts += ["-o", f"{profile['log_dir']}/{job.name}.log"]
     extra = profile.get("extra", "")
-    return " ".join([shlex.join(parts), extra, shlex.quote(payload)]).replace("  ", " ")
+    return " ".join(p for p in (shlex.join(parts), extra.strip(), shlex.quote(payload)) if p)
 
 
 SCHEDULERS = {"lsf": lsf_command}

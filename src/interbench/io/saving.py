@@ -9,6 +9,7 @@ import os
 import queue
 import signal
 import sys
+import threading
 import traceback
 from contextlib import contextmanager
 from multiprocessing import resource_tracker
@@ -21,27 +22,6 @@ import numpy as np
 from nibabel.fileholders import FileHolder
 from nibabel.openers import ImageOpener
 
-from interbench.prompts.prompt_types import Prompt
-
-
-def save_prediction(pred: np.ndarray, affine: np.ndarray, path: Path) -> None:
-    """Save a binary segmentation mask as compressed NIfTI."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    img = nib.Nifti1Image(pred.astype(np.uint8), affine)
-    nib.save(img, str(path))
-
-
-def save_prediction_nifti(img: nib.Nifti1Image, path: Path) -> None:
-    """Save a pre-built NIfTI image (e.g. from inv_transform)."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    nib.save(img, str(path))
-
-
-def save_prompt(prompt: Prompt, path: Path) -> None:
-    prompt.save(path)
-
 
 def save_json(payload, path: Path) -> None:
     """Write *payload* as JSON to *path* atomically (temp file + ``os.replace``).
@@ -52,7 +32,7 @@ def save_json(payload, path: Path) -> None:
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{threading.get_ident()}")
     with open(tmp, "w") as f:
         json.dump(payload, f, indent=2)
         f.flush()
@@ -113,7 +93,7 @@ def _write_nifti_gz(img: nib.Nifti1Image, path: Path, checkpoint: Callable[[], N
     The file is written under a temporary name and renamed when complete, so an
     interrupted run never leaves a truncated prediction behind.
     """
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{threading.get_ident()}")
     with open(tmp, "wb") as raw:
         # Same header as nibabel's DeterministicGzipFile: no file name, mtime 0.
         with gzip.GzipFile(

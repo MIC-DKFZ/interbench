@@ -1,4 +1,4 @@
-"""nnInteractive wrapper — 3D, supports points, boxes, scribbles."""
+"""nnInteractive wrapper: 3D, with points, boxes, lassos and scribbles on any slice."""
 
 from __future__ import annotations
 
@@ -14,26 +14,11 @@ from interbench.prompts.prompt_types import Prompt
 from nnInteractive.inference.inference_session import nnInteractiveInferenceSession
 
 
-def iter_boxes_from_ends(boxes_2d):
-    items = sorted(boxes_2d.items())
-    left = 0
-    right = len(items) - 1
-
-    while left <= right:
-        yield items[left]
-
-        if left != right:
-            yield items[right]
-
-        left += 1
-        right -= 1
-
-
 @register_model
 class nnInteractiveModel(InteractiveModel):
     name = "nninteractive"
     dim = 3
-    supported_prompt_types = {"points", "boxes", "mask", "lasso", "scribble"}
+    supported_prompt_types = {"points", "boxes", "lasso", "scribble"}
 
     def _load_model(self) -> None:
         # Undo state is saved on every interaction, partly inside the timed calls; the benchmark never undoes.
@@ -52,8 +37,8 @@ class nnInteractiveModel(InteractiveModel):
             # interaction and again in a background thread after each prediction.
             session._snapshot_state = lambda: None
             session.supports_undo = False
-        # nnInteractive >= 2.2 warms up here (torch.compile, cuDNN autotuning): no first-use cost was left in the
-        # timed calls of the first target (measured 2026-11-24), so this wrapper needs no benchmark warm-up
+        # nnInteractive >= 2.2 warms up here (torch.compile, cuDNN autotuning). No first-use cost is left in the timed
+        # calls of the first target, so this wrapper needs no benchmark warm-up.
         session.initialize_from_trained_model_folder(str(self.checkpoint_path))
         self.model = session
 
@@ -80,30 +65,30 @@ class nnInteractiveModel(InteractiveModel):
         # object so that its patch layout does not depend on job sharding, run order or earlier objects.
         np.random.seed(0)
 
-    def _predict_point(self, prompt: Prompt):
+    def _add_points(self, prompt: Prompt) -> bool:
         n_points = len(prompt.points)
         new_points = prompt.points[self._n_points_added :]
         new_labels = prompt.point_labels[self._n_points_added :]
 
-        # Regular point interactions — only add new ones. nnInteractive centres a prediction on the interaction added
-        # last. A step with several points (paired clicks: one positive + one negative) adds its negative points first,
-        # so that its one prediction is centred on the positive click, i.e. on the missed part of the object. Steps
-        # with a single point are unaffected.
+        # Only the points added since the last step. nnInteractive centres a prediction on the interaction added
+        # last. A step with several points (paired clicks: one positive and one negative) adds its negative points
+        # first, so that its one prediction is centred on the positive click, i.e. on the missed part of the object.
+        # Steps with a single point are unaffected.
         for i in sorted(range(len(new_labels)), key=lambda i: new_labels[i] == 1):  # stable: negatives first
             self.model.add_point_interaction(
                 new_points[i].astype(int), include_interaction=(new_labels[i] == 1), run_prediction=False
             )
-        self.model._predict()
         self._n_points_added = n_points
+        return len(new_points) > 0
 
-    def _predict_box(self, prompt: Prompt):
+    def _add_boxes(self, prompt: Prompt) -> bool:
         n_boxes = len(prompt.boxes)
 
         new_boxes = prompt.boxes[self._n_boxes_added :]
         new_labels = prompt.box_labels[self._n_boxes_added :]
 
         for box, lbl in zip(new_boxes, new_labels):
-            # assert box[0][0] == box[0][1] # 2D box is expected, but this is not
+            # interbench boxes have inclusive ends, nnInteractive's are half-open
             box_prompt = [
                 [box[0][0], box[0][1] + 1],
                 [box[1][0], box[1][1] + 1],
@@ -113,10 +98,10 @@ class nnInteractiveModel(InteractiveModel):
             self.model.add_bbox_interaction(
                 box_prompt, include_interaction=(lbl == 1), run_prediction=False
             )
-        self.model._predict()
         self._n_boxes_added = n_boxes
+        return len(new_boxes) > 0
 
-    def _predict_mask(self, prompt: Prompt):
+    def _add_image_prompts(self, prompt: Prompt) -> bool:
         """Submit new lasso/scribble image interactions.
 
         Each ``ImagePrompt`` carries a small binary crop plus a half-open
@@ -142,110 +127,36 @@ class nnInteractiveModel(InteractiveModel):
                 run_prediction=False,
                 interaction_bbox=ip.bbox,
             )
-        self.model._predict()
         self._n_masks_added = n_masks
+        return len(new_masks) > 0
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        """Add the interactions of this step (boxes, points, then lassos and scribbles), then predict once."""
+        added = False
         if prompt.has_boxes:
-            self._predict_box(prompt)
+            added |= self._add_boxes(prompt)
         if prompt.has_points:
-            self._predict_point(prompt)
+            added |= self._add_points(prompt)
         if prompt.has_image_prompts:
-            self._predict_mask(prompt)
-
-        seg = self.model.target_buffer  # np.copy(self.model.target_buffer).astype(np.uint8)
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg)
-        return seg, None
-
-    def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
-        """Open a quick napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        viewer = napari.Viewer(title="interbench.nninteractive debug")
-        viewer.add_image(self._image.astype(np.float32), name="image", colormap="gray")
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        if prompt.has_points and prompt.point_labels is not None:
-            pts = np.asarray(prompt.points, dtype=float)
-            lbs = np.asarray(prompt.point_labels, dtype=int)
-            fg = pts[lbs == 1]
-            bg = pts[lbs == 0]
-            if len(fg) > 0:
-                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-            if len(bg) > 0:
-                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-
-        box_center_slice = None
-        if prompt.has_boxes_3d:
-            bb_min, bb_max = prompt.boxes_3d
-            lo = np.minimum(bb_min, bb_max).astype(int)
-            hi = np.maximum(bb_min, bb_max).astype(int)
-            lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
-            hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
-            box_mask = np.zeros(self._orig_shape, dtype=np.uint8)
-            box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
-            viewer.add_labels(box_mask, name="box_3d")
-            box_center_slice = int((lo[0] + hi[0]) // 2)
-
-        if prompt.has_boxes_2d:
-            polys = [
-                np.array(
-                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
-                    dtype=float,
-                )
-                for s, box in sorted(prompt.boxes_2d.items())
-                for jmin, kmin, jmax, kmax in [np.asarray(box, dtype=float)]
-            ]
-            if polys:
-                viewer.add_shapes(
-                    polys,
-                    shape_type="polygon",
-                    name="boxes_2d",
-                    edge_color="yellow",
-                    face_color="transparent",
-                    edge_width=2,
-                )
-                if box_center_slice is None:
-                    box_center_slice = int(next(iter(prompt.boxes_2d)))
-
-        if (
-            prompt.has_mask
-            and isinstance(prompt.mask, np.ndarray)
-            and prompt.mask.shape == self._orig_shape
-        ):
-            viewer.add_image(
-                prompt.mask.astype(np.float32),
-                name="prompt_mask",
-                colormap="magma",
-                opacity=0.35,
-            )
-
-        slices = prompt.slices_with_prompts()
-        if len(slices) > 0:
-            viewer.dims.set_point(0, int(slices[0]))
-        elif box_center_slice is not None:
-            viewer.dims.set_point(0, box_center_slice)
-
-        napari.run()
+            added |= self._add_image_prompts(prompt)
+        if added:
+            self.model._predict()
+        return self.model.target_buffer, None
 
 
 @register_model
 class nnInteractiveModel3DBBox(nnInteractiveModel):
+    """The nnInteractive variant trained for 3D bounding boxes only (its interaction channels encode 3D boxes)."""
+
     name = "nninteractive_3dbbox"
     dim = 3
-    supported_prompt_types = {"points", "boxes", "mask", "lasso", "scribble"}
+    supported_prompt_types = {"boxes"}
 
 
 @register_model
 class nnInteractiveModelV1(nnInteractiveModel):
-    """nnInteractive v1.0, the first public release (the checkpoint Archit et al. used as their nnInteractive
-    baseline). Same wrapper and timing as ``nninteractive`` (v2.0); for internal comparisons only."""
+    """nnInteractive v1.0, the first public release, which Archit et al. used as their nnInteractive baseline (the
+    paper's pre-release model). Same wrapper and timing as ``nninteractive`` (v2.0)."""
 
     name = "nninteractive_v1"

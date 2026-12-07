@@ -69,7 +69,7 @@ class InteractiveModel(ABC):
         spacing : array (3,)
             Voxel spacing in canonical order ``(sz, sy, sx)``.
         affine : array (4, 4), optional
-            Original NIfTI affine.
+            Affine of the canonical ``(Z, Y, X)`` array: the spacing on the diagonal and the origin of the image.
         image_path : Path, optional
             Path to the original NIfTI file (for models that load from disk).
         """
@@ -113,5 +113,7 @@ class InteractiveModel(ABC):
         """
 
     def supports(self, prompt: Prompt) -> bool:
-        """Check whether this model supports at least one type in *prompt*."""
-        return bool(self.supported_prompt_types & prompt.prompt_types)
+        """Check whether this model supports every prompt type in *prompt* (the previous prediction passed as
+        ``mask`` does not count)."""
+        types = prompt.prompt_types - {"mask"}
+        return bool(types) and types <= self.supported_prompt_types

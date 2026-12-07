@@ -5,12 +5,13 @@ trained and evaluated on SA-Med2D-20M, whose 2D slices were exported with a per-
 min-max ("Self-Min-Max") normalization to [0, 255] (SA-Med2D-20M paper, Ye et al. 2023,
 arXiv:2311.11969), and upstream reads these uint8 PNGs as they are (``DataLoader.py``
 ``TestingDataset.__getitem__`` L57-58: ``cv2.imread``, then
-``(image - pixel_mean) / pixel_std``; nearest resize to 256x256 in ``utils.py``
-``train_transforms`` L166).
+``(image - pixel_mean) / pixel_std``; ``utils.py`` ``train_transforms`` L153-160: nearest
+resize to 256x256, or zero padding to 256x256 when both sides are smaller. This wrapper always
+resizes, also slices smaller than 256 px).
 
 Prompting and decoding follow upstream: accumulated clicks, sigmoid probabilities of the
 previous prediction fed back as ``mask_input`` (``utils.py`` ``generate_point``
-L198-201 / ``test.py``), ``multimask_output=True`` + argmax predicted IoU (``test.py``
+L184-197 / ``test.py``), ``multimask_output=True`` + argmax predicted IoU (``test.py``
 ``--multimask`` default True, L99-103).
 """
 
@@ -23,6 +24,7 @@ import torch
 import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -62,6 +64,7 @@ class SAMMed2DModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
+        check_prompt(self, prompt, multi_slice_boxes=False)
         D, H, W = self._shape
         new_size = (self._image_size, self._image_size)
         orig_hw = (H, W)
@@ -164,88 +167,4 @@ class SAMMed2DModel(InteractiveModel):
             seg[s] = (mask_orig.squeeze().cpu().numpy() > 0.5).astype(np.uint8)
 
         logits = {k: torch.sigmoid(v).squeeze().cpu().numpy() for k, v in slice_low_res.items()}
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits
-
-    def _debug_napari(self, prompt: Prompt, seg: np.ndarray, logits: dict[int, np.ndarray]) -> None:
-        """Open a quick napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        D, H, W = self._shape
-        viewer = napari.Viewer(title="interbench.sam debug")
-        viewer.add_image(self._img.astype(np.float32), name="image", colormap="gray")
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        if prompt.has_points and prompt.point_labels is not None:
-            pts = prompt.points.astype(float)
-            labels = prompt.point_labels.astype(int)
-            fg = pts[labels == 1]
-            bg = pts[labels == 0]
-            if len(fg) > 0:
-                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-            if len(bg) > 0:
-                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-
-        if prompt.has_boxes:
-            polys = []
-            for box in np.asarray(prompt.boxes, dtype=float):
-                if box[0, 0] != box[0, 1]:
-                    continue
-                s = int(box[0, 0])
-                jmin, jmax = box[1]
-                kmin, kmax = box[2]
-                polys.append(
-                    np.array(
-                        [
-                            [s, jmin, kmin],
-                            [s, jmin, kmax],
-                            [s, jmax, kmax],
-                            [s, jmax, kmin],
-                        ],
-                        dtype=float,
-                    )
-                )
-            if polys:
-                viewer.add_shapes(
-                    polys,
-                    shape_type="polygon",
-                    name="boxes_2d",
-                    edge_color="yellow",
-                    face_color="transparent",
-                    edge_width=2,
-                )
-
-        if logits:
-            prob = np.zeros((D, H, W), dtype=np.float32)
-            for s, low_res_prob in logits.items():
-                lr_t = torch.as_tensor(low_res_prob, dtype=torch.float32)[None, None]
-                prob[s] = (
-                    F.interpolate(
-                        lr_t,
-                        size=(H, W),
-                        mode="bilinear",
-                        align_corners=False,
-                    )
-                    .squeeze()
-                    .cpu()
-                    .numpy()
-                )
-            viewer.add_image(
-                prob,
-                name="pred_prob",
-                colormap="magma",
-                opacity=0.45,
-                contrast_limits=(0.0, 1.0),
-            )
-
-        slices = prompt.slices_with_prompts()
-        if len(slices) > 0:
-            viewer.dims.set_point(0, int(slices[0]))
-
-        napari.run()

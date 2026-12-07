@@ -29,14 +29,13 @@ from __future__ import annotations
 
 import os
 from argparse import Namespace
-from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn.functional as F
-from loguru import logger
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -211,22 +210,21 @@ class SegVolModel(InteractiveModel):
         ).cuda()
         model = torch.nn.DataParallel(model, device_ids=[0])
 
-        if os.path.isfile(args.resume):
-            ckpt = torch.load(args.resume, map_location="cuda:0")
-            # No block of SegVol's ViT may use cross attention, else (b) would hide real weights
-            assert not any(
-                getattr(b, "with_cross_attention", False)
-                for b in model.module.image_encoder.blocks
+        if not os.path.isfile(args.resume):
+            raise FileNotFoundError(f"segvol: no checkpoint at {args.resume}")
+        ckpt = torch.load(args.resume, map_location="cuda:0")
+        # No block of SegVol's ViT may use cross attention, else (b) would hide real weights
+        assert not any(
+            getattr(b, "with_cross_attention", False)
+            for b in model.module.image_encoder.blocks
+        )
+        state, missing, unexpected = _reconcile_state_dict(ckpt["model"], model)
+        if missing or unexpected:
+            raise RuntimeError(
+                f"segvol: the checkpoint does not match the model. Missing keys: {missing}. "
+                f"Unexpected keys: {unexpected}."
             )
-            state, missing, unexpected = _reconcile_state_dict(ckpt["model"], model)
-            if missing or unexpected:
-                logger.warning(
-                    "segvol: checkpoint does not load strictly, falling back to "
-                    f"strict=False. Missing keys: {missing}. Unexpected keys: {unexpected}."
-                )
-                model.load_state_dict(state, strict=False)
-            else:
-                model.load_state_dict(state, strict=True)
+        model.load_state_dict(state, strict=True)
         self.model = model.eval()
 
     def set_image(self, image, spacing, *, affine=None, image_path=None):
@@ -277,10 +275,12 @@ class SegVolModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
-        """
-        SegVol has an inherent limitation in interactive mode. If performance
-        is poor, we might consider not using zoom-out for refinements
-        """
+        """Zoom-out prediction on the foreground crop, then zoom-in sliding-window refinement inside the predicted
+        ROI, as in the official pipeline. Every step recomputes the prediction from all accumulated points, or from
+        the most recent box."""
+        check_prompt(self, prompt)
+        if prompt.has_points and prompt.has_boxes:
+            raise ValueError(f"{self.name} takes points or a box in one prompt, not both (as upstream).")
 
         # Seed torch RNG so that select_points inside the zoom-in sliding
         # window is deterministic for a given prompt configuration.
@@ -374,56 +374,7 @@ class SegVolModel(InteractiveModel):
         if seg_orig.shape != self._orig_shape:
             seg_orig = _resize_seg(seg_orig, self._orig_shape)
 
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg_orig)
         return seg_orig.astype(np.uint8), None
-
-    def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
-        """Open a quick napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        viewer = napari.Viewer(title="interbench.segvol debug")
-        viewer.add_image(self._img.astype(np.float32), name="image", colormap="gray")
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        box_center_slice = None
-        if prompt.has_points and prompt.point_labels is not None:
-            pts = prompt.points.astype(float)
-            lbs = prompt.point_labels.astype(int)
-            fg = pts[lbs == 1]
-            bg = pts[lbs == 0]
-            if len(fg) > 0:
-                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-            if len(bg) > 0:
-                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-
-        if prompt.has_boxes:
-            box_mask = np.zeros(self._orig_shape, dtype=np.uint8)
-            centers = []
-            for box in np.asarray(prompt.boxes):
-                box = np.asarray(box, dtype=float)
-                lo = np.array([box[0, 0], box[1, 0], box[2, 0]], dtype=int)
-                hi = np.array([box[0, 1], box[1, 1], box[2, 1]], dtype=int)
-                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
-                lo = np.clip(lo, 0, np.array(self._orig_shape) - 1)
-                hi = np.clip(hi, 0, np.array(self._orig_shape) - 1)
-                box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
-                centers.append(int((lo[0] + hi[0]) // 2))
-            viewer.add_labels(box_mask, name="box_3d")
-            if centers:
-                box_center_slice = centers[0]
-
-        slices = prompt.slices_with_prompts()
-        if len(slices) > 0:
-            viewer.dims.set_point(0, int(slices[0]))
-        elif box_center_slice is not None:
-            viewer.dims.set_point(0, box_center_slice)
-        napari.run()
 
 
 def _resize_seg(seg: np.ndarray, target_shape: tuple) -> np.ndarray:

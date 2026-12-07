@@ -15,6 +15,7 @@ def _peak_nearest_centroid(dt: np.ndarray) -> np.ndarray:
 
 
 def _edt_peak(mask: np.ndarray) -> np.ndarray:
+    """Most interior voxel of a 2D or 3D mask (Euclidean distance-transform maximum, ties as above), or None."""
     fg = np.argwhere(mask)
     if len(fg) == 0:
         return None
@@ -27,17 +28,7 @@ def _edt_peak(mask: np.ndarray) -> np.ndarray:
     return _peak_nearest_centroid(dt) + lo.astype(int)
 
 
-def _edt_peak_2d(mask: np.ndarray) -> np.ndarray:
-    fg = np.argwhere(mask)
-    if len(fg) == 0:
-        return None
-
-    lo = np.maximum(fg.min(axis=0) - 1, 0)
-    hi = np.minimum(fg.max(axis=0) + 1, np.array(mask.shape) - 1)
-    crop = mask[tuple(slice(int(a), int(b) + 1) for a, b in zip(lo, hi))]
-
-    dt = edt.edt(crop.astype(np.uint32))
-    return _peak_nearest_centroid(dt) + lo.astype(int)
+_edt_peak_2d = _edt_peak  # the same function, works for 2D and 3D masks
 
 
 class PointEDT:

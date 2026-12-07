@@ -17,6 +17,7 @@ import torch
 from PIL import Image
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -37,7 +38,8 @@ def _preprocess_volume(
     """Convert a (D, H, W) float volume to (D, 3, 1024, 1024) normalised tensor.
 
     Percentile-clip → [0, 255] uint8 → PIL resize to 1024×1024 RGB → /255 →
-    ImageNet normalise.  Matches SAM2's ``load_video_frames`` pipeline.
+    ImageNet normalise, as SAM2's ``load_video_frames``, except that the resize is bilinear here (upstream:
+    Pillow's default filter, bicubic).
     """
     img = np.clip(image, lo, hi)
     img = ((img - lo) / (hi - lo + 1e-10) * 255.0).astype(np.uint8)
@@ -54,13 +56,10 @@ def _preprocess_volume(
             )
         )
         out[i] = np.asarray(pil, dtype=np.float32).transpose(2, 0, 1) / 255.0
-    if D < 600:  # to not hit the VRAM limit
+    if D < 600:  # normalised on the GPU, in place, so that it holds one copy of the frames
         tensor = torch.from_numpy(out).to(device)
-        mean = _IMG_MEAN.to(device)
-        std = _IMG_STD.to(device)
-        tensor = (tensor - mean) / std
-        return tensor
-    else:
+        return tensor.sub_(_IMG_MEAN.to(device)).div_(_IMG_STD.to(device))
+    else:  # large volumes are normalised on the CPU and then moved to the GPU
         tensor = torch.from_numpy(out)
         mean = _IMG_MEAN
         std = _IMG_STD
@@ -127,6 +126,7 @@ class SAM2VideoModel(InteractiveModel):
         self._shape = image.shape
         lo, hi = np.percentile(image, 0.5), np.percentile(image, 99.5)
         self._lo, self._hi = float(lo), float(hi)
+        self._frames = None  # free the previous target's frames first
         self._frames = _preprocess_volume(image, lo, hi, self.device)
 
     # ------------------------------------------------------------------ #
@@ -185,6 +185,7 @@ class SAM2VideoModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        check_prompt(self, prompt)
         D, H, W = self._shape
         seg = np.zeros((D, H, W), dtype=np.uint8)
 
@@ -215,62 +216,4 @@ class SAM2VideoModel(InteractiveModel):
 
         self.predictor.reset_state(inference_state)
 
-        # self._debug_napari(prompt=prompt, seg=seg)
         return seg, None
-
-    # ------------------------------------------------------------------ #
-    # Debug visualisation
-    # ------------------------------------------------------------------ #
-
-    def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
-        """Open a napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. "
-                "Install with `pip install napari[all]`."
-            ) from exc
-
-        D, H, W = self._shape
-        viewer = napari.Viewer(title="interbench.sam2video debug")
-        viewer.add_image(
-            self._img.astype(np.float32),
-            name="image",
-            colormap="gray",
-            contrast_limits=(self._lo, self._hi),
-        )
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        if prompt.has_points and prompt.point_labels is not None:
-            pts = prompt.points.astype(float)
-            lbs = prompt.point_labels.astype(int)
-            fg, bg = pts[lbs == 1], pts[lbs == 0]
-            if len(fg):
-                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-            if len(bg):
-                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-
-        box_center_slice = None
-        if prompt.has_boxes:
-            box_mask = np.zeros(self._shape, dtype=np.uint8)
-            centers = []
-            for box in np.asarray(prompt.boxes):
-                box = np.asarray(box, dtype=float)
-                lo = np.array([box[0, 0], box[1, 0], box[2, 0]], dtype=int)
-                hi = np.array([box[0, 1], box[1, 1], box[2, 1]], dtype=int)
-                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
-                lo = np.clip(lo, 0, np.array(self._shape) - 1)
-                hi = np.clip(hi, 0, np.array(self._shape) - 1)
-                box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
-                centers.append(int((lo[0] + hi[0]) // 2))
-            viewer.add_labels(box_mask, name="box_3d")
-            if centers:
-                box_center_slice = centers[0]
-
-        slices = prompt.slices_with_prompts()
-        if len(slices):
-            viewer.dims.set_point(0, int(slices[0]))
-        elif box_center_slice is not None:
-            viewer.dims.set_point(0, box_center_slice)
-        napari.run()

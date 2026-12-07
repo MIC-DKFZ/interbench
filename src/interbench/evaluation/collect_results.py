@@ -6,44 +6,26 @@ import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 import numpy as np
 import pandas as pd
 from loguru import logger
 from natsort import natsorted
 
+from interbench.io.saving import load_json
+
 _DATASET_RE = re.compile(r"^Dataset\d+$")
 _SEED_RE = re.compile(r"^seed\d+$")
 _ITER_RE = re.compile(r"^iter[_-]?\d+$")
 _RESULT_FILENAME = "results_summary.json"
-
-
-def load_json(path: Path) -> dict:
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Failed to load JSON: {path}")
-        print(f"Error: {e}")
-        raise
-
-
-def write_json(path: Path, data: dict[str, Any]) -> None:
-    try:
-        with open(path, "w") as f:
-            json.dump(data, f, indent=2)
-    except Exception as e:
-        print(f"Failed to write JSON: {path}")
-        print(f"Error: {e}")
-        raise
+_STEPS_RE = re.compile(r"__(\d+)steps$")
+# Step columns written at least: iter_0 ... iter_10 (the initial prediction and ten corrections).
+_MIN_LAST_STEP = 10
 
 
 def _iter_dirs(path: Path):
     with os.scandir(path) as it:
         entries = [entry for entry in it if entry.is_dir()]
     return natsorted(entries, key=lambda e: e.name)
-    # entries.sort(key=lambda e: e.name)
-    # return entries
 
 
 def _iter_result_jsons(
@@ -87,15 +69,38 @@ def _iter_result_jsons(
                         yield (result_json, model, dataset, strategy, seed, None)
 
 
-def _add_auc(wide: pd.DataFrame, iter_cols: list[str]) -> pd.DataFrame:
-    """Area under the refinement curve: the mean Dice over the initial prediction
-    and the ten corrections (iter_0 ... iter_10), all steps weighted equally.
+def _iter_index(name: str) -> int:
+    return int(re.sub(r"\D", "", name))
 
-    A curve missing any step gets NaN rather than a mean over the steps that are
-    there, so an incomplete run cannot pass for a finished one.
+
+def _iter_cols(df_summary_inter: pd.DataFrame) -> list[str]:
+    """``iter_0`` ... ``iter_K``: K is the last step in the data, at least 10."""
+    last = _MIN_LAST_STEP
+    if not df_summary_inter.empty:
+        last = max(last, max(_iter_index(i) for i in df_summary_inter["iter"].unique()))
+    return [f"iter_{i}" for i in range(last + 1)]
+
+
+def _n_steps(strategy: str, df_summary_inter: pd.DataFrame) -> int:
+    """Corrections of *strategy*: from its name (``..._10steps``), else the last step in the data."""
+    m = _STEPS_RE.search(strategy)
+    if m:
+        return int(m.group(1))
+    return max(_iter_index(i) for i in df_summary_inter.loc[df_summary_inter["strategy"] == strategy, "iter"].unique())
+
+
+def _add_auc(wide: pd.DataFrame, df_summary_inter: pd.DataFrame) -> pd.DataFrame:
+    """Area under the refinement curve: the mean Dice over the initial prediction and every correction of the
+    strategy (iter_0 ... iter_n, n = its number of steps), all steps weighted equally.
+
+    A curve missing any of these steps gets NaN rather than a mean over the steps that are there, so an incomplete
+    run cannot pass for a finished one.
     """
     wide = wide.copy()
-    wide["auc"] = wide[iter_cols].mean(axis=1, skipna=False)
+    wide["auc"] = np.nan
+    for strategy, rows in wide.groupby("strategy").groups.items():
+        cols = [f"iter_{i}" for i in range(_n_steps(strategy, df_summary_inter) + 1)]
+        wide.loc[rows, "auc"] = wide.loc[rows, cols].mean(axis=1, skipna=False)
     return wide
 
 
@@ -103,7 +108,7 @@ def _interactive_wide_summary(
     df_summary_inter: pd.DataFrame, value_col: str, with_auc: bool = False
 ) -> pd.DataFrame:
     """Pivot interactive results into one row per dataset/strategy/seed with iter columns."""
-    iter_cols = [f"iter_{i}" for i in range(11)]
+    iter_cols = _iter_cols(df_summary_inter)
     base_cols = ["model", "dataset", "strategy", "seed", "n_cases"]
     extra_cols = ["auc"] if with_auc else []
 
@@ -122,7 +127,6 @@ def _interactive_wide_summary(
     ).reset_index()
 
     wide.columns.name = None
-    wide = wide.rename(columns={f"iter_{i}": f"iter_{i}" for i in range(11)})
     for col in iter_cols:
         if col not in wide.columns:
             wide[col] = np.nan
@@ -130,15 +134,19 @@ def _interactive_wide_summary(
     wide = wide[base_cols + iter_cols]
     # Before rounding, so the AUC is taken from the unrounded curve.
     if with_auc:
-        wide = _add_auc(wide, iter_cols)
+        wide = _add_auc(wide, df_summary_inter)
     return wide.round(4)
 
 
 def _interactive_model_summary(
     df_summary_inter: pd.DataFrame, value_col: str, with_auc: bool = False
 ) -> pd.DataFrame:
-    """Aggregate interactive results across datasets for each model/strategy/seed/iteration."""
-    iter_cols = [f"iter_{i}" for i in range(11)]
+    """Aggregate interactive results across datasets for each model/strategy/seed/iteration.
+
+    Each step is the mean over the datasets that have it. The AUC is NaN unless every dataset of the row has the
+    complete curve, so it never mixes different sets of datasets between steps.
+    """
+    iter_cols = _iter_cols(df_summary_inter)
     base_cols = ["model", "strategy", "seed", "n_datasets"]
     extra_cols = ["auc"] if with_auc else []
 
@@ -176,7 +184,12 @@ def _interactive_model_summary(
     # The mean over steps commutes with the mean over datasets, so for complete
     # curves this equals the mean of the per-dataset AUCs.
     if with_auc:
-        wide = _add_auc(wide, iter_cols)
+        wide = _add_auc(wide, df_summary_inter)
+        per_dataset_auc = _interactive_wide_summary(df_summary_inter, value_col, with_auc=True)
+        incomplete = per_dataset_auc[per_dataset_auc["auc"].isna()][["model", "strategy", "seed"]].drop_duplicates()
+        if not incomplete.empty:
+            flag = wide.merge(incomplete.assign(_incomplete=True), on=["model", "strategy", "seed"], how="left")
+            wide.loc[flag["_incomplete"].fillna(False).to_numpy(dtype=bool), "auc"] = np.nan
     return wide.round(4)
 
 
@@ -190,9 +203,15 @@ def collect_results_pair(results_root: Path, include=None) -> tuple[pd.DataFrame
         if include is not None and not include(model, dataset, strategy):
             continue
         record_i = load_json(result_json)
-        # The model folder is authoritative: results_summary.json keeps the name the
-        # folder had when it was evaluated, which is stale after a folder is renamed.
+        # The folders are authoritative: results_summary.json keeps the names the folders had when it was
+        # evaluated, which are stale after a folder is renamed.
         record_i["model"] = model
+        record_i["dataset"] = dataset
+        record_i["strategy"] = strategy
+        if iter_name is not None:
+            record_i["iter"] = iter_name
+        else:
+            record_i.pop("iter", None)
         # The seed directory is the configured run seed. Keep it separate from
         # any per-case derived seed that may be stored in metadata.
         record_i["seed"] = int(seed_dir.removeprefix("seed"))
@@ -267,14 +286,14 @@ def process_results(results_root: Path, output_dir: Path | None = None, overwrit
 
     if df_summary_inter.empty:
         logger.info("-- No Interactive Prompt Results Found: writing empty summaries --")
-        empty_cols = ["model", "dataset", "strategy", "seed", "n_cases"] + [f"iter_{i}" for i in range(6)]
+        empty_cols = ["model", "dataset", "strategy", "seed", "n_cases"] + _iter_cols(df_summary_inter)
         pd.DataFrame(columns=empty_cols + ["auc"]).to_csv(
             output_dir / "dice_summary_interactive.csv", index=False
         )
         pd.DataFrame(columns=empty_cols).to_csv(
             output_dir / "time_summary_interactive.csv", index=False
         )
-        dense_cols = ["model", "strategy", "seed", "n_datasets"] + [f"iter_{i}" for i in range(6)]
+        dense_cols = ["model", "strategy", "seed", "n_datasets"] + _iter_cols(df_summary_inter)
         pd.DataFrame(columns=dense_cols + ["auc"]).to_csv(
             output_dir / "dice_summary_interactive_dense.csv", index=False
         )

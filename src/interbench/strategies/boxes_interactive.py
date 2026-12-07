@@ -1,4 +1,3 @@
-from interbench.strategies import BoxStatic3DSingleSliceSagittal
 from interbench.strategies.registry import register_interactive_strategy
 from interbench.strategies.base import (
     Interactive3DPromptStrategy3DError,
@@ -14,6 +13,7 @@ from interbench.strategies.boxes import (
     BoxStatic3DSingleSliceAllAxes,
     BoxStatic2DSliceWiseAxial,
     BoxStatic3DSingleSliceCoronal,
+    BoxStatic3DSingleSliceSagittal,
 )
 from interbench.prompts.error_regions import MixedErrorRegions, FNErrorRegions
 from interbench.prompts.boxes.box_prompts import Box2DSingleSlicePrompt
@@ -84,7 +84,7 @@ class BoxInteractive3DSingleSliceAxialAxialFNError10Steps(
 
 # --- Box - 3D Single Slice - Coronal Error --- #
 @register_interactive_strategy
-class BoxInteractive3DSingleSliceAxialAxialError10Steps(
+class BoxInteractive3DSingleSliceCoronalCoronalError10Steps(
     Interactive3DSingleSlicePromptStrategyCoronalError
 ):
     name = "box__interactive__3d_single_slice__coronal__coronal_error__10steps"
@@ -97,9 +97,9 @@ class BoxInteractive3DSingleSliceAxialAxialError10Steps(
     label_property = "box_labels"
 
 
-# --- Box - 3D Single Slice - Coronal Error --- #
+# --- Box - 3D Single Slice - Sagittal Error --- #
 @register_interactive_strategy
-class BoxInteractive3DSingleSliceAxialAxialError10Steps(
+class BoxInteractive3DSingleSliceSagittalSagittalError10Steps(
     Interactive3DSingleSlicePromptStrategySagittalError
 ):
     name = "box__interactive__3d_single_slice__sagittal__sagittal_error__10steps"

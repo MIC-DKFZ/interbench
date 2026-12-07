@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
+import re
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -65,35 +66,21 @@ def _case_means(cases: list[dict]) -> dict[str, float | int]:
     }
 
 
-def evaluate_setting(setting_dir: Path, overwrite: bool = False) -> Path | None:
-    """Compute metrics for every prediction in *setting_dir* (sequential).
-
-    Handles both static results (``*_pred.nii.gz`` directly in the dir)
-    and interactive results (``iter_N/*_pred.nii.gz`` subdirectories) and
-    writes ``results.json`` into each evaluated directory.  This is the
-    single-process path; :func:`evaluate_all` parallelizes over cases.
-
-    Returns the last ``results.json`` written, or ``None`` if nothing was found.
-    """
-    written = _run_setting(Path(setting_dir), overwrite, map)
-    return written[-1] if written else None
-
-
 def _parse_label_id(raw_id: int | list[int]) -> int | list[int]:
     return [int(v) for v in raw_id] if isinstance(raw_id, list) else int(raw_id)
 
 
 def _infer_model_dataset(directory: Path) -> tuple[str, str, str, str | None]:
-    """Infer (model, dataset) from setting directory layout."""
-    parts = directory.parts
-    for i, part in enumerate(parts):
-        if part.startswith("Dataset"):
-            dataset = part
-            model = parts[i - 1] if i > 0 else "unknown_model"
-            strategy = parts[i + 1] if i + 1 < len(parts) else "unknown_strategy"
-            iteration = parts[i + 3] if i + 3 < len(parts) else None
-            return model, dataset, strategy, iteration
-    return "unknown_model", "unknown_dataset", "unknown_strategy", None
+    """(model, dataset, strategy, iteration) of ``<model>/Dataset<ID>/<strategy>/seed<N>[/iter_<k>]``.
+
+    Read from the end of the path, so folders above the results root never matter.
+    """
+    seed_dir = Path(directory)
+    iteration = None
+    if re.match(r"^iter[_-]?\d+$", seed_dir.name):
+        iteration, seed_dir = seed_dir.name, seed_dir.parent
+    strategy_dir = seed_dir.parent
+    return strategy_dir.parent.parent.name, strategy_dir.parent.name, strategy_dir.name, iteration
 
 
 def _is_fully_evaluated(directory: Path) -> bool:
@@ -351,15 +338,6 @@ def _run_setting(
     return written
 
 
-def _evaluate_dir(directory: Path, overwrite: bool = False, *args, **kwargs) -> Path | None:
-    """Evaluate all ``*_pred.nii.gz`` in a single flat directory (sequential).
-
-    A flat directory has no ``iter_*`` subdirs, so this is just :func:`_run_setting` on the static layout.
-    """
-    written = _run_setting(Path(directory), overwrite, map)
-    return written[-1] if written else None
-
-
 # ---------------------------------------------------------------------- #
 # Evaluate all settings
 # ---------------------------------------------------------------------- #
@@ -398,13 +376,16 @@ def evaluate_all(
     results_root: Path,
     n_workers: int = 4,
     cfg: "BenchmarkConfig | None" = None,
+    overwrite: bool = False,
 ) -> None:
     """Evaluate settings under *results_root*.
 
-    When *cfg* is given only the settings matching the config are evaluated.
+    When *cfg* is given only the settings matching the config are evaluated. Settings that already have complete
+    results are skipped unless *overwrite* (or ``overwrite`` in the config) is set, e.g. after changing the NSD
+    settings. Predictions are never recomputed here.
     """
     setting_dirs = discover_setting_dirs(results_root, cfg)
-    overwrite = cfg.overwrite if cfg is not None else False
+    overwrite = overwrite or (cfg.overwrite if cfg is not None else False)
     compute_nsd = cfg.compute_nsd if cfg is not None else False
     nsd = (cfg.nsd_tolerance, cfg.nsd_tolerance_unit) if cfg is not None else (2.0, "mm")
     if nsd[1] not in ("mm", "voxels"):

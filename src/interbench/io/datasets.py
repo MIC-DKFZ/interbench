@@ -20,13 +20,16 @@ import numpy as np
 
 from interbench.config import get_data_root
 
+
 def get_dataset_path(identifier: int) -> Path:
     """Find the dataset directory for a given numeric ID."""
     root = get_data_root()
-    prefix = f"Dataset{identifier:03d}"
-    matches = sorted(root.glob(f"{prefix}*"))
+    prefix = f"Dataset{identifier:03d}_"
+    matches = sorted(p for p in root.glob(f"{prefix}*") if p.is_dir())
     if not matches:
-        raise FileNotFoundError(f"No dataset matching '{prefix}*' in {root}")
+        raise FileNotFoundError(f"No dataset folder '{prefix}*' in {root}")
+    if len(matches) > 1:
+        raise ValueError(f"Several dataset folders for ID {identifier} in {root}: {[m.name for m in matches]}")
     return matches[0]
 
 
@@ -66,9 +69,10 @@ def get_modality(dataset_path: Path) -> str | None:
 def get_label_dict(dataset_path: Path, excluded_labels: list[int] | None = None) -> dict[str, int | list[int]]:
     """Read label names and IDs, preferring ``dataset_interbench.json``.
 
-    In the interbench JSON, a label value can be a single ``int`` (semantic
-    label) or a ``list[int]`` (grouped instance labels belonging to one class).
-    Falls back to ``dataset.json`` when the interbench variant does not exist.
+    ``dataset_interbench.json``, if present, replaces the ``labels`` of ``dataset.json``. There a label value can be a
+    single ``int`` (one target) or a ``list[int]`` (instance labels of one class, each present instance is a target).
+    Excluded labels are dropped, also from groups, a label ID listed twice is used once, and a group left empty is
+    dropped. In ``dataset.json`` a list value is an nnU-Net region, which interbench does not support.
     """
     excluded = set(excluded_labels or [0])
     interbench_json = dataset_path / "dataset_interbench.json"
@@ -79,14 +83,27 @@ def get_label_dict(dataset_path: Path, excluded_labels: list[int] | None = None)
         meta = json.load(f)
 
     labels: dict[str, int | list[int]] = {}
+    seen: set[int] = set()
     for name, value in meta.get("labels", {}).items():
         if isinstance(value, list):
-            ids = [int(v) for v in value]
-            if not all(v in excluded for v in ids):
+            if meta_path == ds_json:
+                raise ValueError(
+                    f"{ds_json}: label '{name}' is a list of label values (an nnU-Net region). Write a "
+                    "dataset_interbench.json whose 'labels' give each target as one label value, or as a list of the "
+                    "instance labels of one class."
+                )
+            ids = []
+            for v in value:
+                v = int(v)
+                if v not in excluded and v not in seen:
+                    seen.add(v)
+                    ids.append(v)
+            if ids:
                 labels[name] = ids
         else:
             lid = int(value)
-            if lid not in excluded:
+            if lid not in excluded and lid not in seen:
+                seen.add(lid)
                 labels[name] = lid
     return labels
 

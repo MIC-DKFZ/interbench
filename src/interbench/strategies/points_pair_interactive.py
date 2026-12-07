@@ -1,9 +1,8 @@
 """Paired point corrections: one positive and one negative click per step on the same axial slice.
 
-Supplementary scheme for the µSAM2 comparison. SAM 2 decodes a single click on a slice with its multi-mask head, which
-µSAM2 was hardly trained for (it is trained with up to 7 positive / negative clicks per corrected slice); its authors
-suggested a positive and a negative click per corrected slice instead. Everything else is as in
-``point__interactive__3d__axial__axial_error__10steps``, so the two schemes differ only in the pairing:
+A scheme closer to µSAM2's own interactive evaluation, which corrects with a positive and a negative click per
+corrected slice. The nnInteractive paper uses it in one additional µSAM2 run (Supplementary Note 4). Everything else is
+as in ``point__interactive__3d__axial__axial_error__10steps``, so the two schemes differ only in the pairing:
 
 * initial prompt: one positive click on the object's largest axial cross-section (``PointStatic3DAxial``);
 * slice of a correction: the axial slice with the largest connected error component (``MixedErrorRegions.

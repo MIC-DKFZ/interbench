@@ -1,6 +1,7 @@
 """SAM-Med3D wrapper — 3D, patch-based inference with resampling.
 
-Follows the upstream SAM-Med3D inference (``utils/infer_utils.py``):
+Follows the upstream SAM-Med3D inference (``utils/infer_utils.py``, added in commit ``7cead58``; the line numbers
+below refer to it. The network code is loaded from the pinned commit, see interbench.models.upstream):
 
 * Axis order: upstream loads the image with TorchIO and applies ``tio.ToCanonical()``
   (``data_preprocess`` L261-263), i.e. the network sees the RAS array in (X, Y, Z)
@@ -21,13 +22,12 @@ Follows the upstream SAM-Med3D inference (``utils/infer_utils.py``):
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import torch
 import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -134,6 +134,7 @@ class SAMMed3DModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, np.ndarray | None]:
+        check_prompt(self, prompt)
         if not prompt.has_points:
             return np.zeros(self._orig_shape[::-1], dtype=np.uint8), None
 
@@ -210,104 +211,9 @@ class SAMMed3DModel(InteractiveModel):
             self._crop_start[2] : self._crop_end[2],
         ] = seg_patch
 
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(
-        #     coords=coords,
-        #     labels=labels,
-        #     seg_resampled=seg_full,
-        #     lr_logits=lr_logits.detach().cpu().numpy(),
-        #     crop_start=self._crop_start,
-        #     crop_end=self._crop_end,
-        #     pad_before=self._pad_before,
-        #     pad_after=self._pad_after,
-        # )
-
         # Resample back to original shape, (X, Y, Z) -> canonical (Z, Y, X)
         seg = _resample_to_shape(seg_full, self._orig_shape, is_seg=True).astype(np.uint8)
         return (
             np.ascontiguousarray(seg.transpose(2, 1, 0)),
             lr_logits.detach().cpu().squeeze().numpy(),
         )
-
-    def _debug_napari(
-        self,
-        *,
-        coords: np.ndarray,
-        labels: np.ndarray,
-        seg_resampled: np.ndarray,
-        lr_logits: np.ndarray | torch.Tensor | None,
-        crop_start: np.ndarray,
-        crop_end: np.ndarray,
-        pad_before: np.ndarray,
-        pad_after: np.ndarray,
-    ) -> None:
-        """Open a quick napari viewer with resampled image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        viewer = napari.Viewer(title="interbench.sammed3d debug")
-        viewer.add_image(
-            self._img.astype(np.float32),
-            name="image_resampled",
-            colormap="gray",
-            contrast_limits=(self._lo, self._hi),
-        )
-        viewer.add_labels(seg_resampled.astype(np.uint8), name="seg_resampled")
-
-        pts = np.asarray(coords, dtype=float)
-        lbs = np.asarray(labels, dtype=int)
-        if pts.size > 0:
-            fg = pts[lbs == 1]
-            bg = pts[lbs == 0]
-            if len(fg) > 0:
-                viewer.add_points(fg, name="points_fg", size=8, face_color="lime")
-            if len(bg) > 0:
-                viewer.add_points(bg, name="points_bg", size=8, face_color="red")
-
-        if lr_logits is not None:
-            logits_t = torch.as_tensor(lr_logits, dtype=torch.float32)
-            if logits_t.ndim == 3:
-                logits_t = logits_t[None, None]
-            elif logits_t.ndim != 5:
-                raise ValueError("Expected lr_logits with 3 or 5 dims for debug visualization.")
-
-            patch_prob = (
-                torch.sigmoid(
-                    F.interpolate(
-                        logits_t,
-                        size=(self._patch_size, self._patch_size, self._patch_size),
-                        mode="trilinear",
-                        align_corners=False,
-                    )
-                )
-                .squeeze()
-                .cpu()
-                .numpy()
-            )
-
-            if np.any((pad_before > 0) | (pad_after > 0)):
-                slices = tuple(
-                    slice(int(pb), self._patch_size - int(pa) if int(pa) > 0 else self._patch_size)
-                    for pb, pa in zip(pad_before, pad_after)
-                )
-                patch_prob = patch_prob[slices]
-
-            prob_full = np.zeros(self._resampled_shape, dtype=np.float32)
-            z0, y0, x0 = (int(v) for v in crop_start)
-            z1, y1, x1 = (int(v) for v in crop_end)
-            prob_full[z0:z1, y0:y1, x0:x1] = patch_prob.astype(np.float32)
-            viewer.add_image(
-                prob_full,
-                name="pred_prob",
-                colormap="magma",
-                opacity=0.45,
-                contrast_limits=(0.0, 1.0),
-            )
-
-        if pts.size > 0:
-            viewer.dims.set_point(0, int(np.clip(pts[0, 0], 0, self._resampled_shape[0] - 1)))
-        napari.run()

@@ -125,10 +125,9 @@ class Interactive3DSingleSlicePromptStrategySagittalError(
     axis = 2
 
 
-# --- Interactive - 3D Single Slice - All Axis Error--- #
+# --- Interactive - 3D Single Slice - All Axes Error --- #
 class Interactive3DSingleSlicePromptStrategyAllAxesError(InteractivePromptStrategy):
 
-    # Point2DSingleSlicePrompt._generate(gt, axis=axis, slice=slice)
     def generate_correction(
         self, pred: np.ndarray, gt: np.ndarray, seed: int | None = None
     ) -> Prompt:

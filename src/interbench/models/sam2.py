@@ -28,12 +28,13 @@ import torch.nn.functional as F
 from torchvision.transforms import Normalize, Resize, ToTensor
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
 
 class _SAM2Transforms(nn.Module):
-    """Minimal reproduction of SAM2's preprocessing transform."""
+    """Minimal reproduction of SAM 2's ``SAM2Transforms`` preprocessing (Apache-2.0)."""
 
     def __init__(self, resolution: int):
         super().__init__()
@@ -110,6 +111,7 @@ class SAM2Model(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
+        check_prompt(self, prompt, negative_boxes=True, multi_slice_boxes=False)
         D, H, W = self._shape
         orig_hw = self._orig_hw
         seg = np.zeros((D, H, W), dtype=np.uint8)
@@ -258,91 +260,4 @@ class SAM2Model(InteractiveModel):
             seg[s] = (masks.squeeze().cpu().numpy() > 0).astype(np.uint8)
 
         logits = {k: v.squeeze().cpu().numpy() for k, v in slice_low_res.items()}
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg, logits=logits)
         return seg, logits
-
-    def _debug_napari(self, prompt: Prompt, seg: np.ndarray, logits: dict[int, np.ndarray]) -> None:
-        """Open a quick napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        D, H, W = self._shape
-        viewer = napari.Viewer(title="interbench.sam2 debug")
-        viewer.add_image(
-            self._img.astype(np.float32),
-            name="image",
-            colormap="gray",
-            contrast_limits=(float(self._lo), float(self._hi)),
-        )
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        if prompt.has_points and prompt.point_labels is not None:
-            pts = prompt.points.astype(float)
-            lbs = prompt.point_labels.astype(int)
-            fg, bg = pts[lbs == 1], pts[lbs == 0]
-            if len(fg) > 0:
-                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-            if len(bg) > 0:
-                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-
-        if prompt.has_boxes:
-            pos_polys = []
-            neg_polys = []
-            box_labels = (
-                np.asarray(prompt.box_labels, dtype=int)
-                if prompt.box_labels is not None
-                else np.ones(len(prompt.boxes), dtype=int)
-            )
-            for box, label in zip(np.asarray(prompt.boxes, dtype=float), box_labels):
-                if box[0, 0] != box[0, 1]:
-                    continue
-                s = int(box[0, 0])
-                jmin, jmax = box[1]
-                kmin, kmax = box[2]
-                poly = np.array(
-                    [[s, jmin, kmin], [s, jmin, kmax], [s, jmax, kmax], [s, jmax, kmin]],
-                    dtype=float,
-                )
-                if int(label) == 0:
-                    neg_polys.append(poly)
-                else:
-                    pos_polys.append(poly)
-            if pos_polys:
-                viewer.add_shapes(
-                    pos_polys,
-                    shape_type="polygon",
-                    name="boxes_positive",
-                    edge_color="yellow",
-                    face_color="transparent",
-                    edge_width=2,
-                )
-            if neg_polys:
-                viewer.add_shapes(
-                    neg_polys,
-                    shape_type="polygon",
-                    name="boxes_negative",
-                    edge_color="red",
-                    face_color="transparent",
-                    edge_width=2,
-                )
-
-        if logits:
-            prob = np.zeros((D, H, W), dtype=np.float32)
-            for s, lr in logits.items():
-                lr_t = torch.as_tensor(lr, dtype=torch.float32)
-                if lr_t.ndim < 4:
-                    lr_t = lr_t.reshape(1, 1, *lr_t.shape[-2:])
-                prob[s] = self._transforms.postprocess_masks(lr_t, (H, W)).squeeze().cpu().numpy()
-            viewer.add_image(
-                prob, name="pred_prob", colormap="magma", opacity=0.45, contrast_limits=(0.0, 1.0)
-            )
-
-        slices = prompt.slices_with_prompts()
-        if len(slices) > 0:
-            viewer.dims.set_point(0, int(slices[0]))
-        napari.run()

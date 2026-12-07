@@ -34,10 +34,8 @@ class ImagePrompt:
 def merge_prompts(a: Prompt, b: Prompt) -> Prompt:
     """Merge an accumulated prompt with a newer corrective prompt.
 
-    Points are concatenated.  2D boxes and their labels are merged by slice,
-    with newer boxes replacing older boxes on the same slice.  Image prompts
-    (lasso / scribble) and their labels are concatenated.  Singleton fields
-    such as a 3D box, its label, and mask prefer the newer prompt when present.
+    Points, boxes and image prompts (lasso / scribble) are concatenated with their labels, older ones first. The mask
+    of the newer prompt replaces the older one when present.
     """
     if not a.prompt_types and not b.prompt_types:
         return Prompt()
@@ -97,7 +95,8 @@ class Prompt:
     Attributes:
         points:       Nx3 array of voxel coordinates (i, j, k).
         point_labels: N array, 1 = foreground, 0 = background.
-        boxes:        Nx3x2 array of box coordinates [[i_min, i_max], [j_min, j_max], [k_min, k_max]].
+        boxes:        Nx3x2 array of box coordinates [[i_min, i_max], [j_min, j_max], [k_min, k_max]], both ends
+                      inclusive (a 2D box on slice i has i_min == i_max). ImagePrompt.bbox is half-open instead.
         box_labels:   N array, 1 = foreground, 0 = background.
         mask:         3D binary array, same shape as image.
         image_prompts:       list of ImagePrompt (lasso / scribble interactions).
@@ -133,9 +132,8 @@ class Prompt:
         return self.image_prompts is not None and len(self.image_prompts) > 0
 
     def slices_with_prompts(self) -> np.ndarray:
-        """Return sorted array of slice indices that have at least one prompt."""
+        """Sorted axis-0 (axial) slice indices that hold a point or the first slice of a box."""
         slices: set[int] = set()
-        # TODO for all axis
         if self.has_points:
             slices.update(self.points[:, 0].astype(int).tolist())
         if self.has_boxes:

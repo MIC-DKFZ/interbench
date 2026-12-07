@@ -8,7 +8,7 @@ light and electron microscopy. A volume is segmented as a SAM 2 video: the slice
 Two of the four microscopy generalists (``hvit_{t,s,b,l}_cells``): ``usam2_t`` = ``hvit_t_cells``, the authors'
 default, and ``usam2_l`` = ``hvit_l_cells``, the largest. The EM specialists ``hvit_s_em_mito`` / ``hvit_s_em_nuclei``
 are µSAM2's best case on their own structure only. Weights: ``$INTERBENCH_MODELS/usam2/<model>.pt`` (micro_sam's
-registered files; a missing file raises, the cluster nodes have no internet for micro_sam's own download).
+registered files; a missing file raises, so a run never downloads weights implicitly).
 
 Image handling as in micro_sam's tool (2.0.1, ``sam_annotator``): ``resolve_default_tiling`` decides the tiling as every
 micro_sam entry point does. A volume whose slices are larger than 768 px in y or x is encoded in in-plane tiles of
@@ -20,23 +20,13 @@ Smaller volumes are encoded whole (``precompute_image_embeddings(..., ndim=3)``:
 for every target: every model is reset per target in interbench (upstream encodes a volume once for all its objects;
 the result is the same, only the untimed initialization is repeated).
 
-Interaction (``INTERACTION``):
-
-* ``"eval"`` (default): as micro_sam's 3D interactive evaluation (``micro_sam/v2/evaluation/inference.py``:
-  ``run_interactive_segmentation_3d``). Every click is a correction appended to its slice (``add_new_points_or_box``
-  with ``clear_old_points=False``, so SAM 2 feeds the previous logits of that slice back), and after every step the
-  prompts are propagated through the whole volume (forward, then backward if the forward pass did not cover it);
-  mask = logits > 0. Untiled volumes run exactly this on the video predictor with in-memory embeddings. Tiled volumes
-  push the new prompts into ``TiledPromptableSegmentation3D`` in the same order (boxes, then the clicks one by one)
-  and propagate without early stopping; that class skips a click identical to one already on its slice.
-* ``"napari"``: one round of the tool's volume segmentation (``volumetric_segmentation_impl``) per step, with the tool's
-  defaults: a slice whose only prompt is one negative point is a *stop annotation* (ends the propagation below / above
-  all prompted slices, ignored between them, never pushed), identical prompts are pushed once, a round with the same
-  prompts as the previous one returns the previous result, and propagation stops after two empty slices
-  (``early_stop_patience = 2``), also before it reaches another prompted slice. Embeddings always on disk, as in the
-  tool. With interbench's click protocol (which does not follow the tool's stop convention) this mode loses objects:
-  a lone negative click below / above the object cuts it, and a correction on an edge slice whose mask comes out empty
-  ends the propagation before the object (kept for reference, not used for results).
+Interaction, as micro_sam's 3D interactive evaluation (``micro_sam/v2/evaluation/inference.py``:
+``run_interactive_segmentation_3d``): every click is a correction appended to its slice (``add_new_points_or_box`` with
+``clear_old_points=False``, so SAM 2 feeds the previous logits of that slice back), and after every step the prompts
+are propagated through the whole volume (forward, then backward if the forward pass did not cover it). The mask is
+logits > 0. Untiled volumes run exactly this on the video predictor with in-memory embeddings. Tiled volumes push the
+new prompts into ``TiledPromptableSegmentation3D`` in the same order (boxes, then the clicks one by one) and propagate
+without early stopping. That class skips a click identical to one already on its slice.
 
 Benchmark choices / limitations:
 
@@ -62,6 +52,7 @@ import numpy as np
 import torch
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -69,15 +60,11 @@ from interbench.prompts.prompt_types import Prompt
 from micro_sam.util import make_temp_embedding_path
 from micro_sam.v1.prompt_based_segmentation import _process_box
 from micro_sam.v2.prompt_based_segmentation import (
-    PromptableSegmentation3D,
     TiledPromptableSegmentation3D,
     _free_device_memory,
 )
 from micro_sam.v2.util import get_sam2_model, precompute_image_embeddings, resolve_default_tiling
 
-INTERACTION = "eval"  # "eval" (micro_sam's interactive evaluation) or "napari" (the tool's volume rounds), see above
-# The tool's propagation setting in "napari" mode (UnifiedSegmentWidget.early_stop_patience; 0 would disable it).
-EARLY_STOP_PATIENCE = 2
 _OBJ_ID = 1
 
 
@@ -98,86 +85,6 @@ def _embeddings_to_numpy(embeddings):
 def _mask_of_frame(mask_logits: torch.Tensor, height: int, width: int) -> np.ndarray:
     """Binary mask of the (single) object, cropped from the padded square frame."""
     return (mask_logits[0, 0] > 0.0).cpu().numpy()[:height, :width]
-
-
-# --------------------------------------------------------------------------------------------------------------- #
-# "napari" mode: the tool's planning of a volume round (micro_sam.sam_annotator._widgets / util), single object
-# --------------------------------------------------------------------------------------------------------------- #
-
-
-def bound_z_range_by_stops(prompted_slices, stop_slices, n_slices, z_range=None):
-    """``_bound_z_range_by_stops``: a stop below all prompted slices ends the object below, one above all ends it
-    above (the stop slice itself stays empty); a stop between prompted slices is ignored."""
-    if not stop_slices or not prompted_slices:
-        return z_range, []
-    z_first, z_last = min(prompted_slices), max(prompted_slices)
-    lower = [z for z in stop_slices if z < z_first]
-    upper = [z for z in stop_slices if z > z_last]
-    ignored = sorted(z for z in stop_slices if z_first <= z <= z_last)
-    if not lower and not upper:
-        return z_range, ignored
-    z_min, z_max = (0, n_slices - 1) if z_range is None else z_range
-    if lower:
-        z_min = max(z_min, max(lower) + 1)
-    if upper:
-        z_max = min(z_max, min(upper) - 1)
-    return (z_min, z_max), ignored
-
-
-def plan_volume_round(points_by_slice, boxes_by_slice):
-    """One round of the tool's volume segmentation for one object.
-
-    Args:
-        points_by_slice: slice -> list of ((y, x), label), in the order the points were placed.
-        boxes_by_slice: slice -> list of (y0, x0, y1, x1).
-
-    Returns:
-        plan: the pushes as (kind, slice, payload), shapes first (``_plan_volume_prompts``, standard mode).
-        signatures: ``_volume_prompt_signatures`` of the plan (object id 1).
-        prompted: the slices with a segmentation prompt.
-        stops: the slices whose only prompt is one negative point (``collect_frame_prompts``).
-    """
-    slices = sorted(set(points_by_slice) | set(boxes_by_slice))
-    merged, shapes, stops = {}, {}, []
-    for z in slices:
-        pts = points_by_slice.get(z, [])
-        boxes = boxes_by_slice.get(z, [])
-        # a lone negative point is a stop annotation only when the slice has no box
-        if not boxes and len(pts) == 1 and pts[0][1] == 0:
-            stops.append(z)
-        elif pts:
-            merged[z] = (
-                np.array([p for p, _ in pts], dtype="float64").reshape(-1, 2),
-                np.array([lab for _, lab in pts], dtype="int64"),
-            )
-        if boxes:
-            shapes[z] = boxes
-
-    plan = []
-    for z, boxes in shapes.items():
-        plan.append(("box", z, boxes))
-    for z, (pts, labels) in merged.items():
-        plan.append(("point", z, (pts, labels)))
-
-    signatures = set()
-    for kind, z, payload in plan:
-        if kind == "point":
-            for (y, x), label in zip(*payload):
-                signatures.add(("point", 1, z, round(float(y)), round(float(x)), int(label)))
-        else:
-            for box in payload:
-                signatures.add(("box", 1, z) + tuple(np.round(np.asarray(box)).astype(int).tolist()))
-    return plan, signatures, set(merged) | set(shapes), stops
-
-
-def push_volume_round(segmenter, plan) -> None:
-    """``_push_volume_prompts``: the segmenter skips the prompts already in its persistent state."""
-    for kind, z, payload in plan:
-        if kind == "point":
-            points, labels = payload
-            segmenter.add_point_prompts(frame_ids=z, points=points, point_labels=labels, object_id=None)
-        else:
-            segmenter.add_box_prompts(frame_ids=z, boxes=payload, object_id=None)
 
 
 class _MicroSAM2Base(InteractiveModel):
@@ -251,11 +158,10 @@ class _MicroSAM2Base(InteractiveModel):
             self.release()
         tile_shape, halo = resolve_default_tiling(image.shape, None, None, None)  # the tool's rule, nothing cached
         self.tiled = tile_shape is not None
-        on_disk = self.tiled or INTERACTION == "napari"
         self._drop_embeddings()  # encoded for every target (see the module docstring)
-        if on_disk:
-            if self.tiled:  # in-plane tiles over the whole z range (AnnotatorState.initialize_predictor)
-                tile_shape, halo = (image.shape[0], *tile_shape), (0, *halo)
+        if self.tiled:
+            # in-plane tiles over the whole z range (AnnotatorState.initialize_predictor), embeddings on disk
+            tile_shape, halo = (image.shape[0], *tile_shape), (0, *halo)
             self._embedding_path = make_temp_embedding_path()
             self._embeddings = precompute_image_embeddings(
                 predictor=self.predictor, input_=image, save_path=self._embedding_path, lazy_loading=True,
@@ -269,17 +175,12 @@ class _MicroSAM2Base(InteractiveModel):
             self._segmenter = TiledPromptableSegmentation3D(
                 predictor=self.predictor, volume=image, volume_embeddings=self._embeddings, devices=self.device,
             )
-        elif INTERACTION == "napari":
-            self._segmenter = PromptableSegmentation3D(
-                predictor=self.predictor, volume=image, volume_embeddings=self._embeddings, device=self.device,
-            )
         else:
             self._state = self.predictor.init_state(volume=image, volume_embeddings=self._embeddings)
         self._volume = image
         self._shape = image.shape
         self._n_points = self._n_boxes = 0  # accumulated prompts already pushed
-        self._pushed_points: dict[int, list[tuple[np.ndarray, int]]] = {}  # frame -> [(xy, label)], untiled "eval"
-        self._last_round = None  # "napari": (signatures, z range) of the previous round and its result
+        self._pushed_points: dict[int, list[tuple[np.ndarray, int]]] = {}  # frame -> [(xy, label)], untiled path
 
     # ------------------------------------------------------------------ #
     # Prompts
@@ -313,7 +214,7 @@ class _MicroSAM2Base(InteractiveModel):
             self._n_points = len(prompt.points)
         return new_boxes, new_clicks
 
-    # untiled "eval": the video predictor directly (micro_sam's evaluation)
+    # untiled: the video predictor directly (micro_sam's evaluation)
 
     def _add_box(self, frame: int, box_yx: np.ndarray) -> None:
         """A box alone; SAM 2 requires ``clear_old_points=True`` with a box (it replaces the slice's prompts)."""
@@ -355,7 +256,7 @@ class _MicroSAM2Base(InteractiveModel):
                     seg[frame_idx] = _mask_of_frame(mask_logits, H, W)
         return seg
 
-    # tiled "eval": the tool's tiled segmenter, the same pushes, full propagation
+    # tiled: the tool's tiled segmenter, the same pushes, full propagation
 
     def _predict_eval_tiled(self, prompt: Prompt) -> np.ndarray:
         new_boxes, new_clicks = self._new_prompts(prompt)
@@ -366,46 +267,13 @@ class _MicroSAM2Base(InteractiveModel):
                                               point_labels=np.array([label]), object_id=None)
         return (self._segmenter.predict(early_stop_patience=None, z_range=None) != 0).astype(np.uint8)
 
-    # "napari": one round of the tool's volume segmentation
-
-    def _prompts_by_slice(self, prompt: Prompt):
-        """The accumulated prompt of the object as the tool's layers would hold it, per slice."""
-        points: dict[int, list] = {}
-        boxes: dict[int, list] = {}
-        if prompt.has_boxes:
-            labels = prompt.box_labels if prompt.box_labels is not None else np.ones(len(prompt.boxes))
-            for box, label in zip(np.asarray(prompt.boxes), np.asarray(labels)):
-                if int(label) != 1:
-                    raise ValueError(f"{self.name} has no negative boxes; use a positive-only box strategy")
-                z, box_yx = self._box_on_frame(box)
-                boxes.setdefault(z, []).append(box_yx)
-        if prompt.has_points:
-            for (i, j, k), label in zip(prompt.points, prompt.point_labels):
-                points.setdefault(int(i), []).append(((float(j), float(k)), int(label)))
-        return points, boxes
-
-    def _predict_napari(self, prompt: Prompt) -> np.ndarray:
-        plan, signatures, prompted, stops = plan_volume_round(*self._prompts_by_slice(prompt))
-        z_range, _ = bound_z_range_by_stops(prompted, stops, self._shape[0], None)
-        round_key = (frozenset(signatures), z_range)
-        if self._last_round is not None and self._last_round[0] == round_key:
-            # the tool does not propagate the same prompts again ("costs a full pass and drifts from the first result")
-            return self._last_round[1].copy()
-        self._segmenter.sync_prompt_state(signatures)
-        push_volume_round(self._segmenter, plan)
-        seg = self._segmenter.predict(early_stop_patience=EARLY_STOP_PATIENCE, z_range=z_range)
-        pred = (seg != 0).astype(np.uint8)
-        self._last_round = (round_key, pred)
-        return pred.copy()
-
     # ------------------------------------------------------------------ #
     # Inference
     # ------------------------------------------------------------------ #
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
-        if INTERACTION == "napari":
-            return self._predict_napari(prompt), None
+        check_prompt(self, prompt)
         if self.tiled:
             return self._predict_eval_tiled(prompt), None
         return self._predict_eval_untiled(prompt), None

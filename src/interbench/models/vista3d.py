@@ -44,10 +44,10 @@ from functools import partial
 import nibabel as nib
 import numpy as np
 import torch
-import torch.nn.functional as F
 from loguru import logger
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -102,6 +102,7 @@ class Vista3DModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, object | None]:
+        check_prompt(self, prompt)
         if not prompt.has_points:
             return np.zeros(self._orig_shape, dtype=np.uint8), None
 
@@ -134,8 +135,6 @@ class Vista3DModel(InteractiveModel):
         seg = (output > 0.5).astype(np.uint8)
         # Invertd returns the file's (X, Y, Z) grid -> canonical (Z, Y, X)
         seg = np.ascontiguousarray(seg.transpose(2, 1, 0))
-        # Quick local debug viewer: uncomment when needed.
-        # self._debug_napari(prompt=prompt, seg=seg, prev_mask=self._prev_mask)
         # Return None as logits — prev_mask is kept internally in model space
         return seg, None
 
@@ -205,66 +204,3 @@ class Vista3DModel(InteractiveModel):
         if not finished:
             raise RuntimeError("Vista3D inference failed due to OOM.")
         return batch_data
-
-    def _debug_napari(
-        self, prompt: Prompt, seg: np.ndarray, prev_mask: object | None = None
-    ) -> None:
-        """Open a quick napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-            ) from exc
-
-        viewer = napari.Viewer(title="interbench.vista3d debug")
-        viewer.add_image(self._image.astype(np.float32), name="image", colormap="gray")
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        if prompt.has_points:
-            pts = np.asarray(prompt.points, dtype=float)
-            if prompt.point_labels is not None and len(prompt.point_labels) == len(pts):
-                lbs = np.asarray(prompt.point_labels, dtype=int)
-                fg = pts[lbs == 1]
-                bg = pts[lbs == 0]
-                if len(fg) > 0:
-                    viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-                if len(bg) > 0:
-                    viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-            elif len(pts) > 0:
-                viewer.add_points(pts, name="points", ndim=3, size=8, face_color="cyan")
-
-            # Last added point.
-            viewer.add_points(pts[-1:], name="last_point", ndim=3, size=10, face_color="yellow")
-            viewer.dims.set_point(0, int(pts[-1, 0]))
-
-        prob: np.ndarray | None = None
-        if prev_mask is not None:
-            if isinstance(prev_mask, torch.Tensor):
-                prob = prev_mask.detach().float().cpu().squeeze().numpy()
-            else:
-                prob = np.asarray(prev_mask).squeeze()
-            # Model space is RAS (X, Y, Z) -> canonical (Z, Y, X)
-            prob = np.ascontiguousarray(prob.transpose(2, 1, 0)) if prob.ndim == 3 else prob
-
-            if prob.ndim == 3 and prob.shape != self._orig_shape:
-                prob_t = torch.from_numpy(prob.astype(np.float32))[None, None]
-                prob = F.interpolate(
-                    prob_t,
-                    size=tuple(self._orig_shape),
-                    mode="trilinear",
-                    align_corners=False,
-                )[0, 0].numpy()
-
-            if prob.ndim == 3:
-                if prob.min() < 0.0 or prob.max() > 1.0:
-                    prob = 1.0 / (1.0 + np.exp(-prob))
-                viewer.add_image(
-                    prob.astype(np.float32),
-                    name="pred_prob",
-                    colormap="magma",
-                    opacity=0.45,
-                    contrast_limits=(0.0, 1.0),
-                )
-
-        napari.run()

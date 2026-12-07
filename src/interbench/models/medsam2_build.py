@@ -1,7 +1,7 @@
 """Build a MedSAM2 video predictor from checkpoint + Hydra config.
 
 Mirrors ``sam2.build_sam.build_sam2_video_predictor_npz`` from the official
-MedSAM2 repository, with the SAM 2 package and our :class:`SAM2VideoPredictorNPZ`. The model config is the
+MedSAM2 repository (Apache-2.0), with the SAM 2 package and our :class:`SAM2VideoPredictorNPZ`. The model config is the
 release's ``sam2/configs/sam2.1_hiera_t512.yaml`` (MedSAM2 @ 0037c91, see interbench.models.upstream).
 """
 
@@ -13,8 +13,9 @@ from pathlib import Path
 import torch
 from hydra import compose, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
-from omegaconf import OmegaConf
+from hydra.initialize import get_gh_backup, restore_gh_from_backup
 from hydra.utils import instantiate
+from omegaconf import OmegaConf
 
 logger = logging.getLogger(__name__)
 
@@ -50,9 +51,15 @@ def build_medsam2_video_predictor(
 
     from interbench.models.upstream import path
 
+    # The release's configs need their own Hydra search path. ``import sam2`` has already initialised the global Hydra
+    # state with the SAM 2 package configs, which sam2 / sam2video build from: restore it afterwards.
+    hydra_state = get_gh_backup()
     GlobalHydra.instance().clear()
-    with initialize_config_dir(config_dir=str(path("medsam2", "sam2/configs")), version_base="1.2"):
-        cfg = compose(config_name=config_file, overrides=hydra_overrides)
+    try:
+        with initialize_config_dir(config_dir=str(path("medsam2", "sam2/configs")), version_base="1.2"):
+            cfg = compose(config_name=config_file, overrides=hydra_overrides)
+    finally:
+        restore_gh_from_backup(hydra_state)
     OmegaConf.resolve(cfg)
     model = instantiate(cfg.model, _recursive_=True)
 

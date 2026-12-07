@@ -84,11 +84,18 @@ def _label_prefix(label_id: int | list[int]) -> str:
     return f"label{label_id}"
 
 
-def _sync_time(device: str) -> float:
-    """Return ``perf_counter`` after synchronising CUDA (if applicable)."""
-    if device == "cuda" or (isinstance(device, str) and device.startswith("cuda:")):
+def _sync_time(device) -> float:
+    """Return ``perf_counter`` after synchronising CUDA (if *device*, a string or ``torch.device``, is a GPU)."""
+    if torch.device(device).type == "cuda":
         torch.cuda.synchronize()
     return time.perf_counter()
+
+
+def _as_binary(pred) -> np.ndarray:
+    """The model's prediction as a 0/1 uint8 array (torch tensors are moved to the CPU first)."""
+    if isinstance(pred, torch.Tensor):
+        pred = pred.detach().cpu().numpy()
+    return (np.asarray(pred) > 0).astype(np.uint8)
 
 
 # A model call is timed only after this much idle time. Measured with nnInteractive on GPU: right after other
@@ -189,7 +196,6 @@ def run_case(
     strategy,
     seed: int,
     out_dir: Path,
-    overwrite: bool,
     exporter: ExportPool,
 ) -> None:
     """Run a single static (image, label, strategy, seed) prediction.
@@ -222,6 +228,7 @@ def run_case(
         t_pred_start = _sync_time(model.device)
         pred, _ = model.predict(prompt)
         t2 = _sync_time(model.device)
+    pred = _as_binary(pred)
 
     meta = {
         "case": case,
@@ -300,7 +307,6 @@ def run_case_interactive(
     strategy: InteractivePromptStrategy,
     seed: int,
     out_dir: Path,
-    overwrite: bool,
     exporter: ExportPool,
 ) -> None:
     """Run interactive refinement: initial prompt + *n_steps* corrective clicks.
@@ -338,10 +344,9 @@ def run_case_interactive(
         t_pred_end = _sync_time(model.device)
         predict_t = round(t_pred_end - t_pred_start, 6)
 
-    if isinstance(prev_pred, torch.Tensor):
-        prev_pred = prev_pred.cpu().numpy().astype(np.uint8)
+    prev_pred = _as_binary(prev_pred)
     if isinstance(prev_logits, torch.Tensor):
-        prev_pred = prev_logits.cpu().numpy()
+        prev_logits = prev_logits.detach().cpu().numpy()
 
     accumulated_prompt = initial_prompt
     _save_iter(
@@ -416,6 +421,9 @@ def run_case_interactive(
             prev_pred, prev_logits = model.predict(accumulated_prompt)
             t_pred_end = _sync_time(model.device)
             predict_t = round(t_pred_end - t_pred_start, 6)
+        prev_pred = _as_binary(prev_pred)
+        if isinstance(prev_logits, torch.Tensor):
+            prev_logits = prev_logits.detach().cpu().numpy()
 
         _save_iter(
             prev_pred,
@@ -456,6 +464,11 @@ def run_benchmark(
         raise ValueError(f"nparts must be >= 1, got {nparts}")
     if not (0 <= part < nparts):
         raise ValueError(f"part must be in [0, {nparts}), got {part}")
+
+    if datasets is not None:
+        unknown = sorted(set(datasets) - {d.identifier for d in cfg.datasets})
+        if unknown:
+            raise ValueError(f"--datasets {unknown} not in the config's datasets {[d.identifier for d in cfg.datasets]}")
 
     results_root = results_root if results_root is not None else get_results_root()
 
@@ -513,9 +526,10 @@ def _run_models(
                     )
                     continue
 
-                if not strategy.required_prompt_types & model.supported_prompt_types:
+                if not strategy.required_prompt_types <= model.supported_prompt_types:
+                    missing = sorted(strategy.required_prompt_types - model.supported_prompt_types)
                     logger.info(
-                        f"  Skip strategy '{strategy_name}' (incompatible with {model_name})"
+                        f"  Skip strategy '{strategy_name}' ({model_name} does not support {missing})"
                     )
                     continue
 
@@ -531,13 +545,16 @@ def _run_models(
                         image_data, spacing, inv_transform, affine = load_nifti_canonical(img_path)
                         gt_data, gt_spacing, gt_inv_transform, gt_affine = load_nifti_canonical(gt_path)
 
+                        if image_data.shape != gt_data.shape:
+                            raise ValueError(
+                                f"{case}: image shape {image_data.shape} and label shape {gt_data.shape} differ "
+                                f"({img_path}, {gt_path})"
+                            )
                         # Image and label share the voxel grid but disagree on its geometry
                         # (e.g. Dataset081: the image header declares 0.21 mm voxels but carries
                         # an identity affine, the label is consistent at 0.21 mm). Trust the
                         # label, so models get the true spacing and predictions overlay the GT.
-                        if image_data.shape == gt_data.shape and not (
-                            np.allclose(spacing, gt_spacing) and np.allclose(affine, gt_affine)
-                        ):
+                        if not (np.allclose(spacing, gt_spacing) and np.allclose(affine, gt_affine)):
                             logger.warning(
                                 f"  {case}: image geometry (spacing {np.round(spacing, 4).tolist()}) "
                                 f"differs from label (spacing {np.round(gt_spacing, 4).tolist()}); "
@@ -579,7 +596,6 @@ def _run_models(
                                     strategy=strategy,
                                     seed=case_seed,
                                     out_dir=out_dir,
-                                    overwrite=cfg.overwrite,
                                     exporter=exporter,
                                 )
                             else:
@@ -597,7 +613,6 @@ def _run_models(
                                     strategy=strategy,
                                     seed=case_seed,
                                     out_dir=out_dir,
-                                    overwrite=cfg.overwrite,
                                     exporter=exporter,
                                 )
                             # benchmark: free the target's state outside the timed calls
@@ -628,7 +643,7 @@ def _cmd_evaluate(args) -> None:
 
     cfg = load_config(args.config) if args.config else None
     results_root = Path(args.results_dir) if args.results_dir else get_results_root()
-    evaluate_all(results_root, n_workers=args.workers, cfg=cfg)
+    evaluate_all(results_root, n_workers=args.workers, cfg=cfg, overwrite=args.overwrite)
 
 
 def _cmd_pool(args) -> None:
@@ -738,15 +753,12 @@ def main() -> None:
                         help="Evaluate only the settings of this config (default: every setting in the results folder)")
     p_eval.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_eval.add_argument("--workers", type=int, default=4)
+    p_eval.add_argument("--overwrite", action="store_true",
+                        help="Evaluate again settings that already have results (e.g. after changing the NSD settings); "
+                        "predictions are kept")
     p_eval.set_defaults(func=_cmd_evaluate)
 
     p_pool = sub.add_parser("pool", help="Aggregate results into summary CSVs")
-    p_pool.add_argument(
-        "-c",
-        "--config",
-        default=None,
-        help="Accepted for compatibility; CSV collection scans the result root",
-    )
     p_pool.add_argument("--results-dir", default=None, help="Override INTERBENCH_RESULTS")
     p_pool.add_argument("--overwrite", action="store_true", help="Overwrite existing summary CSVs")
     p_pool.add_argument("--output-dir", default=None, help="Write the summaries here (default: the results folder)")

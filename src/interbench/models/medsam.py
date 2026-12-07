@@ -27,6 +27,7 @@ import torch
 import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel, is_ct
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -93,6 +94,7 @@ class MedSAMModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        check_prompt(self, prompt, multi_slice_boxes=False)
         D, H, W = self._shape
         seg = np.zeros((D, H, W), dtype=np.uint8)
         if not prompt.has_boxes:

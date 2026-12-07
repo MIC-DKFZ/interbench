@@ -27,20 +27,19 @@ CHECKPOINT_REGISTRY: dict[str, str] = {
     "medsam": "medsam_vit_b.pth",
     "sammed2d": "sam-med2d_b.pth",
     "sammed3d": "sam_med3d_turbo.pth",
-    "sammed3d_turbo": "sam_med3d_turbo.pth",
     "segvol": "SegVol_v1.pth",
-    "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # is overwritten internally though, see model code for details
+    "scribbleprompt": "ScribblePrompt_unet_v1_nf192_res128.pt",  # handed to ScribblePrompt as its weights path
     "vista3d": "model.pt",
     "nninteractive": "nnInteractive_v2.0",
     "nninteractive_3dbbox": "nnInteractive_v2.0_3DBBox",
-    # first public release (Dataset225 ...bs24 fold_0, checkpoint md5 02045d3c...); internal comparisons only
+    # nnInteractive v1.0, the first public release (the pre-release model of the paper)
     "nninteractive_v1": "nnInteractive_v1.0",
     "medsam2": "MedSAM2_latest.pt",
     "sam2video": "",  # downloaded from HuggingFace at runtime
     # SAM 3 tracker: snapshot directory of facebook/sam3 if present, else the HF hub (gated)
     "sam3": "sam3",
     "sam3video": "sam3",
-    # µSAM2 generalists; if missing, micro_sam downloads its registered weights into its own cache
+    # µSAM2: micro_sam's registered weights, which must be present (a missing file raises, nothing is downloaded)
     "usam2_t": "usam2/hvit_t_cells.pt",
     "usam2_l": "usam2/hvit_l_cells.pt",
     "usam2_s_em_mito": "usam2/hvit_s_em_mito.pt",
@@ -70,6 +69,12 @@ _MODEL_MODULES = (
 
 # module name → import error, for models whose optional deps are not installed.
 _UNAVAILABLE_MODELS: dict[str, str] = {}
+_BUILTINS_IMPORTED = False
+
+
+def known_model_names() -> set[str]:
+    """Names of the built-in models and of every model registered so far, without importing the model modules."""
+    return set(CHECKPOINT_REGISTRY) | set(MODEL_REGISTRY)
 
 
 def _register_all() -> None:
@@ -79,8 +84,10 @@ def _register_all() -> None:
     optional dependencies are missing are skipped (not fatal) so that installing
     only the groups you run is enough.
     """
-    if MODEL_REGISTRY:
+    global _BUILTINS_IMPORTED
+    if _BUILTINS_IMPORTED:
         return
+    _BUILTINS_IMPORTED = True
     for mod in _MODEL_MODULES:
         try:
             importlib.import_module(f"interbench.models.{mod}")

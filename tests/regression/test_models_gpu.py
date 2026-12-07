@@ -79,9 +79,22 @@ MODELS = {
 }
 
 
+# Models whose weights come from the Hugging Face hub at runtime (empty path in CHECKPOINT_REGISTRY)
+HF_WEIGHTS = {
+    "sam2": ("facebook/sam2.1-hiera-large", "sam2.1_hiera_large.pt"),
+    "sam2video": ("facebook/sam2.1-hiera-large", "sam2.1_hiera_large.pt"),
+}
+
+
 def _checkpoint_available(model: str) -> bool:
     from interbench.models.registry import CHECKPOINT_REGISTRY
 
+    if model in HF_WEIGHTS:  # skip cleanly on a machine without the cached download
+        try:
+            from huggingface_hub import try_to_load_from_cache
+        except ImportError:
+            return False
+        return isinstance(try_to_load_from_cache(*HF_WEIGHTS[model]), str)
     root = os.environ.get("INTERBENCH_MODELS")
     rel = CHECKPOINT_REGISTRY.get(model, "")
     return bool(root) and (not rel or (Path(root) / rel).exists())
@@ -175,3 +188,21 @@ def _check(model: str, strategies: list[str], name: str, data_root: Path, tmp_pa
         if "/iter_0/" in k and g["prompt"] != e["prompt"]:
             bad.append(f"{k}: initial prompt changed")
     assert not bad, f"{model} (not bit-exact, checked with tolerance):\n" + "\n".join(bad[:20])
+
+
+def test_medsam2_keeps_sam2_config():
+    """Building MedSAM2 must leave the Hydra state of ``import sam2`` intact, so that sam2 / sam2video can still be
+    built in the same process (the runner builds the configured models one after another). CPU, seconds."""
+    pytest.importorskip("sam2")
+    from interbench.models.upstream import path
+
+    if not path("medsam2", "sam2/configs").is_dir():
+        pytest.skip("MedSAM2 upstream code not fetched (interbench fetch-upstream)")
+    from hydra import compose
+    from hydra.core.global_hydra import GlobalHydra
+
+    from interbench.models.medsam2_build import build_medsam2_video_predictor
+
+    build_medsam2_video_predictor(ckpt_path=None, device="cpu")
+    assert GlobalHydra.instance().is_initialized()
+    compose(config_name="configs/sam2.1/sam2.1_hiera_l.yaml")

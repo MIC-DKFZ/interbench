@@ -38,23 +38,6 @@ def _nonzero_bbox(*masks: np.ndarray) -> tuple[slice, ...] | None:
     return tuple(box)
 
 
-# def _largest_error_component(pred: np.ndarray, gt: np.ndarray) -> np.ndarray:
-#     """Return the largest connected FN or FP component.
-#
-#     FN and FP are labelled separately, then compared by voxel count.  This
-#     prevents touching missed and hallucinated regions from being merged into
-#     one correction box.
-#     """
-#     if gt.shape != pred.shape:
-#         raise ValueError(f"Prediction shape {pred.shape} does not match GT shape {gt.shape}")
-#
-#     fn = _largest_component((gt == 1) & (pred == 0))
-#     fp = _largest_component((gt == 0) & (pred == 1))
-#     if int(fp.sum()) > int(fn.sum()):
-#         return fp
-#     return fn
-
-
 def _largest_error_component_and_label(
     pred: np.ndarray, gt: np.ndarray
 ) -> tuple[np.ndarray, int | None]:

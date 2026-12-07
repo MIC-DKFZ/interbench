@@ -20,11 +20,12 @@ import torch
 import torch.nn.functional as F
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.models.sam3 import encode_prompts, preprocess_slice, sam3_source, to_uint8
 from interbench.prompts.prompt_types import Prompt
 
-# Above this number of slices the frames stay on the CPU (VRAM), as in ``sam2video``.
+# Above this number of slices the frames are stored on the CPU (video_storage_device) to save VRAM.
 _MAX_FRAMES_ON_GPU = 600
 _OBJ_ID = 1
 
@@ -114,6 +115,7 @@ class SAM3VideoModel(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        check_prompt(self, prompt)
         D, H, W = self._shape
         seg = np.zeros((D, H, W), dtype=np.uint8)
         frame_prompts = self._frame_prompts(prompt)

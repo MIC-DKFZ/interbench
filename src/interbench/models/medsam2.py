@@ -6,8 +6,10 @@ medical data.  A prompt (box or point) on one or more key slices is propagated
 bidirectionally through the volume.  Despite sliced processing, it is a **3D
 model** — a single prompt produces a full volumetric segmentation.
 
-Preprocessing and inference follow the bowang-lab/MedSAM2 repository (commit
-``332f30d``):
+Preprocessing and inference follow the bowang-lab/MedSAM2 repository (line numbers below
+refer to commit ``332f30d``; the model config ``sam2/configs/sam2.1_hiera_t512.yaml``,
+which the build reads from the pinned ``0037c91`` (interbench.models.upstream), is the
+same file in both):
 
 * Intensity normalisation depends on the modality (``self.modality``, set by the
   runner from ``dataset.json``).
@@ -49,13 +51,12 @@ Checkpoint: MedSAM2_latest.pt  (HuggingFace wanglab/MedSAM2)
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import torch
 from PIL import Image
 
 from interbench.models.base import InteractiveModel, is_ct
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -100,7 +101,7 @@ def _preprocess_volume(img: np.ndarray, device: torch.device) -> torch.Tensor:
         out[i] = np.asarray(pil, dtype=np.float32).transpose(2, 0, 1) / 255.0
 
     tensor = torch.from_numpy(out).to(device)
-    return (tensor - _IMG_MEAN.to(device)) / _IMG_STD.to(device)
+    return tensor.sub_(_IMG_MEAN.to(device)).div_(_IMG_STD.to(device))  # in place: one copy of the frames
 
 
 @register_model
@@ -128,6 +129,7 @@ class MedSAM2Model(InteractiveModel):
         self._img = image  # (D, H, W) canonical float
         self._shape = image.shape
         img_u8, self._lo, self._hi = _normalize_intensity(image, is_ct(self.modality))
+        self._frames = None  # free the previous target's frames first
         self._frames = _preprocess_volume(img_u8, self.device)
 
     # ------------------------------------------------------------------ #
@@ -202,66 +204,9 @@ class MedSAM2Model(InteractiveModel):
         self.predictor.reset_state(inference_state)
 
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, None]:
+        check_prompt(self, prompt)
         seg = np.zeros(self._shape, dtype=np.uint8)
         with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
             self._propagate(prompt, seg, reverse=False)
             self._propagate(prompt, seg, reverse=True)
         return seg, None
-
-    # ------------------------------------------------------------------ #
-    # Debug visualisation
-    # ------------------------------------------------------------------ #
-
-    def _debug_napari(self, prompt: Prompt, seg: np.ndarray) -> None:
-        """Open a napari viewer with image, prompts, and prediction."""
-        try:
-            import napari  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "napari is required for debug visualization. "
-                "Install with `pip install napari[all]`."
-            ) from exc
-
-        D, H, W = self._shape
-        viewer = napari.Viewer(title="interbench.medsam2 debug")
-        viewer.add_image(
-            self._img.astype(np.float32),
-            name="image",
-            colormap="gray",
-            contrast_limits=(self._lo, self._hi),
-        )
-        viewer.add_labels(seg.astype(np.uint8), name="seg")
-
-        # --- points ---
-        if prompt.has_points and prompt.point_labels is not None:
-            pts = prompt.points.astype(float)
-            lbs = prompt.point_labels.astype(int)
-            fg, bg = pts[lbs == 1], pts[lbs == 0]
-            if len(fg):
-                viewer.add_points(fg, name="points_fg", ndim=3, size=8, face_color="lime")
-            if len(bg):
-                viewer.add_points(bg, name="points_bg", ndim=3, size=8, face_color="red")
-
-        box_center_slice = None
-        if prompt.has_boxes:
-            box_mask = np.zeros(self._shape, dtype=np.uint8)
-            centers = []
-            for box in np.asarray(prompt.boxes):
-                box = np.asarray(box, dtype=float)
-                lo = np.array([box[0, 0], box[1, 0], box[2, 0]], dtype=int)
-                hi = np.array([box[0, 1], box[1, 1], box[2, 1]], dtype=int)
-                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
-                lo = np.clip(lo, 0, np.array(self._shape) - 1)
-                hi = np.clip(hi, 0, np.array(self._shape) - 1)
-                box_mask[lo[0] : hi[0] + 1, lo[1] : hi[1] + 1, lo[2] : hi[2] + 1] = 1
-                centers.append(int((lo[0] + hi[0]) // 2))
-            viewer.add_labels(box_mask, name="box_3d")
-            if centers:
-                box_center_slice = centers[0]
-
-        slices = prompt.slices_with_prompts()
-        if len(slices):
-            viewer.dims.set_point(0, int(slices[0]))
-        elif box_center_slice is not None:
-            viewer.dims.set_point(0, box_center_slice)
-        napari.run()

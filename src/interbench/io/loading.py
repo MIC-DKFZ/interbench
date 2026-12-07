@@ -13,21 +13,6 @@ import numpy as np
 from nibabel.orientations import io_orientation, ornt_transform
 
 
-def load_nifti(path: str | Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Load a NIfTI file in its native voxel orientation.
-
-    Returns:
-        data:    float32 array in native voxel order.
-        affine:  4×4 affine matrix.
-        spacing: 3-element array of voxel sizes (mm).
-    """
-    img = nib.load(str(path))
-    data = img.get_fdata(dtype=np.float32)
-    affine = img.affine
-    spacing = np.abs(np.diag(affine)[:3])
-    return data, affine, spacing
-
-
 def load_labels_native(path: str | Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Load an integer label / prediction volume in *native* voxel order.
 
@@ -61,16 +46,16 @@ def load_labels_native(path: str | Path) -> tuple[np.ndarray, np.ndarray, np.nda
 def canonical_slice_counts(
     mask: np.ndarray, orientation: np.ndarray
 ) -> tuple[int, int, int]:
-    """Foreground slice counts ``(n_x, n_y, n_z)`` in *canonical* axis order.
+    """Foreground slice counts ``(n_x, n_y, n_z)`` along the canonical axes 0, 1 and 2.
 
-    Canonical order is through-plane-first ``(Z, Y, X)`` — the same ordering
-    :func:`load_nifti_canonical` produces.  The counts are permutation- and
-    flip-invariant (flips never change a count; a permutation only relabels
-    which axis is which), so they are computed on the *native* ``mask`` and
-    then reordered using ``orientation`` — no array reorientation needed.
+    Canonical order is through-plane first, ``(Z, Y, X)``, as :func:`load_nifti_canonical` produces it. So ``n_x``
+    is the number of axial slices (along canonical axis 0, RAS z) that contain the object, ``n_y`` the number of
+    coronal slices and ``n_z`` the number of sagittal slices. The names are historical, the order is canonical.
+    Flips never change a count and a permutation only relabels the axes, so the counts are computed on the native
+    ``mask`` and then reordered with ``orientation``, without reorienting the array.
 
-    ``orientation`` is :func:`nibabel.orientations.io_orientation` of the
-    affine; ``orientation[i, 0]`` is the native axis mapped to RAS axis ``i``.
+    ``orientation`` is :func:`nibabel.orientations.io_orientation` of the affine: ``orientation[i, 0]`` is the RAS
+    axis that native axis ``i`` maps to.
     """
     # `any`/`sum` treat non-zero as foreground, so no bool cast (a full-volume
     # copy) is needed — operate on the mask's native dtype directly.
@@ -135,7 +120,6 @@ def load_nifti_canonical(
 
     inv_transform = _CanonicalToOriginal(ras_affine, orient_back)
 
-    # debug_nifti_canonical_napari(data_can=data_can, can_affine=can_affine)
     return data_can, spacing_can, inv_transform, can_affine
 
 
@@ -153,25 +137,3 @@ class _CanonicalToOriginal:
         arr_ras = arr.transpose(2, 1, 0)  # back to (X, Y, Z)
         nii = nib.Nifti1Image(arr_ras, self.ras_affine)
         return nii.as_reoriented(self.orient_back)
-
-
-def debug_nifti_canonical_napari(
-    data_can: np.ndarray,
-    can_affine: np.ndarray,
-    *,
-    title: str = "interbench.load_nifti_canonical debug",
-) -> None:
-    """Quick napari debug viewer for canonical data and affine.
-
-    Displays ``data_can`` and overlays the affine matrix as text.
-    """
-    try:
-        import napari  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "napari is required for debug visualization. Install with `pip install napari pyqt5`."
-        ) from exc
-
-    viewer = napari.Viewer(title=title)
-    viewer.add_image(data_can.astype(np.float32), name="data_can", colormap="gray", affine=can_affine)
-    napari.run()

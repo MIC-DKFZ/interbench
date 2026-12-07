@@ -3,7 +3,7 @@
 Identical to ``sam2.sam2_video_predictor.SAM2VideoPredictor`` except that
 ``init_state`` takes *already preprocessed* image tensors instead of a
 ``video_path``.  This matches the ``SAM2VideoPredictorNPZ`` from the official
-MedSAM2 repository (https://github.com/bowang-lab/MedSAM2).
+MedSAM2 repository (https://github.com/bowang-lab/MedSAM2). Adapted from SAM 2 and MedSAM2, both Apache-2.0.
 """
 
 from __future__ import annotations

@@ -30,6 +30,7 @@ import torch.nn.functional as F
 from PIL import Image
 
 from interbench.models.base import InteractiveModel
+from interbench.models.prompt_checks import check_prompt
 from interbench.models.registry import register_model
 from interbench.prompts.prompt_types import Prompt
 
@@ -164,6 +165,7 @@ class SAM3Model(InteractiveModel):
 
     @torch.no_grad()
     def predict(self, prompt: Prompt) -> tuple[np.ndarray, dict]:
+        check_prompt(self, prompt, negative_boxes=True, multi_slice_boxes=False)
         seg = np.zeros(self._shape, dtype=np.uint8)
         mask_dict = prompt.mask if isinstance(prompt.mask, dict) else {}
         logits: dict[int, np.ndarray] = {}
