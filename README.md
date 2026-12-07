@@ -27,7 +27,7 @@ figures and tables is in [`paper/nninteractive/`](paper/nninteractive/README.md)
 ## Installation
 
 ```bash
-git clone <this repository> && cd interbench
+git clone https://github.com/MIC-DKFZ/interbench.git && cd interbench
 pip install -e .                          # core
 pip install -e ".[sam,nninteractive]"     # the dependencies of the models you run
 pip install -e ".[all,test]"              # everything
