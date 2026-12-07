@@ -48,54 +48,6 @@
    "prompt": "2ec4522acc083852",
    "size": 338
   },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
-   "dice": 0.980439,
-   "md5": "722423a9b7bd96ac",
-   "prompt": "99914b932bd37a50",
-   "size": 12957
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_0/phantom_001_label2_pred.nii.gz": {
-   "dice": 0.777605,
-   "md5": "122949bcf12e5db8",
-   "prompt": "99914b932bd37a50",
-   "size": 392
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_001_label1_pred.nii.gz": {
-   "dice": 0.984944,
-   "md5": "ca1392d0c2ac923c",
-   "prompt": "d2fce6cbf1dced2c",
-   "size": 12942
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_1/phantom_001_label2_pred.nii.gz": {
-   "dice": 0.857633,
-   "md5": "4d98360a1e8742be",
-   "prompt": "b83667467eaa742e",
-   "size": 332
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_001_label1_pred.nii.gz": {
-   "dice": 0.990416,
-   "md5": "646251580eba3067",
-   "prompt": "fa41fbadde8a111c",
-   "size": 12809
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_2/phantom_001_label2_pred.nii.gz": {
-   "dice": 0.97076,
-   "md5": "5ebdf8299a6a712d",
-   "prompt": "474dec00d4e442bd",
-   "size": 262
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_001_label1_pred.nii.gz": {
-   "dice": 0.990579,
-   "md5": "ce6517d3ffa2a1af",
-   "prompt": "0b4aac2a915032f6",
-   "size": 12726
-  },
-  "Dataset990/lasso_point__interactive__3d_single_slice__axial__axial_error__10steps/seed42/iter_3/phantom_001_label2_pred.nii.gz": {
-   "dice": 0.980392,
-   "md5": "4687554058369e05",
-   "prompt": "a8e8b5e66ce0e72b",
-   "size": 259
-  },
   "Dataset990/point__interactive__3d__axial__axial_error__10steps/seed42/iter_0/phantom_001_label1_pred.nii.gz": {
    "dice": 0.953343,
    "md5": "4f0b78dabbcbc178",

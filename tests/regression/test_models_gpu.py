@@ -54,7 +54,6 @@ NNI_TYPES = [
 USAM2_TYPES = [
     "box__static__3d_single_slice__axial",
     "box_point__interactive__3d_single_slice__axial__axial_error__10steps",
-    "lasso_point__interactive__3d_single_slice__axial__axial_error__10steps",
 ]
 # model -> (main strategy, every strategy the paper uses for it)
 MODELS = {
@@ -130,8 +129,8 @@ def test_model(model, data_root, tmp_path):
 
 
 def test_usam2_tiled(tmp_path):
-    """µSAM2's tiled path: the point scheme (quick), plus box, box / lasso + points and paired clicks (full). The lasso
-    on the L-shaped cell has a bounding box that reaches a tile holding none of its pixels."""
+    """µSAM2's tiled path: the point scheme (quick), plus box, box + points and paired clicks (full), on objects
+    across the tile borders."""
     root = tmp_path / "data"
     write_large_dataset(root)
     strategies = [P3D] if MODE == "quick" else USAM2_TYPES + [P3D, PAIR]

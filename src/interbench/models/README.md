@@ -71,7 +71,7 @@ encodes inside `predict`. A step with nothing left to correct (Dice 1 or no erro
 | `scribbleprompt` | 2D | points, boxes | ScribblePrompt-UNet (`ScribblePrompt_unet_v1_nf192_res128.pt`) | accumulated clicks per slice, logits fed back |
 | `sam2video` | 3D | points, boxes | SAM 2.1 hiera-large video predictor | all clicks re-added to a fresh state every step |
 | `sam3video` | 3D | points, boxes | SAM 3 tracker head, video propagation | all clicks re-added to a fresh session every step |
-| `usam2_t` / `usam2_l` | 3D | points, boxes, lasso | µSAM2 `hvit_t_cells` / `hvit_l_cells` (SAM 2.1 hiera-tiny / -large, microscopy fine-tune) | every click added to one tracked state, re-propagated every step |
+| `usam2_t` / `usam2_l` | 3D | points, boxes | µSAM2 `hvit_t_cells` / `hvit_l_cells` (SAM 2.1 hiera-tiny / -large, microscopy fine-tune) | every click added to one tracked state, re-propagated every step |
 | `medsam2` | 3D | points, boxes | `MedSAM2_latest.pt` (SAM 2.1 hiera-tiny, 512 px) | all clicks re-added to a fresh state every step |
 | `sammed3d` | 3D | points | `sam_med3d_turbo.pth` | accumulated clicks + previous low-res logits |
 | `segvol` | 3D | points, boxes | `SegVol_v1.pth` | re-run from scratch with accumulated prompts |
@@ -212,9 +212,8 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
 
 ### `usam2_t` / `usam2_l` — µSAM2 (Segment Anything for Microscopy 2) on slices as frames
 - **Strategies:** the axial schemes, closest to µSAM2's own 3D evaluation (initial prompt on one axial slice, each
-  correction on the axial slice with the error): `point__interactive__3d__axial__axial_error`,
-  `box_point__interactive__3d_single_slice__axial__axial_error` and
-  `lasso_point__interactive__3d_single_slice__axial__axial_error` (10 steps, as everywhere). µSAM2's own evaluation
+  correction on the axial slice with the error): `point__interactive__3d__axial__axial_error` and
+  `box_point__interactive__3d_single_slice__axial__axial_error` (10 steps, as everywhere). µSAM2's own evaluation
   differs: first prompt on the middle slice of the object, then a random positive + negative click per step on the slice
   with the most wrong pixels, 7 steps. `point_pair__interactive__3d__axial__axial_error__5steps` is the pairing on our
   axial scheme: a positive and a negative click per step on the slice the single-click scheme corrects, 5 steps = the
@@ -246,25 +245,21 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
   so point it to a local disk) and segmented with micro_sam's `TiledPromptableSegmentation3D`: an object is segmented
   in the tiles that hold one of its prompts and stitched from the tiles' inner blocks. The prompts are pushed in the
   same order as above and propagated through the whole volume (no early stop); that class skips a click identical to
-  one already on its slice. Volumes with smaller slices take the untiled path above (bit-identical to it). A lasso
-  goes only to the tiles that hold some of its pixels (`add_mask_tiled`): micro_sam 2.0.1 also activates tiles that
-  only the lasso's bounding box reaches, which then fail for lack of a prompt (e.g. an L-shaped lasso); otherwise
-  upstream's calls in the same order.
+  one already on its slice. Volumes with smaller slices take the untiled path above (bit-identical to it).
 - `INTERACTION = "napari"` in `usam2.py` replays the tool's full volume rounds instead (stop annotations, early stop
   after two empty slices). With interbench's click protocol, which does not follow the tool's stop convention, that
   mode loses objects; it is kept for reference and not used for results.
 - Benchmark choices / limitations: prompts come from the interbench strategies, not from upstream's click protocol
   (one positive and one negative click on the worst slice per step). Boxes must be 2D boxes on one axial slice and
   positive; 3D, coronal or sagittal boxes and negative boxes raise. Boxes become upstream's `(y0, x0, y1, x1)` with
-  exclusive ends and pushed as `add_box_prompts` does (the box alone, then the slice's earlier clicks again). Lassos
-  are upstream's mask prompts (`add_mask_prompts(refine=True)`: the lasso and its extent as a box
-  are refined into the object on its slice, then condition that slice via `add_new_mask`); positive and axial only.
+  exclusive ends and pushed as `add_box_prompts` does (the box alone, then the slice's earlier clicks again). Points
+  and boxes only, the prompt types µSAM2 supports.
 - Timing: startup = loading the weights (micro_sam uses no torch.compile). `set_image` is the per-image
   initialization (encoding the volume + `init_state` or the tiled segmenter) and runs for every target, as
   nnInteractive's `set_image` preprocesses for every target (upstream encodes a volume once for all its objects; the
   result is the same). Embeddings on the model's device only (upstream default: all visible GPUs). `predict` covers
   adding the prompts and the full propagation. `warmup()`: two dummy targets with a click and a correction each, one
-  on 32 slices (micro_sam's largest encoder batch) and one of 2 x 2 tiles for the tiled path; a job's first lasso /
+  on 32 slices (micro_sam's largest encoder batch) and one of 2 x 2 tiles for the tiled path; a job's first
   box target was then as fast as a repeated one (within 1 %). `release()`: drops the state and embeddings, then upstream's
   `_free_device_memory` (gc, CUDA cache, glibc heap trim) as its `reset_predictor` does. micro_sam sizes the encoder
   batch and the per-slice feature cache from the free VRAM, so freeing the CUDA cache gives every target the same
@@ -349,8 +344,8 @@ points (upstream). The other three 3D sampling schemes are compared in a supplem
   `np.random.seed(0)` per target.
 - One prediction per step. nnInteractive centres a prediction on the interaction added last, so a step with several
   points (paired clicks, `point_pair__…`) adds its negative points first and the prediction is centred on the positive
-  click. The µSAM2 comparison runs the µSAM2 point, box and lasso strategies (see `usam2_t` / `usam2_l`) with both
-  nnInteractive models; the paired clicks there are µSAM2's only.
+  click. The paper's µSAM2 comparison runs the µSAM2 point and box strategies (see `usam2_t` / `usam2_l`) with both
+  nnInteractive models.
 - `nninteractive_v1` is the same wrapper with `nnInteractive_v1.0`, the first public release (the checkpoint
   Archit et al. used as nnInteractive baseline in the µSAM2 preprint); the paper's pre-release comparison.
 - `nninteractive_3dbbox` is the same wrapper with the 3D-box checkpoint (`nnInteractive_v2.0_3DBBox`),

@@ -3,7 +3,7 @@
 µSAM2 (Archit et al., "Segment Anything for Microscopy 2", bioRxiv 10.64898/2026.11.12.766082; ``micro_sam`` 2.x,
 https://github.com/computational-cell-analytics/micro-sam) fine-tunes SAM 2.1 for joint 2D and 3D segmentation in
 light and electron microscopy. A volume is segmented as a SAM 2 video: the slices along axis 0 are the frames, prompts
-(points, boxes, masks) are placed on single slices and propagated through the volume.
+(points, boxes) are placed on single slices and propagated through the volume.
 
 Two of the four microscopy generalists (``hvit_{t,s,b,l}_cells``): ``usam2_t`` = ``hvit_t_cells``, the authors'
 default, and ``usam2_l`` = ``hvit_l_cells``, the largest. The EM specialists ``hvit_s_em_mito`` / ``hvit_s_em_nuclei``
@@ -27,10 +27,8 @@ Interaction (``INTERACTION``):
   with ``clear_old_points=False``, so SAM 2 feeds the previous logits of that slice back), and after every step the
   prompts are propagated through the whole volume (forward, then backward if the forward pass did not cover it);
   mask = logits > 0. Untiled volumes run exactly this on the video predictor with in-memory embeddings. Tiled volumes
-  push the new prompts into ``TiledPromptableSegmentation3D`` in the same order (boxes, masks, then the clicks one by
-  one) and propagate without early stopping; that class skips a click identical to one already on its slice. A mask
-  prompt goes only to the tiles that hold some of its pixels (``add_mask_tiled``: micro_sam 2.0.1 also activates tiles
-  that only its bounding box reaches, which then fail for lack of a prompt).
+  push the new prompts into ``TiledPromptableSegmentation3D`` in the same order (boxes, then the clicks one by one)
+  and propagate without early stopping; that class skips a click identical to one already on its slice.
 * ``"napari"``: one round of the tool's volume segmentation (``volumetric_segmentation_impl``) per step, with the tool's
   defaults: a slice whose only prompt is one negative point is a *stop annotation* (ends the propagation below / above
   all prompted slices, ignored between them, never pushed), identical prompts are pushed once, a round with the same
@@ -47,10 +45,7 @@ Benchmark choices / limitations:
   upstream counterpart and raise. A box is upstream's ``(y0, x0, y1, x1)`` with exclusive ends (regionprops convention),
   pushed as ``PromptableSegmentation3D.add_box_prompts`` does: the box alone (SAM 2 clears the slice's points with a
   box), then the slice's earlier clicks again.
-* Lassos are upstream's mask prompts (a filled polygon on one axial slice, positive only), as
-  ``PromptableSegmentation3D.add_mask_prompts(refine=True)``: refined into the object on its slice first, then the
-  refined mask conditions the slice. A later click on that slice replaces the mask conditioning there. Scribbles stay
-  nnInteractive-only.
+* Points and boxes, the prompt types µSAM2 supports.
 * Timing: ``set_image`` is the initialization (encoding + ``init_state`` / the segmenter), outside the timed
   ``predict``, which covers adding the prompts and the propagation. The runner times the model construction as the
   startup, then calls ``warmup()`` once and ``release()`` after every target, both untimed. ``release()`` drops the
@@ -61,7 +56,6 @@ Benchmark choices / limitations:
 
 from __future__ import annotations
 
-import hashlib
 import shutil
 
 import numpy as np
@@ -77,8 +71,6 @@ from micro_sam.v1.prompt_based_segmentation import _process_box
 from micro_sam.v2.prompt_based_segmentation import (
     PromptableSegmentation3D,
     TiledPromptableSegmentation3D,
-    _box_to_tiles,
-    _crop_mask_to_tile,
     _free_device_memory,
 )
 from micro_sam.v2.util import get_sam2_model, precompute_image_embeddings, resolve_default_tiling
@@ -132,13 +124,12 @@ def bound_z_range_by_stops(prompted_slices, stop_slices, n_slices, z_range=None)
     return (z_min, z_max), ignored
 
 
-def plan_volume_round(points_by_slice, boxes_by_slice, masks_by_slice):
+def plan_volume_round(points_by_slice, boxes_by_slice):
     """One round of the tool's volume segmentation for one object.
 
     Args:
         points_by_slice: slice -> list of ((y, x), label), in the order the points were placed.
         boxes_by_slice: slice -> list of (y0, x0, y1, x1).
-        masks_by_slice: slice -> list of 2D boolean masks.
 
     Returns:
         plan: the pushes as (kind, slice, payload), shapes first (``_plan_volume_prompts``, standard mode).
@@ -146,28 +137,25 @@ def plan_volume_round(points_by_slice, boxes_by_slice, masks_by_slice):
         prompted: the slices with a segmentation prompt.
         stops: the slices whose only prompt is one negative point (``collect_frame_prompts``).
     """
-    slices = sorted(set(points_by_slice) | set(boxes_by_slice) | set(masks_by_slice))
+    slices = sorted(set(points_by_slice) | set(boxes_by_slice))
     merged, shapes, stops = {}, {}, []
     for z in slices:
         pts = points_by_slice.get(z, [])
-        boxes, masks = boxes_by_slice.get(z, []), masks_by_slice.get(z, [])
-        # a lone negative point is a stop annotation only when the slice has no box / polygon
-        if not boxes and not masks and len(pts) == 1 and pts[0][1] == 0:
+        boxes = boxes_by_slice.get(z, [])
+        # a lone negative point is a stop annotation only when the slice has no box
+        if not boxes and len(pts) == 1 and pts[0][1] == 0:
             stops.append(z)
         elif pts:
             merged[z] = (
                 np.array([p for p, _ in pts], dtype="float64").reshape(-1, 2),
                 np.array([lab for _, lab in pts], dtype="int64"),
             )
-        if boxes or masks:
-            shapes[z] = (boxes, masks)
+        if boxes:
+            shapes[z] = boxes
 
     plan = []
-    for z, (boxes, masks) in shapes.items():
-        if boxes:
-            plan.append(("box", z, boxes))
-        if masks:
-            plan.append(("mask", z, masks))
+    for z, boxes in shapes.items():
+        plan.append(("box", z, boxes))
     for z, (pts, labels) in merged.items():
         plan.append(("point", z, (pts, labels)))
 
@@ -176,12 +164,9 @@ def plan_volume_round(points_by_slice, boxes_by_slice, masks_by_slice):
         if kind == "point":
             for (y, x), label in zip(*payload):
                 signatures.add(("point", 1, z, round(float(y)), round(float(x)), int(label)))
-        elif kind == "box":
+        else:
             for box in payload:
                 signatures.add(("box", 1, z) + tuple(np.round(np.asarray(box)).astype(int).tolist()))
-        else:
-            for mask in payload:
-                signatures.add(("mask", 1, z, hashlib.sha1(np.ascontiguousarray(mask).tobytes()).hexdigest()))
     return plan, signatures, set(merged) | set(shapes), stops
 
 
@@ -191,30 +176,8 @@ def push_volume_round(segmenter, plan) -> None:
         if kind == "point":
             points, labels = payload
             segmenter.add_point_prompts(frame_ids=z, points=points, point_labels=labels, object_id=None)
-        elif kind == "box":
-            segmenter.add_box_prompts(frame_ids=z, boxes=payload, object_id=None)
-        elif isinstance(segmenter, TiledPromptableSegmentation3D):
-            for mask in payload:
-                add_mask_tiled(segmenter, z, mask)
         else:
-            segmenter.add_mask_prompts(frame_ids=z, masks=payload, object_id=None)
-
-
-def add_mask_tiled(segmenter: TiledPromptableSegmentation3D, frame: int, mask: np.ndarray) -> None:
-    """``TiledPromptableSegmentation3D.add_mask_prompts`` for one mask (object 1, ``refine=True``), without making tiles
-    active that get no mask pixel. micro_sam 2.0.1 creates the segmenter of every tile that the mask's bounding box
-    overlaps and only then skips an empty crop, which leaves a tile without any prompt; its propagation then fails
-    ("No input points or masks are provided", also in the tool, e.g. for an L-shaped polygon). Upstream's own
-    ``PromptableSegmentation3D.add_mask_prompts`` skips empty masks, so tiles without mask pixels are left out here;
-    otherwise the calls are upstream's, in the same order."""
-    ys, xs = np.nonzero(mask)
-    if len(ys) == 0:
-        return
-    box_yx = np.array([ys.min(), xs.min(), ys.max() + 1, xs.max() + 1])
-    for tid in _box_to_tiles(segmenter.tiling, segmenter.halo, box_yx):
-        crop = _crop_mask_to_tile(segmenter.tiling, segmenter.halo, tid, mask)
-        if crop.any():
-            segmenter._get_segmenter(tid).add_mask_prompts(frame_ids=frame, masks=[crop], object_id=1, refine=True)
+            segmenter.add_box_prompts(frame_ids=z, boxes=payload, object_id=None)
 
 
 class _MicroSAM2Base(InteractiveModel):
@@ -222,7 +185,7 @@ class _MicroSAM2Base(InteractiveModel):
 
     model_type: str
     dim = 3
-    supported_prompt_types = {"points", "boxes", "lasso"}
+    supported_prompt_types = {"points", "boxes"}
 
     def _load_model(self) -> None:
         if self.checkpoint_path is None or not self.checkpoint_path.is_file():
@@ -234,7 +197,7 @@ class _MicroSAM2Base(InteractiveModel):
             model_type=self.model_type, device=self.device, checkpoint_path=self.checkpoint_path, input_type="videos"
         )
         self.model = self.predictor
-        self._state = self._segmenter = self._slice_refiner = None
+        self._state = self._segmenter = None
         self._embeddings = self._embedding_path = None
         self.tiled = False
 
@@ -268,7 +231,7 @@ class _MicroSAM2Base(InteractiveModel):
             self._segmenter.reset_predictor()
         if self._state is not None:
             self.predictor.reset_state(self._state)
-        self._state = self._segmenter = self._slice_refiner = self._volume = None
+        self._state = self._segmenter = self._volume = None
         self._drop_embeddings()
         _free_device_memory()
 
@@ -314,7 +277,7 @@ class _MicroSAM2Base(InteractiveModel):
             self._state = self.predictor.init_state(volume=image, volume_embeddings=self._embeddings)
         self._volume = image
         self._shape = image.shape
-        self._n_points = self._n_boxes = self._n_masks = 0  # accumulated prompts already pushed
+        self._n_points = self._n_boxes = 0  # accumulated prompts already pushed
         self._pushed_points: dict[int, list[tuple[np.ndarray, int]]] = {}  # frame -> [(xy, label)], untiled "eval"
         self._last_round = None  # "napari": (signatures, z range) of the previous round and its result
 
@@ -334,7 +297,7 @@ class _MicroSAM2Base(InteractiveModel):
 
     def _new_prompts(self, prompt: Prompt):
         """The prompts added since the last ``predict`` (the runner passes the accumulated prompt): boxes {frame: box_yx},
-        masks [(frame, mask)], clicks [(frame, (y, x), label)] in the order they were placed."""
+        clicks [(frame, (y, x), label)] in the order they were placed."""
         new_boxes: dict[int, np.ndarray] = {}
         if prompt.has_boxes:
             if prompt.box_labels is not None and np.any(np.asarray(prompt.box_labels)[self._n_boxes:] == 0):
@@ -343,30 +306,12 @@ class _MicroSAM2Base(InteractiveModel):
                 frame, box_yx = self._box_on_frame(box)
                 new_boxes[frame] = box_yx
             self._n_boxes = len(prompt.boxes)
-        new_masks: list[tuple[int, np.ndarray]] = []
-        if prompt.has_image_prompts:
-            labels = np.asarray(prompt.image_prompt_labels)
-            for ip, label in zip(prompt.image_prompts[self._n_masks:], labels[self._n_masks:]):
-                new_masks.append(self._lasso_mask(ip, label))
-            self._n_masks = len(prompt.image_prompts)
         new_clicks: list[tuple[int, tuple[float, float], int]] = []
         if prompt.has_points:
             for (i, j, k), label in zip(prompt.points[self._n_points:], prompt.point_labels[self._n_points:]):
                 new_clicks.append((int(i), (float(j), float(k)), int(label)))
             self._n_points = len(prompt.points)
-        return new_boxes, new_masks, new_clicks
-
-    def _lasso_mask(self, ip, label) -> tuple[int, np.ndarray]:
-        if ip.kind != "lasso":
-            raise ValueError(f"{self.name} takes lassos (mask prompts), not {ip.kind}")
-        if int(label) != 1:
-            raise ValueError(f"{self.name} has no negative lassos")
-        (i0, i1), (j0, j1), (k0, k1) = ip.bbox  # half-open
-        if i1 - i0 != 1:
-            raise ValueError(f"{self.name} takes lassos on one axial slice (axis 0) only")
-        mask = np.zeros(self._shape[1:], dtype=bool)
-        mask[j0:j1, k0:k1] = np.asarray(ip.image)[0] > 0
-        return int(i0), mask
+        return new_boxes, new_clicks
 
     # untiled "eval": the video predictor directly (micro_sam's evaluation)
 
@@ -384,33 +329,14 @@ class _MicroSAM2Base(InteractiveModel):
             labels=np.array([label], dtype=np.int32), clear_old_points=False,
         )
 
-    def _add_mask(self, frame: int, mask: np.ndarray) -> None:
-        """Upstream ``PromptableSegmentation3D.add_mask_prompts(refine=True)`` for one mask on one slice."""
-        if self._slice_refiner is None:
-            # upstream's own methods on this state; built without __init__, which would make a new state
-            refiner = PromptableSegmentation3D.__new__(PromptableSegmentation3D)
-            refiner.predictor, refiner.inference_state, refiner.volume = self.predictor, self._state, self._volume
-            refiner._image_style_trafo = None
-            self._slice_refiner = refiner
-        ys, xs = np.nonzero(mask)
-        box = np.array([xs.min(), ys.min(), xs.max(), ys.max()], dtype="float32")
-        refined = self._slice_refiner._image_style_predict(frame, box=box, mask=mask)
-        self.predictor.add_new_mask(
-            inference_state=self._state, frame_idx=int(frame), obj_id=_OBJ_ID,
-            mask=self._slice_refiner._prepare_mask(refined),
-        )
-        self._pushed_points.pop(frame, None)  # SAM 2 drops the points of a slice that gets a mask
-
     def _predict_eval_untiled(self, prompt: Prompt) -> np.ndarray:
         D, H, W = self._shape
-        new_boxes, new_masks, new_clicks = self._new_prompts(prompt)
+        new_boxes, new_clicks = self._new_prompts(prompt)
         # As PromptableSegmentation3D.add_box_prompts: the box, then the slice's earlier clicks again.
         for frame, box_yx in new_boxes.items():
             self._add_box(frame, box_yx)
             for xy, label in self._pushed_points.get(frame, []):
                 self._add_click(frame, xy, label)
-        for frame, mask in new_masks:
-            self._add_mask(frame, mask)
         # One call per click, appended to the slice (on an empty slice the same as upstream's initial call).
         for frame, (y, x), label in new_clicks:
             xy = np.array([[x, y]], dtype=np.float32)
@@ -432,11 +358,9 @@ class _MicroSAM2Base(InteractiveModel):
     # tiled "eval": the tool's tiled segmenter, the same pushes, full propagation
 
     def _predict_eval_tiled(self, prompt: Prompt) -> np.ndarray:
-        new_boxes, new_masks, new_clicks = self._new_prompts(prompt)
+        new_boxes, new_clicks = self._new_prompts(prompt)
         for frame, box_yx in new_boxes.items():  # re-adds the slice's clicks itself (add_box_prompts)
             self._segmenter.add_box_prompts(frame_ids=frame, boxes=[box_yx], object_id=None)
-        for frame, mask in new_masks:
-            add_mask_tiled(self._segmenter, frame, mask)
         for frame, (y, x), label in new_clicks:
             self._segmenter.add_point_prompts(frame_ids=frame, points=np.array([[y, x]], dtype="float64"),
                                               point_labels=np.array([label]), object_id=None)
@@ -448,7 +372,6 @@ class _MicroSAM2Base(InteractiveModel):
         """The accumulated prompt of the object as the tool's layers would hold it, per slice."""
         points: dict[int, list] = {}
         boxes: dict[int, list] = {}
-        masks: dict[int, list] = {}
         if prompt.has_boxes:
             labels = prompt.box_labels if prompt.box_labels is not None else np.ones(len(prompt.boxes))
             for box, label in zip(np.asarray(prompt.boxes), np.asarray(labels)):
@@ -456,14 +379,10 @@ class _MicroSAM2Base(InteractiveModel):
                     raise ValueError(f"{self.name} has no negative boxes; use a positive-only box strategy")
                 z, box_yx = self._box_on_frame(box)
                 boxes.setdefault(z, []).append(box_yx)
-        if prompt.has_image_prompts:
-            for ip, label in zip(prompt.image_prompts, np.asarray(prompt.image_prompt_labels)):
-                z, mask = self._lasso_mask(ip, label)
-                masks.setdefault(z, []).append(mask)
         if prompt.has_points:
             for (i, j, k), label in zip(prompt.points, prompt.point_labels):
                 points.setdefault(int(i), []).append(((float(j), float(k)), int(label)))
-        return points, boxes, masks
+        return points, boxes
 
     def _predict_napari(self, prompt: Prompt) -> np.ndarray:
         plan, signatures, prompted, stops = plan_volume_round(*self._prompts_by_slice(prompt))
