@@ -80,8 +80,11 @@ interbench objects --results-dir $INTERBENCH_RESULTS \
 
 - **Datasets.** The runs need the datasets in the nnU-Net layout below `$INTERBENCH_DATA`, as they were benchmarked.
   Their sources are given in Supplementary Tables 3 and 10, and their licences and access conditions are those of each
-  source. The objects are connected components of the released labels, and datasets with many objects were reduced to
-  a random subset of objects (Supplementary Tables 3 and 10). This conversion is not part of interbench. Only the four
+  source. The benchmark evaluates instances: lesion classes were split into connected components (for example one
+  target per liver tumour in HCC-TACE-Seg), and organ targets include the lesions inside them (the liver as the union
+  of the liver and tumour labels), so organs and lesions are separate datasets with the same images (Dataset137 and
+  Dataset139). Datasets with many objects were reduced to a random subset of objects (Supplementary Tables 3 and 10).
+  This conversion is not part of interbench. Only the four
   µSAM2 test sets we built ourselves (440, 441 and 442 at µSAM2's evaluation scale, 447 with our manual annotations)
   can be rebuilt with the scripts in [`datasets/`](datasets/README.md).
 - **Settings.** Seed 42 and 10 correction steps. One axial point scheme for all volumetric methods (SegVol with

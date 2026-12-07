@@ -100,6 +100,14 @@ interbench plot --summaries $INTERBENCH_RESULTS --out plots/
 
 ## Datasets
 
+interbench benchmarks instance segmentation. Every object a user would segment on its own is one target, prompted and
+scored on its own. Semantic labels therefore have to be split into objects first. For the paper, the lesion classes of
+many datasets were split into connected components, for example one target per liver tumour in HCC-TACE-Seg. Targets
+can also overlap: an organ is delineated as a whole, including the lesions inside it (the liver as the union of the
+liver and tumour labels), while each lesion is a target as well. A label map holds one value per voxel, so such
+datasets become two datasets with the same images, one with the organs and one with the lesions (the paper's
+Dataset137 and Dataset139). interbench does not do this conversion, so prepare the labels accordingly.
+
 Datasets follow the nnU-Net layout below `$INTERBENCH_DATA`:
 
 ```text
