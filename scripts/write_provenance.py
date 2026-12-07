@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write provenance.md (and a pip freeze) into a results root: what produced the results in it.
 
-    python scripts/write_provenance.py --results-dir /path/to/results --models nninteractive usam2_l ...
+    python scripts/write_provenance.py --results-dir /path/to/results --configs jobs/configs --models nninteractive usam2_l ...
 
 Records host, date, the git state of interbench and of the editable checkouts it runs with (nnInteractive, nnU-Net,
 ...), package versions, the checkpoint files of the models with their md5, the configs folder and the dataset.json md5
@@ -105,7 +105,7 @@ def main() -> None:
     cfgs = sorted(cfg_root.rglob("*.yaml"))
     ids = set()
     for c in cfgs:
-        lines.append(f"{c.relative_to(ROOT)} {md5(c)}")
+        lines.append(f"{c.relative_to(ROOT) if c.is_relative_to(ROOT) else c} {md5(c)}")
         ids |= {int(x) for x in sh(f"grep -oE 'identifier: [0-9]+' {c} | cut -d' ' -f2").split()}
     lines += ["```", "", "## datasets (dataset.json md5)", "", "```"]
     data = Path(os.environ["INTERBENCH_DATA"])
