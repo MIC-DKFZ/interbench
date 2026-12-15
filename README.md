@@ -8,7 +8,7 @@ corrections, each placed in the largest remaining error. Every method receives t
 its inference time is measured the same way, and all results are scored and aggregated the same way.
 
 interbench was built for the benchmark of the nnInteractive paper
-([arXiv:XXXX.XXXXX](https://arxiv.org/abs/XXXX.XXXXX)) and is meant to be used beyond it: with other methods, other
+(arXiv preprint, link to follow) and is meant to be used beyond it: with other methods, other
 datasets and other prompting protocols. Everything specific to the paper (its run recipes, result tables and figure
 code) is in [`paper/nninteractive/`](paper/nninteractive/README.md).
 
@@ -271,10 +271,10 @@ If you use interbench, please cite:
 @article{isensee2026nninteractive,
   title   = {nnInteractive: universal 3D segmentation from intuitive 2D prompts},
   author  = {Isensee, Fabian and Rokuss, Maximilian and Kr{\"a}mer, Lars and Hamm, Benjamin and Dreher, Kris K. and
-             Dinkelacker, Stefan and Langenberg, Moritz and Ulrich, Constantin and Deissler, Jonathan and
+             Dinkelacker, Stefan and Langenberg, Moritz and {Ulrich Harsy}, Constantin and Deissler, Jonathan and
              Kirchhoff, Yannick and Gotkowski, Karol and Koslov, Dimitri and Cho, Jaeyoung and Vollmuth, Philipp and
              Floca, Ralf and Maier-Hein, Klaus H.},
-  journal = {arXiv preprint arXiv:XXXX.XXXXX},
+  journal = {arXiv preprint},
   year    = {2026}
 }
 ```

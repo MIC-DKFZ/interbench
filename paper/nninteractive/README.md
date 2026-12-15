@@ -1,7 +1,7 @@
 # The nnInteractive paper: benchmark results, figures and tables
 
 This folder rebuilds every figure, table and statistic of the nnInteractive paper
-([arXiv:XXXX.XXXXX](https://arxiv.org/abs/XXXX.XXXXX)) that comes from the interbench benchmark, from the published
+(arXiv preprint, link to follow) that comes from the interbench benchmark, from the published
 results. It also lists every benchmark run behind them, so the runs can be repeated.
 
 | Path | Contents |
