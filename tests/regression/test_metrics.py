@@ -1,16 +1,27 @@
-"""NSD with a tolerance in mm and in voxels (CPU, seconds)."""
+"""Mask shape validation and NSD in mm and voxels (CPU, seconds)."""
 
 from __future__ import annotations
 
 import json
 
 import numpy as np
+import pytest
 
 from interbench.config import BenchmarkConfig, DatasetConfig
-from interbench.evaluation.metrics import normalized_surface_distance
+from interbench.evaluation.metrics import dice_score, normalized_surface_distance
 
 import test_pipeline  # noqa: F401  (registers the dummy models)
 from phantom import DATASET_ID
+
+
+@pytest.mark.parametrize("foreground", [True, False])
+@pytest.mark.parametrize("metric, kwargs", [(dice_score, {}), (normalized_surface_distance, {"spacing": None})])
+def test_metrics_reject_broadcastable_masks(foreground, metric, kwargs):
+    # Broadcasting the single slice over three slices would give Dice 1.5 for full masks.
+    pred = np.full((1, 4, 4), foreground)
+    gt = np.full((3, 4, 4), foreground)
+    with pytest.raises(ValueError, match="Prediction shape"):
+        metric(pred, gt, **kwargs)
 
 
 def test_nsd_mm_and_voxels():

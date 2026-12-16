@@ -6,11 +6,17 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt
 
 
+def _check_mask_shapes(pred: np.ndarray, gt: np.ndarray) -> None:
+    if pred.shape != gt.shape:
+        raise ValueError(f"Prediction shape {pred.shape} does not match GT shape {gt.shape}")
+
+
 def dice_score(pred: np.ndarray, gt: np.ndarray) -> float:
     """Sørensen–Dice coefficient.
 
     Returns NaN when both pred and gt are empty.
     """
+    _check_mask_shapes(pred, gt)
     # count_nonzero treats any non-zero as foreground, so no full-volume bool
     # cast is needed for |pred| and |gt|; only the intersection needs a temp.
     n_pred = np.count_nonzero(pred)
@@ -39,6 +45,7 @@ def normalized_surface_distance(
 
     Returns NaN when both surfaces are empty.
     """
+    _check_mask_shapes(pred, gt)
     pred_bool = pred.astype(bool)
     gt_bool = gt.astype(bool)
 
