@@ -119,12 +119,8 @@ def _interactive_wide_summary(
         ["model", "dataset", "strategy", "seed", "n_cases", "iter"], as_index=False
     )[value_col].mean()
 
-    wide = grouped.pivot_table(
-        index=base_cols,
-        columns="iter",
-        values=value_col,
-        aggfunc="mean",
-    ).reset_index()
+    # The groupby already made each key unique. Keep all-NaN curves for the completeness check.
+    wide = grouped.pivot(index=base_cols, columns="iter", values=value_col).reset_index()
 
     wide.columns.name = None
     for col in iter_cols:
@@ -169,12 +165,8 @@ def _interactive_model_summary(
         .merge(n_datasets, on=["model", "strategy", "seed"], how="left")
     )
 
-    wide = aggregated.pivot_table(
-        index=base_cols,
-        columns="iter",
-        values=value_col,
-        aggfunc="mean",
-    ).reset_index()
+    # Keep the model row even when every dataset has undefined scores.
+    wide = aggregated.pivot(index=base_cols, columns="iter", values=value_col).reset_index()
     wide.columns.name = None
     for col in iter_cols:
         if col not in wide.columns:
