@@ -58,6 +58,26 @@ def test_auc_of_incomplete_and_short_curves(tmp_path):
     assert dense.loc[pair, "auc"] == pytest.approx(0.25)
 
 
+@pytest.mark.parametrize("score", [0.5, np.nan])
+def test_pool_keeps_datasets_with_undefined_dice(tmp_path, score):
+    root = tmp_path / "results"
+    strategy = "point_pair__interactive__3d__axial__axial_error__5steps"
+    for i in range(6):
+        _summary(root, "m", "Dataset001", strategy, f"iter_{i}", score)
+        _summary(root, "m", "Dataset002", strategy, f"iter_{i}", np.nan)
+
+    process_results(root)
+
+    dense = pd.read_csv(root / "dice_summary_interactive_dense.csv")
+    assert len(dense) == 1
+    assert dense.loc[0, "n_datasets"] == 2
+    assert np.isnan(dense.loc[0, "auc"])
+    np.testing.assert_equal(dense.loc[0, "iter_0"], score)
+    per_dataset = pd.read_csv(root / "dice_summary_interactive.csv").set_index("dataset")
+    assert set(per_dataset.index) == {"Dataset001", "Dataset002"}
+    assert np.isnan(per_dataset.loc["Dataset002", "auc"])
+
+
 def test_label_groups(tmp_path):
     (tmp_path / "dataset.json").write_text(json.dumps({"labels": {"background": 0, "a": 1}}))
     (tmp_path / "dataset_interbench.json").write_text(json.dumps(
