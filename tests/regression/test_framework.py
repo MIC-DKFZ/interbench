@@ -38,6 +38,22 @@ def test_pool_takes_names_from_the_folders(tmp_path):
     assert inter["auc"].iloc[0] == 0.5
 
 
+def test_pool_keeps_steps_from_all_supported_iteration_folder_names(tmp_path):
+    root = tmp_path / "results"
+    for i, name in enumerate(["iter0", "iter-1", "iter_02", "iter_3", "iter4"]):
+        _summary(root, "m", "Dataset001", "point__4steps", name, 0.2 * i)
+
+    process_results(root)
+
+    steps = [f"iter_{i}" for i in range(5)]
+    for suffix in ("", "_dense"):
+        dice = pd.read_csv(root / f"dice_summary_interactive{suffix}.csv")
+        times = pd.read_csv(root / f"time_summary_interactive{suffix}.csv")
+        np.testing.assert_allclose(dice[steps].iloc[0], [0, 0.2, 0.4, 0.6, 0.8])
+        assert dice.loc[0, "auc"] == pytest.approx(0.4)
+        np.testing.assert_allclose(times[steps].iloc[0], 0.1)
+
+
 def test_auc_of_incomplete_and_short_curves(tmp_path):
     root = tmp_path / "results"
     s10 = "point__interactive__3d__axial__axial_error__10steps"

@@ -201,7 +201,7 @@ def collect_results_pair(results_root: Path, include=None) -> tuple[pd.DataFrame
         record_i["dataset"] = dataset
         record_i["strategy"] = strategy
         if iter_name is not None:
-            record_i["iter"] = iter_name
+            record_i["iter"] = f"iter_{_iter_index(iter_name)}"
         else:
             record_i.pop("iter", None)
         # The seed directory is the configured run seed. Keep it separate from
