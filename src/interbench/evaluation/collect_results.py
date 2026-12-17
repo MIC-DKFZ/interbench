@@ -119,12 +119,8 @@ def _interactive_wide_summary(
         ["model", "dataset", "strategy", "seed", "n_cases", "iter"], as_index=False
     )[value_col].mean()
 
-    wide = grouped.pivot_table(
-        index=base_cols,
-        columns="iter",
-        values=value_col,
-        aggfunc="mean",
-    ).reset_index()
+    # The groupby already made each key unique. Keep all-NaN curves for the completeness check.
+    wide = grouped.pivot(index=base_cols, columns="iter", values=value_col).reset_index()
 
     wide.columns.name = None
     for col in iter_cols:
@@ -169,12 +165,8 @@ def _interactive_model_summary(
         .merge(n_datasets, on=["model", "strategy", "seed"], how="left")
     )
 
-    wide = aggregated.pivot_table(
-        index=base_cols,
-        columns="iter",
-        values=value_col,
-        aggfunc="mean",
-    ).reset_index()
+    # Keep the model row even when every dataset has undefined scores.
+    wide = aggregated.pivot(index=base_cols, columns="iter", values=value_col).reset_index()
     wide.columns.name = None
     for col in iter_cols:
         if col not in wide.columns:
@@ -209,7 +201,7 @@ def collect_results_pair(results_root: Path, include=None) -> tuple[pd.DataFrame
         record_i["dataset"] = dataset
         record_i["strategy"] = strategy
         if iter_name is not None:
-            record_i["iter"] = iter_name
+            record_i["iter"] = f"iter_{_iter_index(iter_name)}"
         else:
             record_i.pop("iter", None)
         # The seed directory is the configured run seed. Keep it separate from
