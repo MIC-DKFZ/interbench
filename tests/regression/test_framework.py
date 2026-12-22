@@ -7,6 +7,7 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from loguru import logger
 
 from interbench.config import load_config
 from interbench.evaluation.collect_results import process_results
@@ -36,6 +37,33 @@ def test_pool_takes_names_from_the_folders(tmp_path):
     assert inter[["dataset", "strategy"]].values.tolist() == [
         ["Dataset001", "point__interactive__3d__axial__axial_error__10steps"]]
     assert inter["auc"].iloc[0] == 0.5
+
+
+def test_pool_warns_about_misnamed_step_folders(tmp_path):
+    root = tmp_path / "results"
+    folders = {
+        "Dataset001": ["iter_0", "iter_1", "iter_2", "iter_02"],  # a leftover next to the real step
+        "Dataset002": ["iter0", "iter-1", "iter_02"],  # no valid step: the dataset stays, as an incomplete curve
+    }
+    for dataset, names in folders.items():
+        for name in names:
+            _summary(root, "m", dataset, "point__2steps", name, 0.1 if name == "iter_02" else 0.7)
+
+    messages = []
+    sink = logger.add(lambda m: messages.append(m.record["message"]), level="WARNING")
+    try:
+        process_results(root)
+    finally:
+        logger.remove(sink)
+
+    assert sum("Not counted as a step" in m for m in messages) == 4
+    curves = pd.read_csv(root / "dice_summary_interactive.csv").set_index("dataset")
+    assert curves.loc["Dataset001", "iter_2"] == pytest.approx(0.7)
+    assert curves.loc["Dataset001", "auc"] == pytest.approx(0.7)
+    assert np.isnan(curves.loc["Dataset002", "auc"])
+    dense = pd.read_csv(root / "dice_summary_interactive_dense.csv")
+    assert dense.loc[0, "n_datasets"] == 2
+    assert np.isnan(dense.loc[0, "auc"])
 
 
 def test_auc_of_incomplete_and_short_curves(tmp_path):

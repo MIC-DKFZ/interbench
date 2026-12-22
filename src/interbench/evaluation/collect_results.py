@@ -56,6 +56,9 @@ def _iter_result_jsons(
                         if include_iter is False:
                             continue
                         for iter_entry in iter_entries:
+                            # e.g. iter1 or iter_01: stays out of the curves, whose steps are iter_0, iter_1, ...
+                            if iter_entry.name != f"iter_{_iter_index(iter_entry.name)}":
+                                logger.warning(f"Not counted as a step, expected iter_<k>: {iter_entry.path}")
                             iter_path = Path(iter_entry.path)
                             result_json = iter_path / _RESULT_FILENAME
                             if result_json.is_file():
