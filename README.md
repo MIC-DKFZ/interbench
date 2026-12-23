@@ -8,7 +8,7 @@ corrections, each placed in the largest remaining error. Every method receives t
 its inference time is measured the same way, and all results are scored and aggregated the same way.
 
 interbench was built for the benchmark of the nnInteractive paper
-(arXiv preprint, link to follow) and is meant to be used beyond it: with other methods, other
+([arXiv:2503.08373](https://arxiv.org/abs/2503.08373)) and is meant to be used beyond it: with other methods, other
 datasets and other prompting protocols. Everything specific to the paper (its run recipes, result tables and figure
 code) is in [`paper/nninteractive/`](paper/nninteractive/README.md).
 
@@ -274,7 +274,7 @@ If you use interbench, please cite:
              Dinkelacker, Stefan and Langenberg, Moritz and {Ulrich Harsy}, Constantin and Deissler, Jonathan and
              Kirchhoff, Yannick and Gotkowski, Karol and Koslov, Dimitri and Cho, Jaeyoung and Vollmuth, Philipp and
              Floca, Ralf and Maier-Hein, Klaus H.},
-  journal = {arXiv preprint},
+  journal = {arXiv preprint arXiv:2503.08373},
   year    = {2026}
 }
 ```
